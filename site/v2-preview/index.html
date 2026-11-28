@@ -5636,6 +5636,9 @@ const lotCodeOf = (catId) => {
   return (c && (c.lot || c.code)) || "";
 };
 const isMixedCat = (catId) => !!(categoryById[catId] && categoryById[catId].mix);
+// 열분해가 투입 품목을 그대로 물려주는 건 "이미 블랙매스인 Lot"일 때만이에요 (사 온 블랙매스 → 블랙매스).
+// 파쇄품처럼 다른 품목을 넣으면 나오는 건 BM(블랙매스 · CP)이라, 품목을 물려주지 않아요.
+const isBmCat = (catId) => { const c = categoryById[catId]; return !!c && (c.id === "blackmass" || /^BM/i.test(String(c.code || ""))); };
 const vendorCodeOf = (master, name) => {
   const v = ((master && master.vendors) || []).find((x) => x.name === name);
   return String((v && v.code) || "").trim();
@@ -9012,9 +9015,9 @@ function InventorySystem() {
       const sameCat = inputLots.every((l) => l.categoryId === base.categoryId) ? base.categoryId : null;
       const sameName = inputLots.every((l) => l.name === base.name) ? base.name : null;
       const sameCode = inputLots.every((l) => l.code === base.code) ? base.code : null;
-      // keepItem 공정(열분해)은 품목코드 · 품목명 · 카테고리를 투입 Lot에서 그대로 물려받아요.
-      // 블랙매스를 열분해해도 나오는 건 블랙매스이지, 혼합 분말이 아니니까요.
-      const keepCat = proc.keepItem && sameCat ? categoryById[sameCat] : null;
+      // keepItem 공정(열분해)은 투입 Lot이 블랙매스일 때만 품목코드 · 품목명 · 카테고리를 그대로 물려받아요.
+      // (블랙매스를 열분해해도 블랙매스. 파쇄품 등 다른 품목은 BM(블랙매스)으로 나와요.)
+      const keepCat = proc.keepItem && sameCat && isBmCat(sameCat) ? categoryById[sameCat] : null;
       for (const r of rows) {
         const outCat = keepCat || categoryById[r.k.categoryId];
         const outCode = keepCat ? (sameCode || keepCat.code) : r.k.code;
@@ -13272,7 +13275,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     const ins = lots.filter((l) => form.inputIds.includes(l.id));
     const b = ins[0] || {};
     const sameCat = ins.length > 0 && ins.every((l) => l.categoryId === b.categoryId) ? b.categoryId : null;
-    const keepCat = proc.keepItem && sameCat ? categoryById[sameCat] : null;
+    const keepCat = proc.keepItem && sameCat && isBmCat(sameCat) ? categoryById[sameCat] : null;
     const catId = keepCat ? keepCat.id : k.categoryId;
     const rv = o.vendor || "";
     const mixedRow = rv === MIXED_VENDOR || isMixedCat(catId);
@@ -13407,7 +13410,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
 
   // 실제로 만들어질 품목 — 열분해처럼 품목을 그대로 들고 가는 공정이면 투입 Lot 것을 씁니다.
   const keepBase = proc.keepItem && chosen.length > 0
-    && chosen.every((l) => l.categoryId === chosen[0].categoryId) ? chosen[0] : null;
+    && chosen.every((l) => l.categoryId === chosen[0].categoryId) && isBmCat(chosen[0].categoryId) ? chosen[0] : null;
   const outCatOf = (k) => (keepBase ? categoryById[keepBase.categoryId] : categoryById[k.categoryId]);
   const outCodeOf = (k) => (keepBase ? (keepBase.code || (outCatOf(k) || {}).code) : k.code);
   const outNameOf = (k) => (keepBase ? (keepBase.name || autoItemName(keepBase.categoryId))

@@ -1671,6 +1671,8 @@
   /* 재고현황 비고 — 길면 말줄임, 마우스를 올리면 전체 */
   /* 생산 Lot 번호 칸 — 번호 전체(날짜 자리까지)가 보이게 넓게 */
   .ivs-input.ivs-lotno-input { min-width: 25ch; }
+  .ivs-chip-btn { cursor: pointer; font: inherit; }
+  .ivs-chip-btn:hover { border-color: var(--accent); color: var(--accent); }
   .ivs-lot-note { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .ivs-form-wide { grid-column: 1 / -1; }
   .ivs-root[data-theme="dark"] .ivs-table tbody tr.ivs-row-sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -9478,7 +9480,7 @@ function InventorySystem() {
               : html`<span className="ivs-chip neutral"><${Loader2} size=${12} className="ivs-spin" /> ${liveStatus === "connecting" ? "연결 중…" : "재연결 중…"}</span>`}
             ${settings.editPin ? (canEdit
               ? html`<span className="ivs-chip ok"><${Unlock} size=${12} /> 편집 가능</span>`
-              : html`<span className="ivs-chip neutral"><${Lock} size=${12} /> 보기 전용</span>`)
+              : html`<button type="button" className="ivs-chip neutral ivs-chip-btn" onClick=${() => setSettingsModalOpen(true)} title="편집 PIN을 넣으면 입력 · 수정할 수 있어요"><${Lock} size=${12} /> 보기 전용 · 편집하려면 누르기</button>`)
               : null}
             ${saving ? html`<span className="ivs-saving"><${Loader2} size=${12} className="ivs-spin" /> 저장 중</span>` : null}
           </div>
@@ -10018,7 +10020,7 @@ function InventorySystem() {
         <${SettingsModal}
           settings=${settings}
           unlocked=${unlocked}
-          onUnlock=${() => setUnlocked(true)}
+          onUnlock=${() => { setUnlocked(true); showToast("편집할 수 있어요 — 설정은 제목 옆 ⚙ 버튼으로 열어요.", "success"); }}
           onSave=${(next) => { persistSettings(next); setSettingsModalOpen(false); }}
           onClose=${() => setSettingsModalOpen(false)}
         />
@@ -11065,7 +11067,8 @@ function SettingsModal({ settings, unlocked, onUnlock, onSave, onClose }) {
   const [removeViewPinChecked, setRemoveViewPinChecked] = useState(false);
 
   const tryUnlock = () => {
-    if (pinInput === settings.editPin) { onUnlock(); setPinError(false); }
+    // 편집 PIN이 맞으면 잠금만 풀고 창을 닫아요 — 설정은 ⚙ 버튼을 다시 누를 때만 열려요.
+    if (pinInput === settings.editPin) { setPinError(false); onUnlock(); onClose(); }
     else setPinError(true);
   };
 

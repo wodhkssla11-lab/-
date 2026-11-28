@@ -438,6 +438,7 @@
     max-width: 500px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: var(--shadow); }
   .ivs-modal-sm { max-width: 390px; }
   .ivs-modal-lg { max-width: 760px; }
+  .ivs-modal-lg.ivs-modal-master { max-width: 960px; }
   /* 표가 들어가는 창은 더 넓게 — 가로로 잘려서 스크롤하지 않아도 되게. */
   .ivs-modal-xl { max-width: 1100px; }
   .ivs-import-st { width: 170px; }
@@ -501,7 +502,7 @@
   /* 일 작업일보 줄 */
   /* 품목 등록 관리 표 */
   .ivs-catgrid-head, .ivs-catgrid { display: grid;
-    grid-template-columns: minmax(120px,1.4fr) minmax(90px,1fr) minmax(90px,1fr) minmax(80px,1fr) 42px 64px;
+    grid-template-columns: minmax(120px,1.4fr) minmax(90px,1fr) minmax(80px,0.9fr) minmax(80px,0.9fr) minmax(130px,1.3fr) 42px 64px;
     gap: 6px; align-items: center; }
   .ivs-catgrid-head { padding: 0 13px 6px; font-size: 11px; color: var(--text-faint); font-weight: 600; }
   .ivs-catgrid-head .ivs-center { text-align: center; }
@@ -4602,12 +4603,30 @@ const getStage = (key) =>
 // mix: true 이면 여러 업체 것을 섞어 배출하는 품목이라 Lot 번호에 업체·변화값을 붙이지 않아요.
 // 셀 → 셀 분말 (생산실적에서 셀로 입고된 Lot을 생산한 BM의 카테고리)
 const CELL_POWDER_CATS = [
-  { id: "hv_cell_powder", label: "전기차셀 분말", color: "#B45309", code: "HVCP0001", lot: "HVP(P)", from: "hv_cell" },
+  { id: "hv_cell_powder", label: "전기차셀 분말", color: "#B45309", code: "HVP0001", lot: "HVP(P)", from: "hv_cell" },
   { id: "mid_large_cell_powder", label: "중대형셀 분말", color: "#0E7490", code: "LIPP0001", lot: "LIPP(P)", from: "mid_large_cell" },
   { id: "cylindrical_cell_powder", label: "원형셀 분말", color: "#BE185D", code: "ECRP0001", lot: "ECRP(P)", from: "cylindrical_cell" },
   { id: "pouch_cell_powder", label: "파우치셀 분말", color: "#C2410C", code: "PCP0001", lot: "PCP(P)", from: "pouch_cell" },
   { id: "small_prismatic_polymer_cell_powder", label: "소형각형&폴리머셀 분말", color: "#9F1239", code: "EPGP0001", lot: "EPGP(P)", from: "small_prismatic_polymer_cell" },
   { id: "hp_cell_powder", label: "H.P배터리셀 분말", color: "#991B1B", code: "HPP0001", lot: "SIBP(P)", from: "hp_cell" },
+];
+// 셀파쇄품(원재료 · 반제품)을 파쇄 · 열분해해서 나온 BM. Lot 코드는 품목코드에서 연번(0001)을 뺀 것.
+// 셀파쇄품 — 원재료로 들어오거나 반제품으로 있는 파쇄품. 생산(파쇄 · 열분해)하면 같은 셀의 "파쇄품 분말"이 돼요.
+const CELL_CRUSHED_CATS = [
+  { id: "hv_cell_crushed", label: "전기차셀파쇄품", color: "#CA8A04", code: "HVCS0001", lot: "HVCS", out: "hv_cell_crush_powder" },
+  { id: "mid_large_cell_crushed", label: "중대형셀파쇄품", color: "#0369A1", code: "LIPCS0001", lot: "LIPCS", out: "mid_large_cell_crush_powder" },
+  { id: "cylindrical_cell_crushed", label: "원형셀파쇄품", color: "#A21CAF", code: "ECCS0001", lot: "ECCS", out: "cylindrical_cell_crush_powder" },
+  { id: "pouch_cell_crushed", label: "파우치셀파쇄품", color: "#9A3412", code: "PCCS0001", lot: "PCCS", out: "pouch_cell_crush_powder" },
+  { id: "small_prismatic_polymer_cell_crushed", label: "소형각형&폴리머셀파쇄품", color: "#BE123C", code: "EPGCS0001", lot: "EPGCS", out: "small_prismatic_polymer_cell_crush_powder" },
+  { id: "hp_cell_crushed", label: "H.P배터리셀파쇄품", color: "#7F1D1D", code: "SIBCS0001", lot: "SIBCS", out: "hp_cell_crush_powder" },
+];
+const CELL_CRUSH_CATS = [
+  { id: "hv_cell_crush_powder", label: "전기차셀파쇄품 분말", color: "#D97706", code: "HVCP0001", lot: "HVCP", from: "hv_cell", to: "hv_cell_powder" },
+  { id: "mid_large_cell_crush_powder", label: "중대형셀파쇄품 분말", color: "#0891B2", code: "LIPCP0001", lot: "LIPCP", from: "mid_large_cell", to: "mid_large_cell_powder" },
+  { id: "cylindrical_cell_crush_powder", label: "원형셀파쇄품 분말", color: "#DB2777", code: "ECCP0001", lot: "ECCP", from: "cylindrical_cell", to: "cylindrical_cell_powder" },
+  { id: "pouch_cell_crush_powder", label: "파우치셀파쇄품 분말", color: "#EA580C", code: "PCCP0001", lot: "PCCP", from: "pouch_cell", to: "pouch_cell_powder" },
+  { id: "small_prismatic_polymer_cell_crush_powder", label: "소형각형&폴리머셀파쇄품 분말", color: "#E11D48", code: "EPGCP0001", lot: "EPGCP", from: "small_prismatic_polymer_cell", to: "small_prismatic_polymer_cell_powder" },
+  { id: "hp_cell_crush_powder", label: "H.P배터리셀파쇄품 분말", color: "#DC2626", code: "SIBCP0001", lot: "SIBCP", from: "hp_cell", to: "hp_cell_powder" },
 ];
 const DEFAULT_CATEGORIES = [
   { id: "blackmass", label: "블랙매스", color: "#94A3B8", code: "BM0001", lot: "CP(P)", item: "CP" },              // 밝은 회색
@@ -4621,7 +4640,9 @@ const DEFAULT_CATEGORIES = [
   { id: "small_prismatic_polymer_cell", label: "소형각형&폴리머셀", color: "#FB7185", code: "EPGC0001", lot: "EPGP(P)" }, // 로즈
   { id: "hp_cell", label: "H.P배터리셀", color: "#EF4444", code: "HPC0001", lot: "SIBP(P)" },             // 빨강
   // 셀을 생산(파쇄 · 열분해)해서 나온 BM — 셀 종류마다 분말 카테고리. Lot 코드는 그 셀의 Lot 코드 그대로 (전기차셀 → HVP(P)).
+  ...CELL_CRUSHED_CATS,
   ...CELL_POWDER_CATS,
+  ...CELL_CRUSH_CATS,
   { id: "mixed_powder", label: "혼합 분말", color: "#84CC16", code: "DRBM0001", lot: "DR-혼합(P)", mix: true },  // 라임
   { id: "mixed_cu_chip", label: "혼합 Cu-chip", color: "#A16207", code: "DRCC0001", lot: "DRCC", mix: true },   // 구리
   { id: "mixed_al_chip", label: "혼합 Al-chip", color: "#14B8A6", code: "DRAC0001", lot: "DRAC", mix: true },   // 틸
@@ -4630,7 +4651,7 @@ const DEFAULT_CATEGORIES = [
 ];
 // 품목은 이제 기준정보에서 등록·수정할 수 있어요. 저장된 목록이 오면 여기를 갈아끼웁니다.
 // (화면 곳곳이 이 두 이름을 그대로 읽으니, 값만 바꿔주면 전부 따라옵니다.)
-let CATEGORIES = DEFAULT_CATEGORIES.map(({ from, ...c }) => ({ ...c }));
+let CATEGORIES = DEFAULT_CATEGORIES.map(({ from, to, out, ...c }) => ({ ...c }));
 let categoryById = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 function setCategories(list) {
   CATEGORIES = list;
@@ -4671,6 +4692,7 @@ function normalizeCategories(raw, configured) {
     item: String(x.item || "").trim(),          // 현장에서 부르는 품목명 (블랙매스 → CP)
     color: String(x.color || "").trim(),
     mix: !!x.mix,                                // 여러 업체 것을 섞어 배출하는 품목
+    bmOut: String(x.bmOut || "").trim(),         // 이 품목을 생산(파쇄 · 열분해)하면 나오는 BM의 카테고리 (비우면 자동)
   }));
   // 색이 비었거나 앞선 품목과 겹치면 안 쓰는 색으로 갈라줘요 — 배지가 다 똑같아 보이지 않게.
   const used = [];
@@ -4680,16 +4702,19 @@ function normalizeCategories(raw, configured) {
     used.push(c.color.toUpperCase());
   });
   if (clean.length > 0) {
-    CELL_POWDER_CATS.forEach((pc) => {
+    // 전기차셀 분말 코드가 HVCP0001 → HVP0001 로 바뀌었어요 (HVCP0001은 이제 전기차셀파쇄품 분말).
+    clean.forEach((c) => { if (c.id === "hv_cell_powder" && c.code === "HVCP0001") c.code = "HVP0001"; });
+    clean.forEach((c) => { if (c.id === "cylindrical_cell_crush_powder" && c.code === "ECCS0001") { c.code = "ECCP0001"; c.lot = c.lot === "ECCS" ? "ECCP" : c.lot; } });
+    [...CELL_CRUSHED_CATS, ...CELL_POWDER_CATS, ...CELL_CRUSH_CATS].forEach((pc) => {
       if (clean.some((c) => c.id === pc.id || (c.code && c.code === pc.code))) return;
-      const { from, ...cat } = pc;
+      const { from, to, out, ...cat } = pc;
       const up = cat.color.toUpperCase();
       clean.push({ ...cat, item: "", mix: false, color: used.includes(up) ? nextCatColor(used) : cat.color });
       used.push(clean[clean.length - 1].color.toUpperCase());
     });
     return clean;
   }
-  return configured ? [] : DEFAULT_CATEGORIES.map(({ from, ...c }) => ({ ...c }));
+  return configured ? [] : DEFAULT_CATEGORIES.map(({ from, to, out, ...c }) => ({ ...c }));
 }
 
 // 기본 거래처 / 기본 품목 — 설정에서 자유롭게 추가·삭제할 수 있어요.
@@ -5660,16 +5685,36 @@ const isMixedCat = (catId) => !!(categoryById[catId] && categoryById[catId].mix)
 const isBmCat = (catId) => { const c = categoryById[catId]; return !!c && (c.id === "blackmass" || /^BM/i.test(String(c.code || ""))); };
 // 생산실적(파쇄 · 열분해)에서 나오는 BM의 카테고리 — 무엇을 넣었느냐로 정해요.
 //   블랙매스로 입고된 Lot      → 블랙매스 (품목명 CP · 코드 BM0001)
-//   셀(전기차셀 · 중대형셀 …)  → 그 셀의 분말 (전기차셀 분말 HVCP0001 · Lot 코드 HVP(P) …)
+//   셀 → 셀 분말, 셀파쇄품 → 셀파쇄품 분말 (아래 autoBmOut)
 //   셀 분말 · 혼합 분말을 다시 넣으면 → 같은 분말
 //   서로 다른 품목을 섞어 넣으면 → 혼합 분말 (DRBM0001)
 //   그 밖의 품목(예: 파쇄품)   → 블랙매스
-const powderOfCat = (catId) => {
-  if (!catId) return null;
+//   투입 원료의 상태로 정해요 — 공정(파쇄 · 열분해)과는 상관없어요.
+//     전기차셀(원재료)                 → 전기차셀 분말 (HVP0001)
+//     전기차셀파쇄품(원재료 · 반제품)  → 전기차셀파쇄품 분말 (HVCP0001)  ← 이름에 "셀파쇄품"이 든 품목
+//   기준정보 › 품목의 "생산 BM" 칸에 직접 정해 두면 그게 먼저예요 (예: 이름이 "파쇄품"뿐인 품목).
+const autoBmOut = (catId) => {
+  const c = categoryById[catId];
+  if (!c) return null;
   if (isBmCat(catId)) return "blackmass";
-  if (catId === "mixed_powder") return "mixed_powder"; // 혼합 분말을 다시 넣으면 혼합 분말
-  const pc = CELL_POWDER_CATS.find((x) => x.from === catId || x.id === catId);
-  return pc && categoryById[pc.id] ? pc.id : null;
+  if (catId === "mixed_powder") return "mixed_powder";
+  const have = (id) => (id && categoryById[id] ? id : null);
+  if (CELL_POWDER_CATS.some((x) => x.id === catId) || CELL_CRUSH_CATS.some((x) => x.id === catId)) return catId; // 분말은 그대로
+  const cell = CELL_POWDER_CATS.find((x) => x.from === catId);
+  if (cell) return have(cell.id);                                     // 셀 → 셀 분말
+  const crushed = CELL_CRUSHED_CATS.find((x) => x.id === catId);
+  if (crushed) return have(crushed.out);                              // 셀파쇄품 → 셀파쇄품 분말
+  const name = String(c.label || "").replace(/\s+/g, "");
+  if (/파쇄품/.test(name) && !/분말/.test(name)) {                    // ○○셀파쇄품 → ○○셀파쇄품 분말
+    const cr = CELL_CRUSH_CATS.find((x) => { const cl = categoryById[x.from]; return cl && name.startsWith(String(cl.label).replace(/\s+/g, "")); });
+    if (cr) return have(cr.id);
+  }
+  return null;
+};
+const powderOfCat = (catId) => {
+  const c = categoryById[catId];
+  if (c && c.bmOut && categoryById[c.bmOut]) return c.bmOut;
+  return autoBmOut(catId);
 };
 function bmOutCatId(inputLots) {
   const outs = Array.from(new Set((inputLots || []).map((l) => powderOfCat(l.categoryId) || "blackmass")));
@@ -10325,7 +10370,7 @@ function MasterModal({ master, lots, onSave, onClose }) {
 
   return html`
     <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
-      <div className="ivs-modal ivs-modal-lg" onClick=${(e) => e.stopPropagation()}>
+      <div className="ivs-modal ivs-modal-lg ivs-modal-master" onClick=${(e) => e.stopPropagation()}>
         <div className="ivs-modal-head">
           <h3>거래처 · 품목 등록 관리</h3>
           <button className="ivs-icon-btn" onClick=${onClose}><${X} size=${16} /></button>
@@ -10379,6 +10424,7 @@ function MasterModal({ master, lots, onSave, onClose }) {
           </div>
           <div className="ivs-catgrid-head">
             <span>품목</span><span>품목코드</span><span>Lot 코드</span><span>기본 품목명</span>
+            <span title="이 품목을 파쇄 · 열분해하면 나오는 BM의 카테고리">생산 BM</span>
             <span className="ivs-center">혼합</span><span></span>
           </div>
           <div className="ivs-master-list">
@@ -10398,6 +10444,12 @@ function MasterModal({ master, lots, onSave, onClose }) {
                   onBlur=${(e) => { const v = e.target.value.trim(); if (v !== (c.lot || "")) patchCat(c.id, { lot: v }); }} />
                 <input className="ivs-input ivs-input-cell" defaultValue=${c.item || ""} placeholder=${c.label}
                   onBlur=${(e) => { const v = e.target.value.trim(); if (v !== (c.item || "")) patchCat(c.id, { item: v }); }} />
+                <select className="ivs-select ivs-input-cell" value=${c.bmOut || ""}
+                  title="이 품목을 파쇄 · 열분해하면 나오는 BM의 카테고리 — 자동이면 규칙대로"
+                  onChange=${(e) => patchCat(c.id, { bmOut: e.target.value })}>
+                  <option value="">자동${autoBmOut(c.id) && categoryById[autoBmOut(c.id)] ? ` — ${categoryById[autoBmOut(c.id)].label}` : " — 블랙매스"}</option>
+                  ${cats.map((x) => html`<option key=${x.id} value=${x.id}>${x.label}</option>`)}
+                </select>
                 <label className="ivs-catgrid-mix" title="여러 업체 것을 섞어 배출하는 품목 — Lot 번호에 업체·변화값을 붙이지 않아요">
                   <input type="checkbox" checked=${!!c.mix} onChange=${(e) => patchCat(c.id, { mix: e.target.checked })} />
                 </label>
@@ -10414,6 +10466,8 @@ function MasterModal({ master, lots, onSave, onClose }) {
             칸을 고치고 다른 곳을 누르면 바로 저장돼요. <b>품목코드</b>는 화면과 엑셀에 쓰는 코드이고,${" "}
             <b>Lot 코드</b>는 생산 Lot 번호에 들어가는 자리예요 ((P)는 열분해 Pyrolysis).${" "}
             <b>기본 품목명</b>은 로트를 추가할 때 품목명 칸에 저절로 채워지는 이름입니다 (비우면 품목 이름을 그대로 써요).${" "}
+            <b>생산 BM</b>은 그 품목을 파쇄 · 열분해했을 때 나오는 BM의 카테고리예요 — 자동이면 전기차셀 → 전기차셀 분말,${" "}
+            전기차셀파쇄품 → 전기차셀파쇄품 분말처럼 정해지고, 다르게 하려면 직접 고르세요.${" "}
             <b>혼합</b>에 체크하면 여러 업체 것을 섞어 배출하는 품목이라, Lot 번호가 업체·변화값 없이${" "}
             <b className="ivs-mono">DRCC-260916-1</b>처럼 붙어요.
             품목 앞의 <b>동그란 색</b>을 누르면 배지 색을 직접 고를 수 있어요 — 새로 등록하면 아직 안 쓰는 색이 저절로 붙습니다.

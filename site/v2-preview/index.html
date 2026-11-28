@@ -1669,6 +1669,8 @@
   .ivs-table tbody tr.ivs-row-sel:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
   .ivs-table tbody tr.ivs-row-sel > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   /* 재고현황 비고 — 길면 말줄임, 마우스를 올리면 전체 */
+  /* 생산 Lot 번호 칸 — 번호 전체(날짜 자리까지)가 보이게 넓게 */
+  .ivs-input.ivs-lotno-input { min-width: 25ch; }
   .ivs-lot-note { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .ivs-form-wide { grid-column: 1 / -1; }
   .ivs-root[data-theme="dark"] .ivs-table tbody tr.ivs-row-sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -8979,7 +8981,7 @@ function InventorySystem() {
       if (!Number.isFinite(cellKg) || cellKg <= 0) { showToast("해체하고 나온 셀 무게를 넣어주세요.", "error"); return; }
       if (cellKg > inputKg) { showToast("셀 무게가 투입량보다 많아요. 수량을 확인해주세요.", "error"); return; }
       const cat = categoryById[draft.categoryId] || CATEGORIES.find((c) => c.id === "hv_cell");
-      const lotNo = takeLotNo(draft.cellLotNo, cat.code);
+      const lotNo = takeLotNo(draft.cellLotNo, { itemCode: cat.code });
       if (!lotNo) { showToast(`이미 쓰고 있는 Lot 번호예요 — ${draft.cellLotNo}`, "error"); return; }
       inputLots.forEach((l) => addMove(l, l.stage, proc.to, Number(l.qtyKg) || 0));
       newLots.push(makeLot({ code: cat.code, name: draft.cellName || cat.label, categoryId: cat.id,
@@ -13251,9 +13253,22 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
 
   const proc = processByKey[form.process] || FLOW_PROCESSES[0];
   // 저장 눌렀을 때 실제로 붙을 Lot 번호를 미리 그대로 계산해 보여줘요 (규칙은 저장 쪽과 같습니다).
-  const previewLotNo = (o, i) => {
+  // 자동 생산 Lot 번호 미리보기 — 저장할 때(autoLotNo)와 같은 규칙: 이미 있는 Lot 번호와 앞 줄 번호는 건너뛰어요.
+  // 칸을 누르면 이 번호가 채워져서, 날짜(예: 261120 → 261124)처럼 필요한 부분만 고칠 수 있어요.
+  const usedNos = useMemo(() => new Set(lots.map((l) => l.lotNo)), [lots]);
+  const nextFree = (parts, taken) => {
+    let seq = 1, no = "";
+    do { no = buildLotNo({ ...parts, date: form.date, seq }); seq += 1; } while (taken.has(no));
+    return no;
+  };
+  const previewCellLotNo = () => {
+    const cat = categoryById[form.categoryId] || CATEGORIES.find((c) => c.id === "hv_cell");
+    return cat ? nextFree({ itemCode: cat.code }, usedNos) : "";
+  };
+  const previewLotNo = (o) => previewNos[o.rid] || "";
+  const lotPartsOf = (o, i) => {
     const k = outputKindByKey[o.kind];
-    if (!k) return "";
+    if (!k) return null;
     const ins = lots.filter((l) => form.inputIds.includes(l.id));
     const b = ins[0] || {};
     const sameCat = ins.length > 0 && ins.every((l) => l.categoryId === b.categoryId) ? b.categoryId : null;
@@ -13267,9 +13282,21 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
       && (x.vendor || "") === (o.vendor || "")
       && (x.srcTag != null ? String(x.srcTag).trim() : srcTagOf(b, master)) === srcTag
       && outputKindByKey[x.kind] && (keepCat ? keepCat.id : outputKindByKey[x.kind].categoryId) === catId).length;
-    return buildLotNo({ vendorCode: mixedRow ? "" : vendorCodeOf(master, lotVendor),
-      srcTag, itemCode: lotCodeOf(catId), date: form.date, seq: seq || 1 });
+    return { vendorCode: mixedRow ? "" : vendorCodeOf(master, lotVendor), srcTag, itemCode: lotCodeOf(catId) };
   };
+  const previewNos = (() => {
+    const taken = new Set(usedNos);
+    (form.outRows || []).forEach((o) => { if (String(o.lotNo || "").trim()) taken.add(String(o.lotNo).trim()); });
+    const out = {};
+    (form.outRows || []).forEach((o, i) => {
+      if (String(o.lotNo || "").trim()) return;
+      const parts = lotPartsOf(o, i);
+      if (!parts) return;
+      out[o.rid] = nextFree(parts, taken);
+      taken.add(out[o.rid]);
+    });
+    return out;
+  })();
   const route = ROUTES[proc.route];
   const kinds = procOutputs(proc);
   const vendors = (master && master.vendors) || [];
@@ -13641,8 +13668,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
               <${Field} label="보관장소">
                 <${StorageSelect} value=${form.storageId} onChange=${(id) => setForm({ ...form, storageId: id })} />
               <//>
-              <${Field} label="생산 Lot (비우면 자동)">
-                <input className="ivs-input" placeholder="예: HVC0001-260910-1" value=${form.cellLotNo}
+              <${Field} label="생산 Lot (누르면 자동 번호 — 바꿀 부분만 고치세요)">
+                <input className="ivs-input ivs-mono" placeholder=${previewCellLotNo() || "비우면 자동"} value=${form.cellLotNo}
+                  onFocus=${() => { if (!String(form.cellLotNo || "").trim()) setForm((f) => ({ ...f, cellLotNo: previewCellLotNo() })); }}
                   onChange=${(e) => setForm({ ...form, cellLotNo: e.target.value })} />
               <//>
               <${Field} label=${`셀 회수량 (Kg)${inputKg > 0 && Number(form.cellKg) > 0 ? ` · ${((Number(form.cellKg) / inputKg) * 100).toFixed(1)}%` : ""}`}>
@@ -13659,7 +13687,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
               거래처를 비우면 투입 Lot 것을 그대로 씁니다${chosen.length ? ` (${chosen[0].vendor || "-"} · ${chosen[0].shipLoc || "-"})` : ""}.
               Cu-chip · Al-chip처럼 섞어서 배출하는 품목은 "${MIXED_VENDOR}"으로 두세요.
               <br />생산 Lot 번호는 <b className="ivs-mono">업체-변화값-품목-YYMMDD-연번</b> 순으로 저절로 붙어요.
-              회색 글씨가 그대로 붙을 번호이고, 직접 적으면 그 번호를 씁니다.
+              회색 글씨가 그대로 붙을 번호예요. <b>칸을 누르면 그 번호가 채워지니, 날짜(예: 261120 → 261124)처럼 바꿀 부분만 고치세요.</b>
+              칸을 비우면 다시 자동 번호로 돌아가요.
               변화값은 그 업체가 받아온 곳이에요 (투입 Lot 번호에서 따오고, 필요하면 고치세요).
             </div>
             <div className="ivs-table-wrap">
@@ -13704,8 +13733,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                           `}
                         </td>
                         <td>
-                          <input className="ivs-input ivs-input-cell ivs-mono" placeholder=${previewLotNo(o, i) || "비우면 자동"}
-                            value=${o.lotNo}
+                          <input className="ivs-input ivs-input-cell ivs-mono ivs-lotno-input" placeholder=${previewLotNo(o) || "비우면 자동"}
+                            value=${o.lotNo} title="누르면 자동 번호가 채워져요 — 바꿀 부분만 고치세요 (지우면 다시 자동)"
+                            onFocus=${() => { if (!String(o.lotNo || "").trim() && previewLotNo(o)) setOutRow(o.rid, { lotNo: previewLotNo(o) }); }}
                             onChange=${(e) => setOutRow(o.rid, { lotNo: e.target.value })} />
                         </td>
                         <td>

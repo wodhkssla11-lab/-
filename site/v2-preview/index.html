@@ -4612,10 +4612,19 @@ const CELL_POWDER_CATS = [
   { id: "hp_cell_powder", label: "H.P배터리셀 분말", color: "#991B1B", code: "HPP0001", lot: "SIBP(P)", from: "hp_cell" },
 ];
 // 셀파쇄품(원재료 · 반제품)을 파쇄 · 열분해해서 나온 BM. Lot 코드는 품목코드에서 연번(0001)을 뺀 것.
+// 셀파쇄품 — 원재료로 들어오거나 반제품으로 있는 파쇄품. 생산(파쇄 · 열분해)하면 같은 셀의 "파쇄품 분말"이 돼요.
+const CELL_CRUSHED_CATS = [
+  { id: "hv_cell_crushed", label: "전기차셀파쇄품", color: "#CA8A04", code: "HVCS0001", lot: "HVCS", out: "hv_cell_crush_powder" },
+  { id: "mid_large_cell_crushed", label: "중대형셀파쇄품", color: "#0369A1", code: "LIPCS0001", lot: "LIPCS", out: "mid_large_cell_crush_powder" },
+  { id: "cylindrical_cell_crushed", label: "원형셀파쇄품", color: "#A21CAF", code: "ECCS0001", lot: "ECCS", out: "cylindrical_cell_crush_powder" },
+  { id: "pouch_cell_crushed", label: "파우치셀파쇄품", color: "#9A3412", code: "PCCS0001", lot: "PCCS", out: "pouch_cell_crush_powder" },
+  { id: "small_prismatic_polymer_cell_crushed", label: "소형각형&폴리머셀파쇄품", color: "#BE123C", code: "EPGCS0001", lot: "EPGCS", out: "small_prismatic_polymer_cell_crush_powder" },
+  { id: "hp_cell_crushed", label: "H.P배터리셀파쇄품", color: "#7F1D1D", code: "SIBCS0001", lot: "SIBCS", out: "hp_cell_crush_powder" },
+];
 const CELL_CRUSH_CATS = [
   { id: "hv_cell_crush_powder", label: "전기차셀파쇄품 분말", color: "#D97706", code: "HVCP0001", lot: "HVCP", from: "hv_cell", to: "hv_cell_powder" },
   { id: "mid_large_cell_crush_powder", label: "중대형셀파쇄품 분말", color: "#0891B2", code: "LIPCP0001", lot: "LIPCP", from: "mid_large_cell", to: "mid_large_cell_powder" },
-  { id: "cylindrical_cell_crush_powder", label: "원형셀파쇄품 분말", color: "#DB2777", code: "ECCS0001", lot: "ECCS", from: "cylindrical_cell", to: "cylindrical_cell_powder" },
+  { id: "cylindrical_cell_crush_powder", label: "원형셀파쇄품 분말", color: "#DB2777", code: "ECCP0001", lot: "ECCP", from: "cylindrical_cell", to: "cylindrical_cell_powder" },
   { id: "pouch_cell_crush_powder", label: "파우치셀파쇄품 분말", color: "#EA580C", code: "PCCP0001", lot: "PCCP", from: "pouch_cell", to: "pouch_cell_powder" },
   { id: "small_prismatic_polymer_cell_crush_powder", label: "소형각형&폴리머셀파쇄품 분말", color: "#E11D48", code: "EPGCP0001", lot: "EPGCP", from: "small_prismatic_polymer_cell", to: "small_prismatic_polymer_cell_powder" },
   { id: "hp_cell_crush_powder", label: "H.P배터리셀파쇄품 분말", color: "#DC2626", code: "SIBCP0001", lot: "SIBCP", from: "hp_cell", to: "hp_cell_powder" },
@@ -4632,6 +4641,7 @@ const DEFAULT_CATEGORIES = [
   { id: "small_prismatic_polymer_cell", label: "소형각형&폴리머셀", color: "#FB7185", code: "EPGC0001", lot: "EPGP(P)" }, // 로즈
   { id: "hp_cell", label: "H.P배터리셀", color: "#EF4444", code: "HPC0001", lot: "SIBP(P)" },             // 빨강
   // 셀을 생산(파쇄 · 열분해)해서 나온 BM — 셀 종류마다 분말 카테고리. Lot 코드는 그 셀의 Lot 코드 그대로 (전기차셀 → HVP(P)).
+  ...CELL_CRUSHED_CATS,
   ...CELL_POWDER_CATS,
   ...CELL_CRUSH_CATS,
   { id: "mixed_powder", label: "혼합 분말", color: "#84CC16", code: "DRBM0001", lot: "DR-혼합(P)", mix: true },  // 라임
@@ -4642,7 +4652,7 @@ const DEFAULT_CATEGORIES = [
 ];
 // 품목은 이제 기준정보에서 등록·수정할 수 있어요. 저장된 목록이 오면 여기를 갈아끼웁니다.
 // (화면 곳곳이 이 두 이름을 그대로 읽으니, 값만 바꿔주면 전부 따라옵니다.)
-let CATEGORIES = DEFAULT_CATEGORIES.map(({ from, to, ...c }) => ({ ...c }));
+let CATEGORIES = DEFAULT_CATEGORIES.map(({ from, to, out, ...c }) => ({ ...c }));
 let categoryById = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 function setCategories(list) {
   CATEGORIES = list;
@@ -4695,16 +4705,17 @@ function normalizeCategories(raw, configured) {
   if (clean.length > 0) {
     // 전기차셀 분말 코드가 HVCP0001 → HVP0001 로 바뀌었어요 (HVCP0001은 이제 전기차셀파쇄품 분말).
     clean.forEach((c) => { if (c.id === "hv_cell_powder" && c.code === "HVCP0001") c.code = "HVP0001"; });
-    [...CELL_POWDER_CATS, ...CELL_CRUSH_CATS].forEach((pc) => {
+    clean.forEach((c) => { if (c.id === "cylindrical_cell_crush_powder" && c.code === "ECCS0001") { c.code = "ECCP0001"; c.lot = c.lot === "ECCS" ? "ECCP" : c.lot; } });
+    [...CELL_CRUSHED_CATS, ...CELL_POWDER_CATS, ...CELL_CRUSH_CATS].forEach((pc) => {
       if (clean.some((c) => c.id === pc.id || (c.code && c.code === pc.code))) return;
-      const { from, to, ...cat } = pc;
+      const { from, to, out, ...cat } = pc;
       const up = cat.color.toUpperCase();
       clean.push({ ...cat, item: "", mix: false, color: used.includes(up) ? nextCatColor(used) : cat.color });
       used.push(clean[clean.length - 1].color.toUpperCase());
     });
     return clean;
   }
-  return configured ? [] : DEFAULT_CATEGORIES.map(({ from, to, ...c }) => ({ ...c }));
+  return configured ? [] : DEFAULT_CATEGORIES.map(({ from, to, out, ...c }) => ({ ...c }));
 }
 
 // 기본 거래처 / 기본 품목 — 설정에서 자유롭게 추가·삭제할 수 있어요.
@@ -5692,6 +5703,8 @@ const autoBmOut = (catId) => {
   if (CELL_POWDER_CATS.some((x) => x.id === catId) || CELL_CRUSH_CATS.some((x) => x.id === catId)) return catId; // 분말은 그대로
   const cell = CELL_POWDER_CATS.find((x) => x.from === catId);
   if (cell) return have(cell.id);                                     // 셀 → 셀 분말
+  const crushed = CELL_CRUSHED_CATS.find((x) => x.id === catId);
+  if (crushed) return have(crushed.out);                              // 셀파쇄품 → 셀파쇄품 분말
   const name = String(c.label || "").replace(/\s+/g, "");
   if (/파쇄품/.test(name) && !/분말/.test(name)) {                    // ○○셀파쇄품 → ○○셀파쇄품 분말
     const cr = CELL_CRUSH_CATS.find((x) => { const cl = categoryById[x.from]; return cl && name.startsWith(String(cl.label).replace(/\s+/g, "")); });

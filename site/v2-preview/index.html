@@ -439,6 +439,22 @@
   .ivs-modal-sm { max-width: 390px; }
   .ivs-modal-lg { max-width: 760px; }
   .ivs-modal-lg.ivs-modal-master { max-width: 960px; }
+  /* 거래처 · 품목 등록 관리 — 창을 마우스로 늘리고 줄일 수 있고(오른쪽 아래 모서리), 품목 목록이 남는 높이를 다 써요. */
+  .ivs-modal.ivs-modal-master { width: 960px; max-width: calc(100vw - 36px); height: min(calc(100vh - 36px), 980px); max-height: calc(100vh - 36px);
+    min-width: 560px; min-height: 520px; resize: both; overflow: hidden; }
+  .ivs-master-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .ivs-master-body > * { flex: 0 0 auto; }
+  .ivs-master-body .ivs-dash-note { font-size: 11.5px; line-height: 1.5; }
+  .ivs-master-list.ivs-master-vendors { max-height: 150px; }
+  .ivs-master-vendors .ivs-master-row { padding-top: 6px; padding-bottom: 6px; }
+  .ivs-master-list.ivs-master-cats { flex: 1 1 auto; max-height: none; min-height: 270px; }
+  .ivs-master-help { margin: 4px 0 8px; font-size: 12px; color: var(--text-dim); }
+  .ivs-master-body { padding-top: 14px; padding-bottom: 12px; }
+  .ivs-master-body .ivs-settings-divider { margin: 12px 0 10px !important; }
+  .ivs-master-help > summary { cursor: pointer; width: fit-content; color: var(--text-dim); font-weight: 600; }
+  .ivs-master-help > summary:hover { color: var(--accent); }
+  @media (max-height: 820px) { .ivs-master-list.ivs-master-vendors { max-height: 96px; } .ivs-master-list.ivs-master-cats { min-height: 265px; } }
+  .ivs-master-resize-hint { margin-right: auto; align-self: center; font-size: 11.5px; color: var(--text-faint); }
   /* 표가 들어가는 창은 더 넓게 — 가로로 잘려서 스크롤하지 않아도 되게. */
   .ivs-modal-xl { max-width: 1100px; }
   .ivs-import-st { width: 170px; }
@@ -10313,6 +10329,23 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
 // 거래처 · 품목코드를 등록/삭제하는 화면. 여기서 등록한 항목이 "새 로트 추가" 폼의 선택지가 돼요.
 function MasterModal({ master, lots, onSave, onClose }) {
   const vendors = master.vendors || [];
+  // 창 크기 — 오른쪽 아래 모서리로 늘리고 줄이면, 이 브라우저가 기억했다가 다음에도 그 크기로 열어요.
+  const boxRef = useRef(null);
+  const [boxSize] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem("ivs.masterModalSize") || "null");
+      return v && v.width > 300 && v.height > 300 ? { width: `${v.width}px`, height: `${v.height}px` } : null; } catch (e) { return null; }
+  });
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    let first = true;
+    const ro = new ResizeObserver(() => {
+      if (first) { first = false; return; } // 처음 그려질 때는 저장하지 않아요
+      try { localStorage.setItem("ivs.masterModalSize", JSON.stringify({ width: Math.round(el.offsetWidth), height: Math.round(el.offsetHeight) })); } catch (e) { /* 저장 못 해도 괜찮아요 */ }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const usedCount = (name) => (lots || []).filter((l) => l.vendor === name).length;
   const [vName, setVName] = useState("");
   const [vLoc, setVLoc] = useState("");
@@ -10371,12 +10404,12 @@ function MasterModal({ master, lots, onSave, onClose }) {
 
   return html`
     <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
-      <div className="ivs-modal ivs-modal-lg ivs-modal-master" onClick=${(e) => e.stopPropagation()}>
+      <div className="ivs-modal ivs-modal-lg ivs-modal-master" ref=${boxRef} style=${boxSize || undefined} onClick=${(e) => e.stopPropagation()}>
         <div className="ivs-modal-head">
           <h3>거래처 · 품목 등록 관리</h3>
           <button className="ivs-icon-btn" onClick=${onClose}><${X} size=${16} /></button>
         </div>
-        <div className="ivs-modal-body">
+        <div className="ivs-modal-body ivs-master-body">
           <div className="ivs-master-form">
             <input className="ivs-input" placeholder="거래처명" value=${vName}
               onChange=${(e) => setVName(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && addVendor()} />
@@ -10387,12 +10420,15 @@ function MasterModal({ master, lots, onSave, onClose }) {
               onKeyDown=${(e) => e.key === "Enter" && addVendor()} />
             <button className="ivs-btn ivs-btn-primary" onClick=${addVendor}><${Plus} size=${13} /> 등록</button>
           </div>
-          <p className="ivs-dash-note" style=${{ marginBottom: 10 }}>
+          <details className="ivs-master-help">
+          <summary>도움말 — 출고지 · 업체 LOT</summary>
+          <p className="ivs-dash-note" style=${{ margin: "6px 0 0" }}>
             기본 출고지는 로트 추가 시 자동으로 채워지고, 필요하면 그때 바꿀 수 있어요.
             ${" "}<b>업체 LOT</b>은 Lot 번호 맨 앞에 붙는 약칭이에요 — 성일하이텍이면 <b className="ivs-mono">SE</b>,${" "}
             생산 Lot은 <b className="ivs-mono">SE-BASF-CP(P)-260916-1</b>처럼 붙습니다.
           </p>
-          <div className="ivs-master-list">
+          </details>
+          <div className="ivs-master-list ivs-master-vendors">
             ${vendors.length === 0 ? html`<div className="ivs-prod-empty">등록된 거래처가 없어요.</div>` : vendors.map((x) => html`
               <div className="ivs-master-row" key=${x.name}>
                 <div>
@@ -10411,7 +10447,21 @@ function MasterModal({ master, lots, onSave, onClose }) {
           ${error ? html`<p className="ivs-move-diff loss" style=${{ marginTop: 10 }}>${error}</p>` : null}
 
           <div className="ivs-settings-divider" style=${{ margin: "16px 0 12px" }} />
-          <div className="ivs-card-label" style=${{ marginBottom: 10 }}>품목 등록 관리 — 카테고리 · 품목코드 · Lot 코드</div>
+          <div className="ivs-card-label" style=${{ marginBottom: 0 }}>품목 등록 관리 — 카테고리 · 품목코드 · Lot 코드</div>
+          <details className="ivs-master-help">
+          <summary>도움말 — 품목코드 · Lot 코드 · 기본 품목명 · 생산 BM · 혼합</summary>
+          <p className="ivs-dash-note" style=${{ margin: "6px 0 0" }}>
+            칸을 고치고 다른 곳을 누르면 바로 저장돼요. <b>품목코드</b>는 화면과 엑셀에 쓰는 코드이고,${" "}
+            <b>Lot 코드</b>는 생산 Lot 번호에 들어가는 자리예요 ((P)는 열분해 Pyrolysis).${" "}
+            <b>기본 품목명</b>은 로트를 추가할 때 품목명 칸에 저절로 채워지는 이름입니다 (비우면 품목 이름을 그대로 써요).${" "}
+            <b>생산 BM</b>은 그 품목을 파쇄 · 열분해했을 때 나오는 BM의 카테고리예요 — 자동이면 전기차셀 → 전기차셀 분말,${" "}
+            전기차셀파쇄품 → 전기차셀파쇄품 분말처럼 정해지고, 다르게 하려면 직접 고르세요.${" "}
+            <b>혼합</b>에 체크하면 여러 업체 것을 섞어 배출하는 품목이라, Lot 번호가 업체·변화값 없이${" "}
+            <b className="ivs-mono">DRCC-260916-1</b>처럼 붙어요.
+            품목 앞의 <b>동그란 색</b>을 누르면 배지 색을 직접 고를 수 있어요 — 새로 등록하면 아직 안 쓰는 색이 저절로 붙습니다.
+            거래처나 품목을 삭제해도 이미 등록된 로트 데이터는 그대로 남고, 앞으로 선택지에서만 빠져요.
+          </p>
+          </details>
           <div className="ivs-master-form">
             <input className="ivs-input" placeholder="품목(카테고리) 이름" value=${cLabel}
               onChange=${(e) => setCLabel(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && addCat()} />
@@ -10428,7 +10478,7 @@ function MasterModal({ master, lots, onSave, onClose }) {
             <span title="이 품목을 파쇄 · 열분해하면 나오는 BM의 카테고리">생산 BM</span>
             <span className="ivs-center">혼합</span><span></span>
           </div>
-          <div className="ivs-master-list">
+          <div className="ivs-master-list ivs-master-cats">
             ${cats.length === 0 ? html`<div className="ivs-prod-empty">등록된 품목이 없어요.</div>` : cats.map((c) => html`
               <div className="ivs-catgrid" key=${c.id}>
                 <div className="ivs-catgrid-name">
@@ -10463,19 +10513,9 @@ function MasterModal({ master, lots, onSave, onClose }) {
             `)}
           </div>
           ${cErr ? html`<p className="ivs-move-diff loss" style=${{ marginTop: 10 }}>${cErr}</p>` : null}
-          <p className="ivs-dash-note" style=${{ marginTop: 10, marginBottom: 0 }}>
-            칸을 고치고 다른 곳을 누르면 바로 저장돼요. <b>품목코드</b>는 화면과 엑셀에 쓰는 코드이고,${" "}
-            <b>Lot 코드</b>는 생산 Lot 번호에 들어가는 자리예요 ((P)는 열분해 Pyrolysis).${" "}
-            <b>기본 품목명</b>은 로트를 추가할 때 품목명 칸에 저절로 채워지는 이름입니다 (비우면 품목 이름을 그대로 써요).${" "}
-            <b>생산 BM</b>은 그 품목을 파쇄 · 열분해했을 때 나오는 BM의 카테고리예요 — 자동이면 전기차셀 → 전기차셀 분말,${" "}
-            전기차셀파쇄품 → 전기차셀파쇄품 분말처럼 정해지고, 다르게 하려면 직접 고르세요.${" "}
-            <b>혼합</b>에 체크하면 여러 업체 것을 섞어 배출하는 품목이라, Lot 번호가 업체·변화값 없이${" "}
-            <b className="ivs-mono">DRCC-260916-1</b>처럼 붙어요.
-            품목 앞의 <b>동그란 색</b>을 누르면 배지 색을 직접 고를 수 있어요 — 새로 등록하면 아직 안 쓰는 색이 저절로 붙습니다.
-            거래처나 품목을 삭제해도 이미 등록된 로트 데이터는 그대로 남고, 앞으로 선택지에서만 빠져요.
-          </p>
         </div>
         <div className="ivs-modal-foot">
+          <span className="ivs-master-resize-hint">오른쪽 아래 모서리를 끌면 창 크기를 바꿀 수 있어요</span>
           <button className="ivs-btn ivs-btn-primary" onClick=${onClose}>닫기</button>
         </div>
         ${delCat ? html`

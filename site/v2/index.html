@@ -4598,6 +4598,15 @@ const getStage = (key) =>
 // lot = 생산 Lot 번호에 들어가는 품목 코드 (Lot Code 기준표의 "Code." 칸).
 // (P)는 Pyrolysis(열분해)를 뜻해요. code는 화면·엑셀에 쓰는 품목코드로 지금 그대로 둡니다.
 // mix: true 이면 여러 업체 것을 섞어 배출하는 품목이라 Lot 번호에 업체·변화값을 붙이지 않아요.
+// 셀 → 셀 분말 (생산실적에서 셀로 입고된 Lot을 생산한 BM의 카테고리)
+const CELL_POWDER_CATS = [
+  { id: "hv_cell_powder", label: "전기차셀 분말", color: "#B45309", code: "HVCP0001", lot: "HVP(P)", from: "hv_cell" },
+  { id: "mid_large_cell_powder", label: "중대형셀 분말", color: "#0E7490", code: "LIPP0001", lot: "LIPP(P)", from: "mid_large_cell" },
+  { id: "cylindrical_cell_powder", label: "원형셀 분말", color: "#BE185D", code: "ECRP0001", lot: "ECRP(P)", from: "cylindrical_cell" },
+  { id: "pouch_cell_powder", label: "파우치셀 분말", color: "#C2410C", code: "PCP0001", lot: "PCP(P)", from: "pouch_cell" },
+  { id: "small_prismatic_polymer_cell_powder", label: "소형각형&폴리머셀 분말", color: "#9F1239", code: "EPGP0001", lot: "EPGP(P)", from: "small_prismatic_polymer_cell" },
+  { id: "hp_cell_powder", label: "H.P배터리셀 분말", color: "#991B1B", code: "HPP0001", lot: "SIBP(P)", from: "hp_cell" },
+];
 const DEFAULT_CATEGORIES = [
   { id: "blackmass", label: "블랙매스", color: "#94A3B8", code: "BM0001", lot: "CP(P)", item: "CP" },              // 밝은 회색
   { id: "ev_pack", label: "EV PACK", color: "#3B82F6", code: "PK0001" },                 // 파랑
@@ -4609,6 +4618,8 @@ const DEFAULT_CATEGORIES = [
   { id: "pouch_cell", label: "파우치셀", color: "#F97316", code: "PC0001", lot: "PCP(P)" },              // 주황
   { id: "small_prismatic_polymer_cell", label: "소형각형&폴리머셀", color: "#FB7185", code: "EPGC0001", lot: "EPGP(P)" }, // 로즈
   { id: "hp_cell", label: "H.P배터리셀", color: "#EF4444", code: "HPC0001", lot: "SIBP(P)" },             // 빨강
+  // 셀을 생산(파쇄 · 열분해)해서 나온 BM — 셀 종류마다 분말 카테고리. Lot 코드는 그 셀의 Lot 코드 그대로 (전기차셀 → HVP(P)).
+  ...CELL_POWDER_CATS,
   { id: "mixed_powder", label: "혼합 분말", color: "#84CC16", code: "DRBM0001", lot: "DR-혼합(P)", mix: true },  // 라임
   { id: "mixed_cu_chip", label: "혼합 Cu-chip", color: "#A16207", code: "DRCC0001", lot: "DRCC", mix: true },   // 구리
   { id: "mixed_al_chip", label: "혼합 Al-chip", color: "#14B8A6", code: "DRAC0001", lot: "DRAC", mix: true },   // 틸
@@ -4617,7 +4628,7 @@ const DEFAULT_CATEGORIES = [
 ];
 // 품목은 이제 기준정보에서 등록·수정할 수 있어요. 저장된 목록이 오면 여기를 갈아끼웁니다.
 // (화면 곳곳이 이 두 이름을 그대로 읽으니, 값만 바꿔주면 전부 따라옵니다.)
-let CATEGORIES = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+let CATEGORIES = DEFAULT_CATEGORIES.map(({ from, ...c }) => ({ ...c }));
 let categoryById = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 function setCategories(list) {
   CATEGORIES = list;
@@ -4666,8 +4677,17 @@ function normalizeCategories(raw, configured) {
     if (!c.color || used.includes(up)) c.color = nextCatColor(used);
     used.push(c.color.toUpperCase());
   });
-  if (clean.length > 0) return clean;
-  return configured ? [] : DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+  if (clean.length > 0) {
+    CELL_POWDER_CATS.forEach((pc) => {
+      if (clean.some((c) => c.id === pc.id || (c.code && c.code === pc.code))) return;
+      const { from, ...cat } = pc;
+      const up = cat.color.toUpperCase();
+      clean.push({ ...cat, item: "", mix: false, color: used.includes(up) ? nextCatColor(used) : cat.color });
+      used.push(clean[clean.length - 1].color.toUpperCase());
+    });
+    return clean;
+  }
+  return configured ? [] : DEFAULT_CATEGORIES.map(({ from, ...c }) => ({ ...c }));
 }
 
 // 기본 거래처 / 기본 품목 — 설정에서 자유롭게 추가·삭제할 수 있어요.
@@ -5635,6 +5655,26 @@ const lotCodeOf = (catId) => {
   return (c && (c.lot || c.code)) || "";
 };
 const isMixedCat = (catId) => !!(categoryById[catId] && categoryById[catId].mix);
+const isBmCat = (catId) => { const c = categoryById[catId]; return !!c && (c.id === "blackmass" || /^BM/i.test(String(c.code || ""))); };
+// 생산실적(파쇄 · 열분해)에서 나오는 BM의 카테고리 — 무엇을 넣었느냐로 정해요.
+//   블랙매스로 입고된 Lot      → 블랙매스 (품목명 CP · 코드 BM0001)
+//   셀(전기차셀 · 중대형셀 …)  → 그 셀의 분말 (전기차셀 분말 HVCP0001 · Lot 코드 HVP(P) …)
+//   셀 분말 · 혼합 분말을 다시 넣으면 → 같은 분말
+//   서로 다른 품목을 섞어 넣으면 → 혼합 분말 (DRBM0001)
+//   그 밖의 품목(예: 파쇄품)   → 블랙매스
+const powderOfCat = (catId) => {
+  if (!catId) return null;
+  if (isBmCat(catId)) return "blackmass";
+  if (catId === "mixed_powder") return "mixed_powder"; // 혼합 분말을 다시 넣으면 혼합 분말
+  const pc = CELL_POWDER_CATS.find((x) => x.from === catId || x.id === catId);
+  return pc && categoryById[pc.id] ? pc.id : null;
+};
+function bmOutCatId(inputLots) {
+  const outs = Array.from(new Set((inputLots || []).map((l) => powderOfCat(l.categoryId) || "blackmass")));
+  if (outs.length === 0) return "blackmass";
+  if (outs.length === 1) return outs[0];
+  return categoryById.mixed_powder ? "mixed_powder" : "blackmass";
+}
 const vendorCodeOf = (master, name) => {
   const v = ((master && master.vendors) || []).find((x) => x.name === name);
   return String((v && v.code) || "").trim();
@@ -9007,16 +9047,11 @@ function InventorySystem() {
                        vendor: o.vendor, srcTag: o.srcTag, loc: o.loc }))
         .filter((r) => r.k && Number.isFinite(r.qty) && r.qty > 0);
       if (rows.length === 0) { showToast("산출량을 하나 이상 입력해주세요.", "error"); return; }
-      // 투입 Lot이 모두 같은 품목이면 그 품목을 그대로 들고 갈 수 있어요.
-      const sameCat = inputLots.every((l) => l.categoryId === base.categoryId) ? base.categoryId : null;
-      const sameName = inputLots.every((l) => l.name === base.name) ? base.name : null;
-      const sameCode = inputLots.every((l) => l.code === base.code) ? base.code : null;
-      // keepItem 공정(열분해)은 품목코드 · 품목명 · 카테고리를 투입 Lot에서 그대로 물려받아요.
-      // 블랙매스를 열분해해도 나오는 건 블랙매스이지, 혼합 분말이 아니니까요.
-      const keepCat = proc.keepItem && sameCat ? categoryById[sameCat] : null;
+      // BM 줄은 넣은 품목에 따라 카테고리가 정해져요 (bmOutCatId — 블랙매스 / 셀 분말 / 혼합 분말).
+      const bmCat = categoryById[bmOutCatId(inputLots)];
       for (const r of rows) {
-        const outCat = keepCat || categoryById[r.k.categoryId];
-        const outCode = keepCat ? (sameCode || keepCat.code) : r.k.code;
+        const outCat = (r.k.key === "bm" && bmCat) ? bmCat : categoryById[r.k.categoryId];
+        const outCode = outCat ? (outCat.code || r.k.code) : r.k.code;
         // 거래처: 비우면 투입 Lot 그대로, "혼합"이면 출고지도 혼합으로 둬요.
         const rv0 = r.vendor || "";
         const mixedRow = rv0 === MIXED_VENDOR || isMixedCat(outCat ? outCat.id : r.k.categoryId);
@@ -9029,9 +9064,8 @@ function InventorySystem() {
           itemCode: lotCodeOf(outCat ? outCat.id : r.k.categoryId),
         });
         if (!lotNo) { showToast(`이미 쓰고 있는 생산 Lot 번호예요 — ${r.typed}`, "error"); return; }
-        // 품목명: keepItem이면 투입 Lot 이름, 아니면 그 품목의 기본 이름 (블랙매스 → CP).
-        const outName = keepCat ? (sameName || autoItemName(keepCat.id))
-          : (outCat ? autoItemName(outCat.id) : r.k.label);
+        // 품목명: 그 품목의 기본 이름 (블랙매스 → CP, 전기차셀 분말 → 전기차셀 분말)
+        const outName = outCat ? autoItemName(outCat.id) : r.k.label;
         const rv = rv0;
         const mixed = rv === MIXED_VENDOR;
         const rvLoc = (master.vendors || []).find((v) => v.name === rv);
@@ -13270,9 +13304,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     if (!k) return null;
     const ins = lots.filter((l) => form.inputIds.includes(l.id));
     const b = ins[0] || {};
-    const sameCat = ins.length > 0 && ins.every((l) => l.categoryId === b.categoryId) ? b.categoryId : null;
-    const keepCat = proc.keepItem && sameCat ? categoryById[sameCat] : null;
-    const catId = keepCat ? keepCat.id : k.categoryId;
+    const catId = k.key === "bm" && ins.length > 0 ? bmOutCatId(ins) : k.categoryId;
     const rv = o.vendor || "";
     const mixedRow = rv === MIXED_VENDOR || isMixedCat(catId);
     const lotVendor = mixedRow ? "" : (rv || form.vendor || b.vendor || "");
@@ -13280,7 +13312,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     const seq = (form.outRows || []).filter((x, j) => j <= i
       && (x.vendor || "") === (o.vendor || "")
       && (x.srcTag != null ? String(x.srcTag).trim() : srcTagOf(b, master)) === srcTag
-      && outputKindByKey[x.kind] && (keepCat ? keepCat.id : outputKindByKey[x.kind].categoryId) === catId).length;
+      && outputKindByKey[x.kind] && (x.kind === "bm" && ins.length > 0 ? bmOutCatId(ins) : outputKindByKey[x.kind].categoryId) === catId).length;
     return { vendorCode: mixedRow ? "" : vendorCodeOf(master, lotVendor), srcTag, itemCode: lotCodeOf(catId) };
   };
   const previewNos = (() => {
@@ -13405,12 +13437,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const setInputs = (ids) => { setOverride(false); setForm((f) => ({ ...f, inputIds: ids })); };
 
   // 실제로 만들어질 품목 — 열분해처럼 품목을 그대로 들고 가는 공정이면 투입 Lot 것을 씁니다.
-  const keepBase = proc.keepItem && chosen.length > 0
-    && chosen.every((l) => l.categoryId === chosen[0].categoryId) ? chosen[0] : null;
-  const outCatOf = (k) => (keepBase ? categoryById[keepBase.categoryId] : categoryById[k.categoryId]);
-  const outCodeOf = (k) => (keepBase ? (keepBase.code || (outCatOf(k) || {}).code) : k.code);
-  const outNameOf = (k) => (keepBase ? (keepBase.name || autoItemName(keepBase.categoryId))
-    : autoItemName(k.categoryId));
+  const outCatOf = (k) => categoryById[k.key === "bm" && chosen.length > 0 ? bmOutCatId(chosen) : k.categoryId] || categoryById[k.categoryId];
+  const outCodeOf = (k) => (outCatOf(k) || {}).code || k.code;
+  const outNameOf = (k) => autoItemName((outCatOf(k) || {}).id || k.categoryId);
   const outCatIdOf = (k) => (outCatOf(k) || {}).id || k.categoryId;
   // Lot 번호에 들어갈 품목 코드 (기준표의 Code. 칸)
   const outLotCodeOf = (k) => lotCodeOf(outCatIdOf(k));

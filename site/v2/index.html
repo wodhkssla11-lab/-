@@ -13435,6 +13435,15 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const toggleInput = (id) => { setOverride(false); setForm((f) => ({
     ...f, inputIds: f.inputIds.includes(id) ? f.inputIds.filter((x) => x !== id) : [...f.inputIds, id] })); };
   const setInputs = (ids) => { setOverride(false); setForm((f) => ({ ...f, inputIds: ids })); };
+  // 고른 Lot이 모두 한 공정의 대기 단계에 있으면 후속공정을 그 공정으로 맞춰요
+  // (열분해대기 → 열분해, 파쇄대기 → 파쇄, 전기방전완료 → 해체, 모듈/팩입고 → 전기방전).
+  // 단계가 섞였거나 재작업(출하대기) Lot이면 지금 고른 공정을 그대로 둡니다.
+  const inputKey = form.inputIds.join("|");
+  useEffect(() => {
+    if (chosen.length === 0) return;
+    const cand = FLOW_PROCESSES.filter((pr) => chosen.every((l) => pr.from.includes(l.stage)));
+    if (cand.length === 1 && cand[0].key !== form.process) setProcess(cand[0].key);
+  }, [inputKey]);
 
   // 실제로 만들어질 품목 — 열분해처럼 품목을 그대로 들고 가는 공정이면 투입 Lot 것을 씁니다.
   const outCatOf = (k) => categoryById[k.key === "bm" && chosen.length > 0 ? bmOutCatId(chosen) : k.categoryId] || categoryById[k.categoryId];

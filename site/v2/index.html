@@ -221,6 +221,16 @@
   .ivs-stock-cell.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
   .ivs-stock-note { margin: 12px 0 0; font-size: 12px; color: var(--text-dim); line-height: 1.6; }
   /* 재고집계 — 재고상태 분석 */
+  .ivs-dash-band { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; margin: 4px 0 12px; padding: 11px 15px;
+    border-left: 4px solid var(--c); border-radius: var(--radius); background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
+  .ivs-dash-band h2 { margin: 0; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;
+    color: color-mix(in srgb, var(--c) 78%, var(--text)); }
+  .ivs-dash-band > span { font-size: 12.5px; color: var(--text-dim); }
+  .ivs-dash > .ivs-dash-band ~ .ivs-dash-band { margin-top: 26px; }
+  /* 구역마다 카드 번호를 1번부터 · 원재료 입고 구역 카드는 번호 배지를 호박색으로 */
+  .ivs-dash > .ivs-dash-band { counter-set: ivssec 0; }
+  .ivs-dash > .ivs-dash-band.raw ~ * .ivs-section-title::before { background: #D97706; color: #FFFFFF; }
+  .ivs-dash-flow td:first-child { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
   .ivs-stockdash-kpis { margin-bottom: 18px; }
   .ivs-stockdash { display: grid; grid-template-columns: minmax(300px, 0.9fr) 1.1fr; gap: 26px; align-items: start; }
   .ivs-stkbars { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
@@ -736,8 +746,8 @@
 
   .ivs-donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .ivs-donut { flex-shrink: 0; }
-  .ivs-donut-value { font-size: 21px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
-  .ivs-donut-label { font-size: 10px; fill: var(--text-faint); }
+  .ivs-donut-value { font-size: 23px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
+  .ivs-donut-label { font-size: 11px; fill: var(--text-faint); }
   .ivs-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px;
     min-width: 190px; max-width: 360px; flex: 1 1 190px; }
   .ivs-legend-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto auto; align-items: center;
@@ -746,6 +756,14 @@
   .ivs-legend-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); }
   .ivs-legend-pct { font-weight: 650; font-variant-numeric: tabular-nums; }
   .ivs-legend-val { color: var(--text-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* 도넛 범례 — 톤 · % 순서, 글자 조금 크게, 모든 줄의 숫자 열을 맞춰요 */
+  .ivs-donut-wrap .ivs-legend { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 6px;
+    align-items: center; max-width: 400px; }
+  .ivs-donut-wrap .ivs-legend-row { display: contents; font-size: 13.5px; }
+  .ivs-donut-wrap .ivs-legend-dot { width: 10px; height: 10px; }
+  .ivs-donut-wrap .ivs-legend-name { font-size: 13.5px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.3; }
+  .ivs-donut-wrap .ivs-legend-val { font-size: 13.5px; font-weight: 650; color: var(--text); text-align: right; }
+  .ivs-donut-wrap .ivs-legend-pct { font-size: 13px; font-weight: 500; color: var(--text-faint); text-align: right; min-width: 3.6em; }
 
   .ivs-columns { display: flex; align-items: flex-end; gap: 4px; padding-top: 22px; }
   .ivs-column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 9px; }
@@ -6954,7 +6972,27 @@ const COLUMN_ALIASES = {
   tolling:      ["톨링품", "톨링", "tolling"],
   carriedOver:  ["이월", "이월재고", "carryover"],
   note:         ["비고", "메모", "note", "remark"],
+  storageId:    ["보관장소", "보관위치", "보관구역", "구역", "storage"],
 };
+// 파일의 보관장소 칸 → 등록된 보관장소. 구역 번호(7-1) · 장소 이름 · "7-1 분말제품 보관소" 모두 알아봐요.
+// 엑셀에 7-1을 그냥 치면 날짜(7월 1일)로 바뀌어 들어오는 일이 많아서, 날짜로 읽히면 "월-일"을 구역 번호로 봐요.
+function matchStorage(raw) {
+  const t = String(raw == null ? "" : raw).trim();
+  if (!t) return { id: "", ok: true };
+  const tries = [t];
+  const d = toDateStr(t);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== t) tries.push(`${Number(d.slice(5, 7))}-${Number(d.slice(8, 10))}`);
+  const mDay = /^(\d{1,2})\s*월\s*(\d{1,2})\s*일?$/.exec(t);
+  if (mDay) tries.push(`${Number(mDay[1])}-${Number(mDay[2])}`);
+  const key = (x) => String(x || "").replace(/\s+/g, "").toLowerCase();
+  for (const x of tries) {
+    const k = key(x);
+    const hit = LOCATIONS.find((l) => key(l.code) === k) || LOCATIONS.find((l) => key(locLabel(l)) === k)
+      || LOCATIONS.find((l) => key(l.name) === k) || LOCATIONS.find((l) => key(l.id) === k);
+    if (hit) return { id: hit.id, ok: true };
+  }
+  return { id: "", ok: false };
+}
 function mapHeader(headerRow) {
   const map = {};
   headerRow.forEach((h, i) => {
@@ -7662,11 +7700,18 @@ const recoveryPeriodLabel = (p, gran) => (gran === "day" ? `${Number(p.slice(8))
 // ---------- 엑셀 통합문서 (여러 장 · 색 · 숫자 서식) ----------
 // 셀 = 값 또는 { v: 값, s: 서식 이름 }. 숫자는 숫자 셀로 넣어 엑셀에서 바로 합계 · 정렬이 돼요.
 const XB_STYLES = ["", "hdr", "title", "hdrNavy", "hdrOrange", "txt", "num", "pct", "totTxt", "totNum", "totPct", "hdrGray", "note", "sumNum", "sumPct", "txtC", "grpTxt",
-  "tagIn", "tagOut", "tagRate", "nameC", "procC", "inLbl", "inNum", "inSum", "outLbl", "outNum", "outSum", "rateLbl", "ratePct", "rateSum", "totName", "inNumB", "outNumB", "hdrBand", "secTitle"];
+  "tagIn", "tagOut", "tagRate", "nameC", "procC", "inLbl", "inNum", "inSum", "outLbl", "outNum", "outSum", "rateLbl", "ratePct", "rateSum", "totName", "inNumB", "outNumB", "hdrBand", "secTitle",
+  "hdrRaw", "secRaw", "totTxtRaw", "totNumRaw", "totPctRaw", "hdrStock"];
+// 시트 색 갈래 — theme을 주면 그 시트의 머리 · 표 제목 · 합계 줄 색이 바뀌고 시트 탭에도 색이 들어가요.
+//   stock(현재고) 파랑 · raw(원재료 입고) 호박색. 재고집계 화면의 두 갈래 색과 같아요.
+const XB_THEMES = {
+  stock: { tab: "FF2F6FDB", map: { hdr: "hdrStock" } },
+  raw: { tab: "FFD97706", map: { hdr: "hdrRaw", secTitle: "secRaw", totTxt: "totTxtRaw", totNum: "totNumRaw", totPct: "totPctRaw" } },
+};
 const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
   `<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>` +
-  `<fonts count="9"><font><sz val="10"/><name val="맑은 고딕"/></font>` +
+  `<fonts count="10"><font><sz val="10"/><name val="맑은 고딕"/></font>` +
   `<font><b/><sz val="10"/><name val="맑은 고딕"/></font>` +
   `<font><b/><sz val="14"/><name val="맑은 고딕"/></font>` +
   `<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/></font>` +
@@ -7675,20 +7720,21 @@ const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<font><sz val="10"/><color rgb="FF48525C"/><name val="맑은 고딕"/></font>` +
   `<font><b/><sz val="10"/><color rgb="FFA85A27"/><name val="맑은 고딕"/></font>` +
   `<font><b/><sz val="10"/><color rgb="FF2448A8"/><name val="맑은 고딕"/></font>` +
-  `<font><b/><sz val="10"/><color rgb="FF48525C"/><name val="맑은 고딕"/></font></fonts>` +
-  `<fills count="12"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
+  `<font><b/><sz val="10"/><color rgb="FF48525C"/><name val="맑은 고딕"/></font>` +
+  `<font><b/><sz val="10"/><color rgb="FFB4580B"/><name val="맑은 고딕"/></font></fonts>` +
+  `<fills count="15"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFEDF1F7"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FF1F2D5C"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFED7D31"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFE2EFDA"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill>` +
-  ["F4F6F8", "F6ECE5", "E6EBF7", "F0F3FA"].map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join("") +
+  ["F4F6F8", "F6ECE5", "E6EBF7", "F0F3FA", "FCE6CC", "FFF3E3", "DCE7FA"].map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join("") +
   `</fills>` +
   `<borders count="2"><border/><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right>` +
   `<top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="36">` +
+  `<cellXfs count="42">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +                                               // 0 기본
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 1 hdr
   `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +                                   // 2 title
@@ -7726,9 +7772,17 @@ const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 33 outNumB
   `<xf numFmtId="0" fontId="7" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 34 hdrBand
   `<xf numFmtId="0" fontId="7" fillId="0" borderId="0" xfId="0" applyFont="1"/>` + // 35 secTitle (코발트 굵게 · 집계 표 제목)
+  // 36~ 원재료 입고 시트 (호박색) · 현재고 시트 머리 (파랑)
+  `<xf numFmtId="0" fontId="1" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 36 hdrRaw
+  `<xf numFmtId="0" fontId="9" fillId="0" borderId="0" xfId="0" applyFont="1"/>` + // 37 secRaw
+  `<xf numFmtId="0" fontId="1" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>` + // 38 totTxtRaw
+  `<xf numFmtId="3" fontId="1" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 39 totNumRaw
+  `<xf numFmtId="164" fontId="1" fillId="13" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 40 totPctRaw
+  `<xf numFmtId="0" fontId="1" fillId="14" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 41 hdrStock
   `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 function xbSheetXml(sh) {
-  const sIdx = (s) => Math.max(0, XB_STYLES.indexOf(s || ""));
+  const th = XB_THEMES[sh.theme] || null;
+  const sIdx = (s) => Math.max(0, XB_STYLES.indexOf((th && th.map[s]) || s || ""));
   const cols = sh.widths && sh.widths.length
     ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` : "";
   const body = sh.rows.map((cells, r) => {
@@ -7760,7 +7814,7 @@ function xbSheetXml(sh) {
   const page = fit ? `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>` : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-    (fit ? `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` : "") +
+    (fit || th ? `<sheetPr>${th ? `<tabColor rgb="${th.tab}"/>` : ""}${fit ? `<pageSetUpPr fitToPage="1"/>` : ""}</sheetPr>` : "") +
     `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
     `${cols}<sheetData>${body}</sheetData>${filter}${merges}${page}</worksheet>`;
 }
@@ -7777,7 +7831,7 @@ function receiptHistorySheet(allLots) {
     kids.get(pid).push(l.lotNo);
   }));
   const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고 Lot", "입고 중량(Kg)",
-    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "톨링품", "상태", "현재공정", "투입일", "투입 공정", "만들어진 Lot", "보관장소", "비고"];
+    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "톨링품", "상태", "현재공정", "투입일", "투입 공정", "만들어진 Lot", "구역", "보관장소", "비고"];
   const rows = allLots.filter((l) => l.origin !== "production")
     .slice().sort((a, b) => String(a.receivedDate || "").localeCompare(String(b.receivedDate || "")) || String(a.lotNo).localeCompare(String(b.lotNo)))
     .map((l) => {
@@ -7792,33 +7846,74 @@ function receiptHistorySheet(allLots) {
         used ? (l.closedDate || l.lastMove || "") : "",
         pr,
         Array.from(new Set(kids.get(l.id) || [])).join(", "),
-        storageName(l.storageId), l.note || "",
+        l.storageId && locationById[l.storageId] ? locationById[l.storageId].code : "", storageName(l.storageId), l.note || "",
       ];
     });
-  return { name: "입고 이력", rows: [head.map((h) => ({ v: h, s: "hdr" })), ...rows],
-    widths: [12, 18, 10, 11, 20, 14, 20, 11, 22, 13, 11, 12, 12, 8, 10, 12, 12, 11, 50, 22, 30], freezeRow: 1,
+  return { name: "원재료 입고현황", theme: "raw", head, data: rows, rows: [head.map((h) => ({ v: h, s: "hdr" })), ...rows],
+    widths: [12, 18, 10, 11, 20, 14, 20, 11, 22, 13, 11, 12, 12, 8, 10, 12, 12, 11, 50, 8, 22, 30], freezeRow: 1,
     autoFilter: `A1:${colLetter(head.length - 1)}${rows.length + 1}` };
 }
+// 원재료 입고집계 시트 — 원재료 입고현황 시트를 입고월 · 거래처 · 카테고리 · 품목명 · 상태 · 톨링품별로 묶어요.
+function receiptSummarySheet(rcpt, today) {
+  return summarySheet({
+    name: "원재료 입고집계", src: rcpt.name, theme: "raw", headers: rcpt.head, rows: rcpt.data,
+    title: `원재료 입고 집계 — ${today}`,
+    note: `원재료 입고현황 시트의 ${rcpt.data.length}건 기준 (생산에 투입이 끝난 Lot 포함) · 숫자는 입고현황 시트를 가리키는 수식 · 비중 = 총 중량 기준`,
+    qtyH: "입고 중량(Kg)", netH: "총 중량(Kg)", keyH: "입고 Lot", dateH: "입고일",
+    defs: (g) => [
+      g.block("입고월별", "입고월", "입고일", g.months()),
+      g.block("거래처별", "거래처", "거래처", g.exact("거래처")),
+      g.block("카테고리별", "카테고리", "카테고리", g.exact("카테고리")),
+      g.block("품목명별", "품목명", "품목명", g.exact("품목명")),
+      g.block("상태별 (지금 어디에)", "상태", "상태", g.exact("상태", ["재고 중", "투입 완료", "출하"])),
+      g.block("톨링품별", "톨링 여부", "톨링품", g.tolling()),
+    ],
+  });
+}
 
+// 현재고집계 시트 — 현재고현황 시트를 8가지 기준으로 묶어요.
 function stockSummarySheet(headers, rows, today) {
-  const SH = "'재고현황'";
+  return summarySheet({
+    name: "현재고집계", src: "현재고현황", theme: "stock", headers, rows,
+    title: `현재고 집계 — ${today}`,
+    note: `현재고현황 시트의 ${rows.length}건 기준 (화면에서 걸러 낸 그대로) · 숫자는 현재고현황 시트를 가리키는 수식이라 장부를 고치면 함께 바뀌어요 · 비중 = 총 중량 기준`,
+    qtyH: "수량(Kg)", netH: "총 중량(Kg)", keyH: "Lot 번호", dateH: "입고일",
+    defs: (g) => [
+      g.block("구분별", "구분", "구분", g.exact("구분", LOT_CLASSES.map((c) => c.label))),
+      g.block("현재 공정별", "현재공정", "현재공정", g.exact("현재공정", STAGES.map((st) => st.label))),
+      g.block("재고상태별", "재고상태", "재고상태", g.exact("재고상태", STOCK_STATUS.map((st) => st.label), "- (출하 · 투입 끝난 Lot)")),
+      g.block("톨링품별", "톨링 여부", "톨링품", g.tolling()),
+      g.block("입고월별", "입고월", "입고일", g.months()),
+      g.block("카테고리별", "카테고리", "카테고리", g.exact("카테고리")),
+      g.block("거래처별", "거래처", "거래처", g.exact("거래처")),
+      g.block("품목명별", "품목명", "품목명", g.exact("품목명")),
+    ],
+  });
+}
+
+// 집계 시트 만들기 (현재고 · 원재료 입고 공용) — 기준별로 Lot 수 · 수량 · 총 중량 · 비중.
+// 숫자는 전부 원본 시트를 가리키는 수식(COUNTIF · SUMIF)이라, 엑셀에서 원본 줄을 고치면 집계도 따라 바뀌어요.
+// (수식을 계산하지 않는 미리보기 앱에서도 보이도록, 내려받는 순간의 값도 같이 담아둡니다.)
+// 두 표씩 나란히(왼쪽 A~E · 오른쪽 G~K) 놓아 한 화면에 많이 보이게 했어요.
+function summarySheet({ name, src, theme, headers, rows, title, note, qtyH, netH, keyH, dateH, defs }) {
+  const SH = `'${src}'`;
   const n = rows.length;
   const col = (h) => headers.indexOf(h);
   const rng = (h) => `${SH}!$${colLetter(col(h))}$2:$${colLetter(col(h))}$${Math.max(2, n + 1)}`;
-  const QTY = rng("수량(Kg)"), NET = rng("총 중량(Kg)");
+  const QTY = rng(qtyH), NET = rng(netH);
   const num = (x) => Number(x) || 0;
-  const totNet = rows.reduce((a, r) => a + num(r[col("총 중량(Kg)")]), 0);
+  const totNet = rows.reduce((a, r) => a + num(r[col(netH)]), 0);
   const q = (t) => `"${String(t).replace(/"/g, '""').replace(/([~*?])/g, "~$1")}"`; // 조건 글자 (엑셀 와일드카드는 막아요)
   // groups: [{ label, crit: 수식 조건, match: (row) => bool }]
-  const block = (title, head, h, groups) => {
-    const out = [[{ v: title, s: "secTitle" }], [head, "Lot 수", "수량(Kg)", "총 중량(Kg)", "비중"].map((x) => ({ v: x, s: "hdr" }))];
+  const block = (btitle, head, h, groups) => {
+    const out = [[{ v: btitle, s: "secTitle" }], [head, "Lot 수", qtyH, netH, "비중"].map((x) => ({ v: x, s: "hdr" }))];
     groups.forEach((g) => {
       const list = rows.filter(g.match);
-      const net = list.reduce((a, r) => a + num(r[col("총 중량(Kg)")]), 0);
+      const net = list.reduce((a, r) => a + num(r[col(netH)]), 0);
       const R = rng(h);
       out.push([{ v: g.label, s: "txt" },
         { f: `COUNTIF(${R},${g.crit})`, v: list.length, s: "num" },
-        { f: `SUMIF(${R},${g.crit},${QTY})`, v: list.reduce((a, r) => a + num(r[col("수량(Kg)")]), 0), s: "num" },
+        { f: `SUMIF(${R},${g.crit},${QTY})`, v: list.reduce((a, r) => a + num(r[col(qtyH)]), 0), s: "num" },
         { f: `SUMIF(${R},${g.crit},${NET})`, v: net, s: "num" },
         { f: `IF(SUM(${NET})=0,0,SUMIF(${R},${g.crit},${NET})/SUM(${NET}))`, v: totNet ? net / totNet : 0, s: "pct" }]);
     });
@@ -7827,7 +7922,7 @@ function stockSummarySheet(headers, rows, today) {
   // 값 목록 — 총 중량이 큰 순 (입고월 · 단계 · 상태처럼 순서가 있는 건 그 순서)
   const valuesOf = (h, order) => {
     const m = new Map();
-    rows.forEach((r) => { const k = String(r[col(h)] ?? ""); m.set(k, (m.get(k) || 0) + num(r[col("총 중량(Kg)")])); });
+    rows.forEach((r) => { const k = String(r[col(h)] ?? ""); m.set(k, (m.get(k) || 0) + num(r[col(netH)])); });
     const keys = Array.from(m.keys());
     if (order === "asc") return keys.sort();
     if (Array.isArray(order)) return order.filter((k) => m.has(k)).concat(keys.filter((k) => !order.includes(k)).sort());
@@ -7836,34 +7931,23 @@ function stockSummarySheet(headers, rows, today) {
   const exact = (h, order, blankLabel = "(비어 있음)") => valuesOf(h, order).map((k) => ({
     label: k === "" ? blankLabel : k, crit: k === "" ? '""' : q(k), match: (r) => String(r[col(h)] ?? "") === k }));
   // 입고월 — 입고일 글자의 앞 7자리(YYYY-MM)로 묶어요. 수식은 "2026-10*" 처럼 그 달로 시작하는 칸을 셉니다.
-  const months = Array.from(new Set(rows.map((r) => String(r[col("입고일")] || "").slice(0, 7)))).sort();
-  const monthGroups = months.map((mth) => ({ label: mth ? `${mth.slice(0, 4)}년 ${Number(mth.slice(5))}월` : "(입고일 없음)",
-    crit: mth ? `"${mth}*"` : '""', match: (r) => String(r[col("입고일")] || "").slice(0, 7) === mth }));
-  const tolling = [
+  const months = () => Array.from(new Set(rows.map((r) => String(r[col(dateH)] || "").slice(0, 7)))).sort()
+    .map((mth) => ({ label: mth ? `${mth.slice(0, 4)}년 ${Number(mth.slice(5))}월` : "(입고일 없음)",
+      crit: mth ? `"${mth}*"` : '""', match: (r) => String(r[col(dateH)] || "").slice(0, 7) === mth }));
+  const tolling = () => [
     { label: "톨링품", crit: '"Y"', match: (r) => r[col("톨링품")] === "Y" },
     { label: "일반 (톨링 아님)", crit: '"<>Y"', match: (r) => r[col("톨링품")] !== "Y" },
   ];
-  const blocks = [
-    block("구분별", "구분", "구분", exact("구분", LOT_CLASSES.map((c) => c.label))),
-    block("현재 공정별", "현재공정", "현재공정", exact("현재공정", STAGES.map((st) => st.label))),
-    block("재고상태별", "재고상태", "재고상태", exact("재고상태", STOCK_STATUS.map((st) => st.label), "- (출하 · 투입 끝난 Lot)")),
-    block("톨링품별", "톨링 여부", "톨링품", tolling),
-    block("입고월별", "입고월", "입고일", monthGroups),
-    block("카테고리별", "카테고리", "카테고리", exact("카테고리")),
-    block("거래처별", "거래처", "거래처", exact("거래처")),
-    block("품목명별", "품목명", "품목명", exact("품목명")),
-  ];
+  const blocks = defs({ block, exact, months, tolling });
   // 표마다 합계 줄
   blocks.forEach((bk) => {
     bk.push([{ v: "합계", s: "totTxt" },
-      { v: n, f: `COUNTA(${rng("Lot 번호")})`, s: "totNum" },
-      { v: rows.reduce((a, r) => a + num(r[col("수량(Kg)")]), 0), f: `SUM(${QTY})`, s: "totNum" },
+      { v: n, f: `COUNTA(${rng(keyH)})`, s: "totNum" },
+      { v: rows.reduce((a, r) => a + num(r[col(qtyH)]), 0), f: `SUM(${QTY})`, s: "totNum" },
       { v: totNet, f: `SUM(${NET})`, s: "totNum" },
       { v: totNet ? 1 : 0, s: "totPct" }]);
   });
-  const out = [[{ v: `재고 집계 — ${today}`, s: "title" }],
-    [{ v: `재고현황 시트의 ${n}건 기준 (화면에서 걸러 낸 그대로) · 숫자는 재고현황 시트를 가리키는 수식이라 장부를 고치면 함께 바뀌어요 · 비중 = 총 중량 기준`, s: "note" }],
-    []];
+  const out = [[{ v: title, s: "title" }], [{ v: note, s: "note" }], []];
   for (let i = 0; i < blocks.length; i += 2) {
     const L = blocks[i], R = blocks[i + 1] || [];
     const h = Math.max(L.length, R.length);
@@ -7874,7 +7958,7 @@ function stockSummarySheet(headers, rows, today) {
     }
     out.push([]);
   }
-  return { name: "집계", rows: out, widths: [24, 9, 13, 14, 9, 3, 24, 9, 13, 14, 9],
+  return { name, theme, rows: out, widths: [24, 9, 13, 14, 9, 3, 24, 9, 13, 14, 9],
     merges: ["A1:K1", "A2:K2"], landscapeFit: true };
 }
 
@@ -9873,7 +9957,7 @@ function InventorySystem() {
       if (!movesByLot.has(key)) movesByLot.set(key, []);
       movesByLot.get(key).push(m);
     });
-    let prevTotal = 0, prevInProg = 0, prevCount = 0;
+    let prevTotal = 0, prevInProg = 0, prevCount = 0, prevInProgCount = 0;
     // 단계별로도 어제 값을 모아둬요 — 공정별 재고현황 카드마다 증감을 보여주려고요.
     const prevByStage = Object.fromEntries(STAGES.map((st) => [st.key, { kg: 0, count: 0 }]));
     lots.forEach((l) => {
@@ -9885,10 +9969,11 @@ function InventorySystem() {
       const kg = Number(st.qtyKg) || 0;
       prevTotal += kg;
       prevCount += 1;
-      if (!FINAL_STAGE_KEYS.includes(st.stage)) prevInProg += kg;
+      if (!FINAL_STAGE_KEYS.includes(st.stage)) { prevInProg += kg; prevInProgCount += 1; }
       const bucket = prevByStage[st.stage];
       if (bucket) { bucket.kg += kg; bucket.count += 1; }
     });
+    const newIn = lots.filter((l) => l.origin !== "production" && String(l.receivedDate || "") > asOf);
     const byStage = Object.fromEntries(STAGES.map((st) => {
       const now = stageTotals[st.key] || { kg: 0, count: 0 };
       const was = prevByStage[st.key];
@@ -9896,9 +9981,12 @@ function InventorySystem() {
     }));
     return {
       asOf, byStage,
-      totalKg: totals.totalIn - prevTotal,
+      // 총 입고량 증감 = 어제 이후 새로 입고된 원재료 (투입이 끝났어도 입고는 입고예요)
+      totalKg: newIn.reduce((a2, l) => a2 + (Number(l.qtyKg) || 0), 0),
       inProgKg: totals.inProgress - prevInProg,
-      count: lots.length - prevCount,
+      // 현재고 Lot 수 증감 (어제 그 시각에 공장 안에 있던 Lot 수와 비교)
+      inProgCount: lots.filter(isLiveLot).length - prevInProgCount,
+      count: newIn.length,
       prevTotal, prevInProg, prevCount,
     };
   }, [lots, moves, totals, stageTotals]);
@@ -9932,9 +10020,11 @@ function InventorySystem() {
     });
     const today = localDateStr();
     const widths = [10, 11, 20, 14, 20, 11, 20, 9, 24, 24, 13, 13, 13, 18, 13, 12, 13, 10, 11, 10, 12, 12, 13, 8, 22, 12, 13, 8, 7, 30, 12];
-    const ledger = { name: "재고현황", rows: [headers.map((h) => ({ v: h, s: "hdr" })), ...rows], widths, freezeRow: 1,
+    // 시트 구성 — 현재고현황 · 현재고집계 (파랑) / 원재료 입고현황 · 원재료 입고집계 (호박색)
+    const ledger = { name: "현재고현황", theme: "stock", rows: [headers.map((h) => ({ v: h, s: "hdr" })), ...rows], widths, freezeRow: 1,
       autoFilter: `A1:${colLetter(headers.length - 1)}${rows.length + 1}` };
-    downloadXlsxBook(`재고현황_${today}.xlsx`, [ledger, stockSummarySheet(headers, rows, today), receiptHistorySheet(lotsAll)]);
+    const rcpt = receiptHistorySheet(lotsAll);
+    downloadXlsxBook(`재고현황_${today}.xlsx`, [ledger, stockSummarySheet(headers, rows, today), rcpt, receiptSummarySheet(rcpt, today)]);
     showToast("엑셀 파일로 내보냈어요.", "success");
   };
 
@@ -11096,7 +11186,7 @@ function MoveStageModal({ lot, onCancel, onConfirm }) {
 // 여러 로트를 한 번에 다음 공정으로 보낼 때 쓰는 창.
 // 단계를 하나 고르면, 고른 로트마다 "이동 후 배출 수량"을 따로 손볼 수 있어요 (기본값은 지금 수량 그대로).
 // 파일에서 읽은 표를 우리 로트 형태로 바꾸고, 넣어도 되는지 하나씩 따져봐요.
-const IMPORT_HEADERS = ["입고 Lot", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고일", "현재공정", "수량(Kg)", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고"];
+const IMPORT_HEADERS = ["입고 Lot", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고일", "현재공정", "보관장소", "수량(Kg)", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고"];
 
 function buildImportRows(table, existingLots, master) {
   if (!table || table.length === 0) return { rows: [], error: "파일에서 읽을 내용이 없어요." };
@@ -11148,6 +11238,10 @@ function buildImportRows(table, existingLots, master) {
     const vendor = pick(r, "vendor");
     if (vendor && vendorNames.length > 0 && !vendorNames.includes(vendor)) warns.push("등록되지 않은 거래처");
 
+    const storeRaw = pick(r, "storageId");
+    const store = matchStorage(storeRaw);
+    if (!store.ok) errs.push(`알 수 없는 보관장소 "${storeRaw}" (기준정보에 등록된 구역 번호나 이름으로)`);
+
     const numOrNull = (t) => {
       const v = t.replace(/,/g, "").trim();
       if (!v) return null;
@@ -11174,6 +11268,7 @@ function buildImportRows(table, existingLots, master) {
         tolling: truthy(pick(r, "tolling")),
         carriedOver: truthy(pick(r, "carriedOver")),
         note: String(pick(r, "note") || "").trim(),
+        storageId: store.id,
       },
     };
   });
@@ -11498,10 +11593,10 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
     const sample = [
       "SB-BM260907-1", cat.code, cat.label, cat.label,
       vendor ? vendor.name : "", vendor ? (vendor.loc || "") : "",
-      localDateStr(), STAGES[0].label, 900, "", "", "", "", "",
+      localDateStr(), STAGES[0].label, LOCATIONS[0] ? LOCATIONS[0].code || LOCATIONS[0].name : "", 900, "", "", "", "", "",
     ];
     downloadXlsx("입고Lot_업로드양식.xlsx", "업로드 양식", [IMPORT_HEADERS, sample],
-      [16, 11, 18, 14, 20, 12, 12, 14, 12, 13, 14, 9, 7, 24]);
+      [16, 11, 18, 14, 20, 12, 12, 14, 12, 12, 13, 14, 9, 7, 24]);
   };
 
   const okRows = (rows || []).filter((r) => r.errs.length === 0);
@@ -11526,6 +11621,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
             </button>
             <span className="ivs-section-hint">
               엑셀(.xlsx) · CSV · QR 라벨기로 찍은 텍스트 파일을 받아요.
+              보관장소 칸에는 구역 번호(예: 7-1)나 장소 이름을 적으세요 — 기준정보의 보관장소와 이어져요.
               ${fileName ? html` 지금 파일: <b>${fileName}</b>` : null}
             </span>
           </div>
@@ -11546,7 +11642,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
                 <thead>
                   <tr>
                     <th>줄</th><th className="ivs-import-st">상태</th><th>입고 Lot</th><th>품목</th>
-                    <th>입고일</th><th>현재공정</th><th className="ivs-right">수량(Kg)</th>
+                    <th>입고일</th><th>현재공정</th><th>보관장소</th><th className="ivs-right">수량(Kg)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -11564,6 +11660,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
                       <td>${r.lot.code} ${r.lot.name ? `· ${r.lot.name}` : ""}</td>
                       <td className="ivs-mono">${r.lot.receivedDate}</td>
                       <td>${getStage(r.lot.stage).label}</td>
+                      <td title=${storageName(r.lot.storageId)}>${r.lot.storageId ? storageCode(r.lot.storageId) : html`<span className="ivs-dim">-</span>`}</td>
                       <td className="ivs-mono ivs-right">${r.lot.qtyKg ? r.lot.qtyKg.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) : "-"}</td>
                     </tr>
                   `)}
@@ -12386,7 +12483,7 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
             <span className="ivs-section-hint">${fmtMin(totMin)} 기준</span>
           </div>
           <${DonutChart}
-            rows=${byMajor.map((m) => ({ label: m.key, value: m.min, color: dtMajorColor(m.key) }))}
+            rows=${byMajor.map((m) => ({ label: m.key, value: m.min, color: dtMajorColor(m.key) }))} fmt=${fmtMin}
             centerValue=${totMin > 0 ? (totMin / 60).toFixed(1) : "0"}
             centerLabel="시간 정지"
             emptyMsg="이 기간에 기록된 비가동이 없어요." />
@@ -17417,14 +17514,19 @@ function CollapsibleCard({ title, children }) {
 const top7 = (rows) => (rows || []).slice(0, 7);
 const RANK_PALETTE = ["#3B82F6", "#A855F7", "#22C55E", "#F97316", "#06B6D4", "#EAB308", "#EF4444", "#EC4899", "#14B8A6", "#8B98AD"];
 
+// 재고집계 · 재고 장부 엑셀의 두 갈래 색 — 현재고는 파랑, 원재료 입고는 호박색 (엑셀 시트 탭 색과 같아요)
+const DASH_STOCK_C = "#2F6FDB";
+const DASH_RAW_C = "#D97706";
 function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
+  // lots = 지금 열려 있는 Lot (투입이 끝난 Lot 제외) · allLots = 투입이 끝난 Lot까지 전부 (원재료 입고 집계용)
+  const allLots = (stockSrc && stockSrc.lots) || lots;
   const availableYears = useMemo(() => {
     const s = new Set(
-      [...lots.map((l) => l.receivedDate?.slice(0, 4)), ...moves.map((m) => m.date?.slice(0, 4)), String(new Date().getFullYear())]
+      [...allLots.map((l) => l.receivedDate?.slice(0, 4)), ...moves.map((m) => m.date?.slice(0, 4)), String(new Date().getFullYear())]
         .filter(Boolean)
     );
     return Array.from(s).sort().reverse();
-  }, [lots, moves]);
+  }, [allLots, moves]);
 
   const [year, setYear] = useState(availableYears[0] || String(new Date().getFullYear()));
   const [month, setMonth] = useState("all");
@@ -17445,7 +17547,10 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
     return true;
   }, [year, month, day]);
 
-  const periodLots = useMemo(() => lots.filter((l) => inPeriod(l.receivedDate)), [lots, inPeriod]);
+  // 원재료 입고 기준 — 선택 기간에 밖에서 들어온 Lot 전부. 생산에 투입돼 재고에서 빠진 Lot도 그대로 셉니다.
+  // (예전에는 지금 남아 있는 Lot만 세서, 투입이 끝난 만큼 입고량이 줄어 보였어요)
+  const rawAll = useMemo(() => allLots.filter((l) => l.origin !== "production"), [allLots]);
+  const periodLots = useMemo(() => rawAll.filter((l) => inPeriod(l.receivedDate)), [rawAll, inPeriod]);
 
   // ---------- 재고상태 분석 (오늘 기준 + 고른 연도의 월말 추이) ----------
   const stockToday = localDateStr();
@@ -17468,16 +17573,20 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
   const stockWatch = useMemo(() => stockNow.filter((x) => x.st.status.key === "long" || x.st.status.key === "obsolete")
     .sort((a, b) => b.st.age - a.st.age), [stockNow]);
 
-  // ---------- 선택 기간 요약 ----------
+  // ---------- 원재료 입고 요약 (선택 기간) ----------
   const totalInKg = sumBy(periodLots, "qtyKg");
   const totalNetKg = periodLots.reduce((s, l) => s + (l.qtyKg - (l.waterKg || 0)), 0);
-  const readyKg = periodLots.filter((l) => l.stage === "usable").reduce((s, l) => s + l.qtyKg, 0); // 출하대기
-  const calcineKg = periodLots.filter((l) => l.stage === "calcine_needed").reduce((s, l) => s + l.qtyKg, 0);
-  const shippedKg = periodLots.filter((l) => l.stage === "shipped").reduce((s, l) => s + l.qtyKg, 0); // 출하완료
+  const rawLeftKg = periodLots.filter(isLiveLot).reduce((s, l) => s + (Number(l.qtyKg) || 0), 0);   // 아직 재고로 남은 양
+  const rawUsedKg = periodLots.filter((l) => l.closed).reduce((s, l) => s + (Number(l.qtyKg) || 0), 0); // 생산에 투입 완료
+  const rawVendorN = new Set(periodLots.map((l) => l.vendor || "")).size;
 
-  // ---------- 실시간 현재고 (기간 무관) ----------
-  const liveTotalKg = sumBy(lots, "qtyKg");
-  const liveNetKg = lots.reduce((s, l) => s + (l.qtyKg - (l.waterKg || 0)), 0);
+  // ---------- 현재고 (기간 무관, 지금 공장 안에 있는 것 — 출하완료 제외) ----------
+  const liveLots = useMemo(() => lots.filter(isLiveLot), [lots]);
+  const liveTotalKg = sumBy(liveLots, "qtyKg");
+  const liveNetKg = liveLots.reduce((s, l) => s + (l.qtyKg - (l.waterKg || 0)), 0);
+  const readyKg = liveLots.filter((l) => l.stage === "usable").reduce((s, l) => s + l.qtyKg, 0);          // 출하대기
+  const calcineKg = liveLots.filter((l) => l.stage === "calcine_needed").reduce((s, l) => s + l.qtyKg, 0); // 열분해대기
+  const liveRawKg = liveLots.filter((l) => lotClassKeyOf(l) === "raw").reduce((s, l) => s + l.qtyKg, 0);  // 원재료 현재고
 
   // ---------- 월마감(기준일) 스냅샷 ----------
   // 기준일은 언제나 "고른 달의 말일"이에요. 위쪽 기간 선택과는 따로 움직입니다.
@@ -17514,24 +17623,27 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
     return map;
   }, [moves]);
 
-  const snapshot = useMemo(() => {
+  // 그 날짜의 단계별 재고 — 이동 이력으로 그날 상태를 되살려 더해요.
+  const snapAt = useCallback((date) => {
     const stageTotals = Object.fromEntries(STAGES.map((s) => [s.key, 0]));
     lots.forEach((l) => {
       const lotMoves = movesByLot.get(l.id) || movesByLot.get(l.lotNo) || [];
-      const state = reconstructLotState(l, lotMoves, asOfDate);
+      const state = reconstructLotState(l, lotMoves, date);
       if (state) stageTotals[state.stage] = (stageTotals[state.stage] || 0) + state.qtyKg;
     });
     const inProgress = STAGES.filter((s) => !FINAL_STAGE_KEYS.includes(s.key)).reduce((s, st) => s + stageTotals[st.key], 0);
     const done = FINAL_STAGE_KEYS.reduce((s, k) => s + stageTotals[k], 0);
     return { stageTotals, inProgress, done };
-  }, [lots, movesByLot, asOfDate]);
+  }, [lots, movesByLot]);
+  const snapshot = useMemo(() => snapAt(asOfDate), [snapAt, asOfDate]);   // 월마감 스냅샷 (고른 달 말일)
+  const snapToday = useMemo(() => snapAt(todayStr), [snapAt, todayStr]);  // 현재고 기준 그래프 (오늘)
 
   // 그래프용 데이터 — 세로 막대는 공정 순서 그대로, 도넛은 재공(출하완료 제외) 구성비만.
   const stageChartRows = useMemo(() => STAGES.map((s) => ({
     key: s.key, label: s.label, color: s.color,
-    value: snapshot.stageTotals[s.key] || 0,
+    value: snapToday.stageTotals[s.key] || 0,
     sub: FINAL_STAGE_KEYS.includes(s.key) ? "최종" : null,
-  })), [snapshot]);
+  })), [snapToday]);
   const stageDonutRows = useMemo(() => stageChartRows.filter((r) => !FINAL_STAGE_KEYS.includes(r.key)), [stageChartRows]);
 
   // ---------- 카테고리별 현재고 (실시간, 재공 중) ----------
@@ -17546,6 +17658,31 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
     });
     return Array.from(map.values()).sort((a, b) => b.kg - a.kg);
   }, [lots]);
+
+  // ---------- 거래처별 현재고 (실시간, 재공 중) ----------
+  const vendorLive = useMemo(() => {
+    const map = new Map();
+    liveLots.forEach((l) => {
+      const key = l.vendor || "(거래처 없음)";
+      if (!map.has(key)) map.set(key, { key, label: key, count: 0, kg: 0 });
+      const row = map.get(key);
+      row.count += 1; row.kg += l.qtyKg;
+    });
+    return Array.from(map.values()).sort((a, b) => b.kg - a.kg).map((r, i) => ({ ...r, color: RANK_PALETTE[i % RANK_PALETTE.length] }));
+  }, [liveLots]);
+  // 거래처별 원재료 입고 → 지금 얼마나 남았나 (선택 기간에 입고된 Lot 기준)
+  const vendorFlow = useMemo(() => {
+    const map = new Map();
+    periodLots.forEach((l) => {
+      const key = l.vendor || "(거래처 없음)";
+      if (!map.has(key)) map.set(key, { key, n: 0, inKg: 0, leftKg: 0, usedKg: 0 });
+      const r = map.get(key);
+      r.n += 1; r.inKg += Number(l.qtyKg) || 0;
+      if (isLiveLot(l)) r.leftKg += Number(l.qtyKg) || 0;
+      else if (l.closed) r.usedKg += Number(l.qtyKg) || 0;
+    });
+    return Array.from(map.values()).sort((a, b) => b.inKg - a.inKg);
+  }, [periodLots]);
 
   // ---------- 품목별 입고 순위 (선택 기간) ----------
   const itemRank = useMemo(() => {
@@ -17625,43 +17762,75 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
     downloadXlsx(`재공재고장부_${asOfDate}.xlsx`, `재공재고 ${asOfDate}`, [headers, ...rows, total], widths);
   };
 
+  const periodText = `${year}년${month === "all" ? " 전체" : ` ${month}월${day === "all" ? "" : ` ${day}일`}`}`;
   return html`
     <div className="ivs-dash">
 
-      <div className="ivs-prod-periodbar">
-        <span className="ivs-dim">기간</span>
-        <select className="ivs-select" value=${year} onChange=${(e) => setYear(e.target.value)}>
-          ${availableYears.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
-        </select>
-        <select className="ivs-select" value=${month} onChange=${(e) => { setMonth(e.target.value); setDay("all"); }}>
-          <option value="all">연간 전체</option>
-          ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => html`<option key=${m} value=${String(m)}>${m}월</option>`)}
-        </select>
-        <select className="ivs-select" value=${day} onChange=${(e) => setDay(e.target.value)} disabled=${month === "all"}>
-          <option value="all">일자 전체</option>
-          ${dayOptions.map((d) => html`<option key=${d} value=${d}>${d}일</option>`)}
-        </select>
+      <div className="ivs-dash-band" style=${{ "--c": DASH_STOCK_C }}>
+        <h2><${Layers} size=${15} /> 현재고 기준</h2>
+        <span>지금 공장 안에 남아 있는 재고예요 · 기간 선택과 상관없어요 (출하완료 · 생산에 투입이 끝난 Lot은 빠짐)</span>
       </div>
 
-      <div className="ivs-kpis cols-5">
-        <${SummaryCard} label="총 입고량 (선택 기간)" value=${fmtTon(totalInKg)} unit="톤" sub=${`물중량 제외 ${fmtTon(totalNetKg)} 톤`} />
-        <${SummaryCard} label="출하대기 (선택 기간)" value=${fmtTon(readyKg)} unit="톤" />
-        <${SummaryCard} label="열분해대기 (선택 기간)" value=${fmtTon(calcineKg)} unit="톤" />
-        <${SummaryCard} label="출하완료 (선택 기간)" value=${fmtTon(shippedKg)} unit="톤" />
+      <div className="ivs-kpis">
         <${SummaryCard}
           label="현재고 (실시간)"
           value=${fmtTon(liveTotalKg)} unit="톤" accent=${true}
           icon=${html`<${Layers} size=${13} />`}
-          delta=${dayDelta ? html`<${Delta} kg=${dayDelta.totalKg} count=${dayDelta.count} />` : null}
-          sub=${`물중량 제외 ${fmtTon(liveNetKg)} 톤`}
+          delta=${dayDelta ? html`<${Delta} kg=${dayDelta.inProgKg} count=${dayDelta.inProgCount} />` : null}
+          sub=${`${liveLots.length} lot · 물중량 제외 ${fmtTon(liveNetKg)} 톤`}
         />
+        <${SummaryCard} label="원재료 현재고" value=${fmtTon(liveRawKg)} unit="톤" sub="입고된 채 아직 생산에 넣지 않은 양" />
+        <${SummaryCard} label="열분해대기" value=${fmtTon(calcineKg)} unit="톤" />
+        <${SummaryCard} label="출하대기" value=${fmtTon(readyKg)} unit="톤" />
       </div>
 
-      <p className="ivs-dash-note">
-        ※ "총 입고량"과 단계별 카드(출하대기 · 열분해대기 · 출하완료)는 선택한 기간에 입고된 로트 기준이고,
-        "현재고"는 기간과 무관하게 지금 이 순간의 실시간 수량이에요.
-        재공(현재고)에서 빠지는 최종 단계는 "출하완료" 하나예요 — 열분해대기는 아직 공정이 남아있어서 현재고에 포함돼요.
-      </p>
+      <div className="ivs-half-grid">
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">공정 순서대로 본 단계별 재고</h2>
+            <span className="ivs-section-hint">오늘(${todayStr}) · 단위 톤 · 출하완료는 누적</span>
+          </div>
+          <${ColumnChart} rows=${stageChartRows} />
+        </div>
+
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">재공 재고 구성비</h2>
+            <span className="ivs-section-hint">오늘(${todayStr}) · 출하완료 제외</span>
+          </div>
+          <${DonutChart}
+            rows=${stageDonutRows}
+            centerValue=${fmtTon(snapToday.inProgress)} centerLabel="톤 재공"
+            emptyMsg="지금 남아있는 재공 재고가 없어요."
+          />
+        </div>
+      </div>
+
+      <div className="ivs-half-grid">
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">카테고리별 현재고</h2>
+            <span className="ivs-section-hint">실시간 · 재공 중</span>
+          </div>
+          <${DonutChart}
+            rows=${categoryLive.map((c) => ({ key: c.key, label: c.label, color: c.color, value: c.kg }))}
+            centerLabel="톤 재공"
+            emptyMsg="재공 중인 재고가 없어요."
+          />
+        </div>
+
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">거래처별 현재고</h2>
+            <span className="ivs-section-hint">실시간 · 재공 중</span>
+          </div>
+          <${DonutChart}
+            rows=${top7(vendorLive).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
+            centerLabel="톤 · Top 7 합계"
+            emptyMsg="재공 중인 재고가 없어요."
+          />
+        </div>
+      </div>
 
       <div className="ivs-card">
         <div className="ivs-card-head-row">
@@ -17786,50 +17955,58 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
         </p>
       </div>
 
-      <div className="ivs-half-grid">
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">공정 순서대로 본 단계별 재고</h2>
-            <span className="ivs-section-hint">기준일 ${asOfDate} · 단위 톤</span>
-          </div>
-          <${ColumnChart} rows=${stageChartRows} />
-        </div>
+      <div className="ivs-dash-band raw" style=${{ "--c": DASH_RAW_C }}>
+        <h2><${Package} size=${15} /> 원재료 입고 기준</h2>
+        <span>선택 기간에 입고된 원재료 Lot 전부예요 · 생산에 투입돼 재고에서 빠진 Lot도 그대로 셉니다</span>
+      </div>
 
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">재공 재고 구성비</h2>
-            <span className="ivs-section-hint">기준일 ${asOfDate} · 출하완료 제외</span>
-          </div>
-          <${DonutChart}
-            rows=${stageDonutRows}
-            centerValue=${fmtTon(snapshot.inProgress)} centerLabel="톤 재공"
-            emptyMsg="기준일에 남아있는 재공 재고가 없어요."
-          />
-        </div>
+      <div className="ivs-prod-periodbar">
+        <span className="ivs-dim">입고 기간</span>
+        <select className="ivs-select" value=${year} onChange=${(e) => setYear(e.target.value)}>
+          ${availableYears.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
+        </select>
+        <select className="ivs-select" value=${month} onChange=${(e) => { setMonth(e.target.value); setDay("all"); }}>
+          <option value="all">연간 전체</option>
+          ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => html`<option key=${m} value=${String(m)}>${m}월</option>`)}
+        </select>
+        <select className="ivs-select" value=${day} onChange=${(e) => setDay(e.target.value)} disabled=${month === "all"}>
+          <option value="all">일자 전체</option>
+          ${dayOptions.map((d) => html`<option key=${d} value=${d}>${d}일</option>`)}
+        </select>
+      </div>
+
+      <div className="ivs-kpis">
+        <${SummaryCard} label=${`원재료 입고량 (${periodText})`} value=${fmtTon(totalInKg)} unit="톤" accent=${true}
+          sub=${`물중량 제외 ${fmtTon(totalNetKg)} 톤`} />
+        <${SummaryCard} label="입고 Lot" value=${String(periodLots.length)} unit="lot" sub=${`거래처 ${rawVendorN}곳`} />
+        <${SummaryCard} label="그중 아직 재고" value=${fmtTon(rawLeftKg)} unit="톤"
+          sub=${totalInKg > 0 ? `입고량의 ${((rawLeftKg / totalInKg) * 100).toFixed(1)}%` : "-"} />
+        <${SummaryCard} label="그중 생산 투입 완료" value=${fmtTon(rawUsedKg)} unit="톤"
+          sub=${totalInKg > 0 ? `입고량의 ${((rawUsedKg / totalInKg) * 100).toFixed(1)}%` : "-"} />
       </div>
 
       <div className="ivs-half-grid">
         <div className="ivs-card">
           <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">카테고리별 현재고</h2>
-            <span className="ivs-section-hint">실시간 · 재공 중</span>
-          </div>
-          <${DonutChart}
-            rows=${categoryLive.map((c) => ({ key: c.key, label: c.label, color: c.color, value: c.kg }))}
-            centerLabel="톤 재공"
-            emptyMsg="재공 중인 재고가 없어요."
-          />
-        </div>
-
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
             <h2 className="ivs-section-title">카테고리별 입고 순위 Top 7</h2>
-            <span className="ivs-section-hint">선택 기간</span>
+            <span className="ivs-section-hint">${periodText} · 원재료 입고</span>
           </div>
           <${DonutChart}
             rows=${top7(categoryRank).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
             centerLabel="톤 · Top 7 합계"
-            emptyMsg="선택한 기간에 입고된 로트가 없어요."
+            emptyMsg="선택한 기간에 입고된 원재료가 없어요."
+          />
+        </div>
+
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">품목별 입고 순위 Top 7</h2>
+            <span className="ivs-section-hint">${periodText} · 원재료 입고</span>
+          </div>
+          <${DonutChart}
+            rows=${top7(itemRank).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
+            centerLabel="톤 · Top 7 합계"
+            emptyMsg="선택한 기간에 입고된 원재료가 없어요."
           />
         </div>
       </div>
@@ -17837,26 +18014,38 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
       <div className="ivs-half-grid">
         <div className="ivs-card">
           <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">품목별 입고 순위 Top 7</h2>
-            <span className="ivs-section-hint">선택 기간</span>
+            <h2 className="ivs-section-title">거래처별 입고 순위 Top 7</h2>
+            <span className="ivs-section-hint">${periodText} · 원재료 입고</span>
           </div>
           <${DonutChart}
-            rows=${top7(itemRank).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
+            rows=${top7(vendorRank).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
             centerLabel="톤 · Top 7 합계"
-            emptyMsg="선택한 기간에 입고된 로트가 없어요."
+            emptyMsg="선택한 기간에 입고된 원재료가 없어요."
           />
         </div>
 
         <div className="ivs-card">
           <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">거래처별 입고 순위 Top 7</h2>
-            <span className="ivs-section-hint">선택 기간</span>
+            <h2 className="ivs-section-title">거래처별 입고 → 현재 남은 양</h2>
+            <span className="ivs-section-hint">${periodText} 입고분 · 톤</span>
           </div>
-          <${DonutChart}
-            rows=${top7(vendorRank).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
-            centerLabel="톤 · Top 7 합계"
-            emptyMsg="선택한 기간에 입고된 로트가 없어요."
-          />
+          ${vendorFlow.length === 0 ? html`<div className="ivs-prod-empty center">선택한 기간에 입고된 원재료가 없어요.</div>` : html`
+            <div className="ivs-table-wrap">
+              <table className="ivs-table ivs-dash-flow">
+                <thead><tr><th>거래처</th><th className="ivs-right">Lot</th><th className="ivs-right">입고</th>
+                  <th className="ivs-right">아직 재고</th><th className="ivs-right">투입 완료</th></tr></thead>
+                <tbody>
+                  ${vendorFlow.slice(0, 8).map((r) => html`<tr key=${r.key}>
+                    <td>${r.key}</td>
+                    <td className="ivs-mono ivs-right">${r.n}</td>
+                    <td className="ivs-mono ivs-right"><b>${fmtTon(r.inKg)}</b></td>
+                    <td className="ivs-mono ivs-right">${fmtTon(r.leftKg)}</td>
+                    <td className="ivs-mono ivs-right">${fmtTon(r.usedKg)}</td>
+                  </tr>`)}
+                </tbody>
+                ${vendorFlow.length > 8 ? html`<tfoot><tr><td colSpan=${5} className="ivs-dim">외 ${vendorFlow.length - 8}곳 — 전체는 재고현황 엑셀의 "원재료 입고집계" 시트에서 보세요</td></tr></tfoot>` : null}
+              </table>
+            </div>`}
         </div>
       </div>
     </div>
@@ -17898,7 +18087,8 @@ function Donut({ rows, size = 176, thickness = 26, centerValue, centerLabel }) {
 }
 
 // 도넛 + 범례를 한 덩어리로. 값이 하나도 없으면 안내 문구만 보여줘요.
-function DonutChart({ rows, centerValue, centerLabel, emptyMsg = "표시할 데이터가 없어요." }) {
+// fmt = 범례 숫자 글자 (기본은 톤). 비가동처럼 분 단위인 그래프는 fmtMin을 넘겨요.
+function DonutChart({ rows, centerValue, centerLabel, emptyMsg = "표시할 데이터가 없어요.", fmt }) {
   const total = chartTotal(rows);
   if (total <= 0) return html`<div className="ivs-prod-empty center">${emptyMsg}</div>`;
   const shown = rows.filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
@@ -17910,8 +18100,8 @@ function DonutChart({ rows, centerValue, centerLabel, emptyMsg = "표시할 데�
           <li className="ivs-legend-row" key=${r.key}>
             <span className="ivs-legend-dot" style=${{ background: r.color }} />
             <span className="ivs-legend-name">${r.label}</span>
+            <span className="ivs-legend-val">${fmt ? fmt(r.value) : `${fmtTon(r.value)} 톤`}</span>
             <span className="ivs-legend-pct">${pctText(r.value, total)}</span>
-            <span className="ivs-legend-val">${fmtTon(r.value)} 톤</span>
           </li>
         `)}
       </ul>

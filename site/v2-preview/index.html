@@ -1304,6 +1304,21 @@
   .ivs-run-kind .ivs-select { width: 104px; }
   .ivs-run-kind-th { min-width: 240px; }
   .ivs-run-edit .ivs-icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .ivs-table tr.ivs-re-subrow td { padding-top: 0; border-top: none; }
+  .ivs-re-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; width: 0; min-width: 100%; } /* 칸 폭을 넓히지 않게 */
+  .ivs-re-chip { font: 500 12px ui-monospace, "SF Mono", Menlo, monospace; padding: 3px 9px; border-radius: 3px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text); }
+  .ivs-re-chip.on { border-color: #D97706; color: #D97706; background: color-mix(in srgb, #D97706 14%, transparent); }
+  .ivs-re-bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .ivs-re-src { min-width: 210px; }
+  .ivs-vendor-sel { min-width: 138px; }
+  .ivs-table td.ivs-outkind-cell { white-space: normal; width: 170px; min-width: 170px; max-width: 170px; }
+  .ivs-outkind-cell .ivs-run-kind { display: flex; }
+  .ivs-outkind-cell .ivs-re-src { min-width: 0; width: 100%; }
+  .ivs-run-kind { flex-wrap: wrap; row-gap: 4px; }
+  .ivs-run-kind > .ivs-dim { flex-basis: 100%; white-space: normal; word-break: keep-all; }
+  .ivs-run-edit .ivs-run-store { min-width: 196px; }
+  .ivs-re-note { font-size: 11px; color: #D97706; white-space: nowrap; }
   .ivs-run-acts { display: inline-flex; gap: 2px; white-space: nowrap; }
   .ivs-run-edit-head { display: grid; grid-template-columns: 160px 110px 90px 90px minmax(0, 1fr); gap: 12px; align-items: end; }
   .ivs-run-edit-crew { height: 36px; display: flex; align-items: center; }
@@ -1705,8 +1720,8 @@
   /* 재고현황 비고 — 길면 말줄임, 마우스를 올리면 전체 */
   /* 생산 Lot 번호 칸 — 번호 전체(날짜 자리까지)가 보이게 넓게 */
   .ivs-input.ivs-lotno-input { min-width: 30ch; }
-  .ivs-input.ivs-qty-input { width: 110px; }
-  .ivs-input.ivs-tag-input { width: 120px; }
+  .ivs-input.ivs-qty-input { width: 100px; min-width: 100px; }
+  .ivs-input.ivs-tag-input { width: 104px; min-width: 104px; }
   .ivs-chip-btn { cursor: pointer; font: inherit; }
   .ivs-chip-btn:hover { border-color: var(--accent); color: var(--accent); }
   .ivs-lot-note { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -5696,6 +5711,36 @@ const PROC_COLOR = { discharge: "#BE3FAE", disassemble: "#3A6EE4", crush: "#13AE
 const procColor = (p) => (p && PROC_COLOR[p.key]) || (p && ROUTES[p.route] ? ROUTES[p.route].color : "#8494AC");
 const processByKey = Object.fromEntries(PROCESSES.map((p) => [p.key, p]));
 const outputKindByKey = Object.fromEntries(OUTPUT_KINDS.map((k) => [k.key, k]));
+// 재투입 — 공정을 다 못 마쳐 다시 넣어야 하는 물량이에요. 투입 Lot과 같은 품목 그대로 나와서,
+// 그 Lot이 있던 대기 단계(예: 열분해대기)로 돌아가 다음에 다시 고를 수 있어요.
+// 회수율 · 투입 실적에는 넣지 않아요 (다시 넣을 때 그 실적에서 세요) — 실적의 inputKg는 재투입을 뺀 값이고, 전체는 grossKg에 둡니다.
+const REINPUT_KIND = { key: "re", label: "재투입", categoryId: null, code: "", color: "#D97706" };
+outputKindByKey.re = REINPUT_KIND;
+const canReinput = (proc) => !!proc && proc.mode === "produce";
+const isReOut = (o) => !!o && o.kind === "re";
+const runReKg = (r) => ((r && r.outputs) || []).filter(isReOut).reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
+const runOutKg = (r) => ((r && r.outputs) || []).filter((o) => !isReOut(o)).reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
+// 재투입 Lot 번호 — 원래 Lot 번호의 앞부분(업체-변화값-품목)은 그대로 두고 날짜 · 연번만 새로 붙여요.
+// (DRT-HVCS(P)-260917-1 → DRT-HVCS(P)-261120-1) 형식이 다른 번호면 원래 번호 뒤에 -R1, -R2 …
+function reinputLotNo(src, date, taken) {
+  const no0 = String((src && src.lotNo) || "").trim();
+  const m = no0.match(/^(.+)-(\d{6}|\d{8})-(\d+)$/);
+  let seq = 1, no = "";
+  // 날짜 자리 길이도 원래 번호를 따라요 (260917 → 261120, 20261124 → 20261125)
+  const stamp = m && m[2].length === 8 ? String(date || "").replace(/-/g, "") : lotStamp(date);
+  do { no = m ? `${m[1]}-${stamp}-${seq}` : `${no0 || "RE"}-R${seq}`; seq += 1; } while (taken.has(no));
+  return no;
+}
+// 재투입 Lot — 원래 Lot의 품목 · 거래처 · 출고지 · 변화값을 그대로 물려받아요. 부모는 원래 Lot 하나예요.
+function makeReinputLot(src, { id, lotNo, qtyKg, stage, date, runId, process, storageId }) {
+  return {
+    id, code: src.code, name: src.name, categoryId: src.categoryId, vendor: src.vendor || "", shipLoc: src.shipLoc || "",
+    lotNo, srcLot: src.srcLot || "", receivedDate: date, stage, qtyKg, storageId: storageId || src.storageId || "",
+    waterKg: null, excludeKg: null, tolling: !!src.tolling, carriedOver: false, lastMove: date,
+    origin: "production", runId, process, reinputOf: src.id,
+    parentLotIds: [src.id], parentLotNos: [src.lotNo],
+  };
+}
 // 카테고리를 고르면 품목명이 현장에서 부르는 이름으로 자동으로 채워져요.
 // (품목에 "기본 품목명"을 적어두지 않았으면 카테고리 이름을 그대로 써요.)
 // Cu-chip과 Al-chip은 투입 Lot을 따라가지 않아요. 다른 것들과 섞어 모아뒀다가
@@ -7271,6 +7316,9 @@ function recoveryRecords(runs, lots, opts) {
     const ins = (r.inputs || []).filter((x) => (Number(x.qtyKg) || 0) > 0);
     const inKg = ins.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0);
     if (inKg <= 0) return;
+    // 재투입으로 돌려보낸 양은 투입에서 빼요 — 다시 넣는 실적에서 셉니다.
+    const reScale = Math.max(0, inKg - runReKg(r)) / inKg;
+    if (reScale <= 0) return;
     const outBy = { cell: 0, bm: 0, cu: 0, al: 0 };
     if (proc.mode === "split") outBy.cell = (r.outputs || []).reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
     else (r.outputs || []).forEach((o) => { if (RECOVERY_KINDS.includes(o.kind)) outBy[o.kind] += Number(o.qtyKg) || 0; });
@@ -7288,7 +7336,7 @@ function recoveryRecords(runs, lots, opts) {
     groups.forEach((g) => {
       const share = g.kg / inKg;
       recs.push({ date: r.date, runId: r.id, process: r.process, processLabel: proc.label || r.process,
-        vendor: g.vendor, cat: g.cat, inKg: g.kg,
+        vendor: g.vendor, cat: g.cat, inKg: g.kg * reScale,
         cell: outBy.cell * share,
         bm: outBy.bm * share, cu: outBy.cu * share, al: outBy.al * share });
     });
@@ -7706,13 +7754,13 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
   const dayMoves = (moves || []).filter((m) => m.date === date);
   const dayDowns = (downs || []).filter((d) => d.date === date);
   const inKg = dayRuns.reduce((a, r) => a + (Number(r.inputKg) || 0), 0);
-  const outKg = dayRuns.reduce((a, r) => a + (r.outputs || []).reduce((b, o) => b + (Number(o.qtyKg) || 0), 0), 0);
+  const outKg = dayRuns.reduce((a, r) => a + runOutKg(r), 0);
   const dtMin = dayDowns.reduce((a, d) => a + (Number(d.min) || 0), 0);
   // 회수율은 "넣어서 뽑아낸" 공정만 셉니다. 단계만 옮기는 공정(전기방전 등)과 응축액 출고를 섞으면
   // 분모·분자가 어긋나 엉뚱한 숫자가 나와요.
   const madeRuns = dayRuns.filter((r) => (Number(r.inputKg) || 0) > 0 && (r.outputs || []).length > 0);
   const madeIn = madeRuns.reduce((a, r) => a + (Number(r.inputKg) || 0), 0);
-  const madeOut = madeRuns.reduce((a, r) => a + (r.outputs || []).reduce((b, o) => b + (Number(o.qtyKg) || 0), 0), 0);
+  const madeOut = madeRuns.reduce((a, r) => a + runOutKg(r), 0);
   const rate = madeIn > 0 ? ((madeOut / madeIn) * 100).toFixed(1) : "-";
   const crews = Array.from(new Set(dayRuns.map((r) => r.crew).filter(Boolean))).join(" · ") || "-";
   const d = new Date(`${date}T00:00:00`);
@@ -7750,7 +7798,7 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
     const ins = r.inputs || [];
     // 단계만 옮기는 공정(전기방전 · 해체)은 따로 나오는 Lot이 없어요 — 넣은 Lot이 그대로 다음 단계로 갑니다.
     const outs = (r.outputs || []).length > 0 ? r.outputs : (proc.to ? ins.map((x) => ({ ...x, stage: proc.to })) : []);
-    const oKg = (r.outputs || []).reduce((a, x) => a + (Number(x.qtyKg) || 0), 0);
+    const oKg = runOutKg(r);
     const rr = Number(r.inputKg) > 0 && (r.outputs || []).length > 0 ? ` · 회수율 ${((oKg / Number(r.inputKg)) * 100).toFixed(1)}%` : "";
     const head = `<tr class="grp"><td colspan="8">${esc(SHIFT_LABEL[r.shift] || r.shift || "-")} · ${esc(r.crew || "-")}조 · `
       + `<b>${esc(r.processLabel || proc.label || r.process || "-")}</b>${r.rework ? " <b>(재작업)</b>" : ""}`
@@ -7764,7 +7812,7 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
     return head + body;
   }).join("");
   const outAll = dayRuns.reduce((a, r) => a + ((r.outputs || []).length > 0
-    ? (r.outputs || []).reduce((b, o) => b + (Number(o.qtyKg) || 0), 0) : (Number(r.inputKg) || 0)), 0);
+    ? runOutKg(r) : (Number(r.inputKg) || 0)), 0);
   const runRows = dayRuns.length === 0 ? `<div class="empty">이 날 등록된 생산실적이 없습니다.</div>`
     : `<table class="t run"><colgroup>${[10, 12, 19, 9, 10, 12, 19, 9].map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
       + `<th class="in">투입 공정</th><th class="in">투입 거래처</th><th class="in">투입 품목 · Lot</th><th class="in n">투입 중량<br>(Kg)</th>`
@@ -7855,7 +7903,7 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
   tot.cd = cd.reduce((a, x) => a + x.kg, 0);
   const tr = recRates(tot);
   const inAll = mRuns.reduce((a, r) => a + (Number(r.inputKg) || 0), 0);
-  const outAll = mRuns.reduce((a, r) => a + (r.outputs || []).reduce((b, o) => b + (Number(o.qtyKg) || 0), 0), 0);
+  const outAll = mRuns.reduce((a, r) => a + runOutKg(r), 0);
   const dtMin = mDowns.reduce((a, d) => a + (Number(d.min) || 0), 0);
   const [y, m] = ym.split("-").map(Number);
   const table = (head, body, foot, cls) => `<table class="t ${cls || ""}"><thead><tr>${head.map((h) => `<th${h[1] ? ` class="${h[1]}"` : ""}>${esc(h[0])}</th>`).join("")}</tr></thead>`
@@ -7874,7 +7922,7 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
     const k = proc.label || r.process;
     const g = byProc.get(k) || { n: 0, inKg: 0, outKg: 0 };
     g.n += 1; g.inKg += Number(r.inputKg) || 0;
-    g.outKg += (r.outputs || []).reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
+    g.outKg += runOutKg(r);
     g.key = r.process;
     byProc.set(k, g);
   });
@@ -9172,12 +9220,26 @@ function InventorySystem() {
       // 몇 개를 뽑았느냐에 따라 행이 여러 개 나옵니다.
       const rows = (draft.outRows || [])
         .map((o) => ({ k: outputKindByKey[o.kind], qty: Number(o.qty), typed: o.lotNo,
-                       vendor: o.vendor, srcTag: o.srcTag, loc: o.loc }))
+                       vendor: o.vendor, srcTag: o.srcTag, loc: o.loc, srcLotId: o.srcLotId }))
         .filter((r) => r.k && Number.isFinite(r.qty) && r.qty > 0);
       if (rows.length === 0) { showToast("산출량을 하나 이상 입력해주세요.", "error"); return; }
       // BM 줄은 넣은 품목에 따라 카테고리가 정해져요 (bmOutCatId — 블랙매스 / 셀 분말 / 혼합 분말).
       const bmCat = categoryById[bmOutCatId(inputLots)];
       for (const r of rows) {
+        if (r.k.key === "re") {
+          // 재투입 — 원래 Lot 품목 그대로, 그 Lot이 있던 대기 단계로 돌아가요.
+          const src = inputLots.find((l) => l.id === r.srcLotId) || inputLots[0];
+          if (!src) { showToast("재투입할 원래 Lot을 골라주세요.", "error"); return; }
+          const t = String(r.typed || "").trim();
+          if (t && usedLotNos.has(t)) { showToast(`이미 쓰고 있는 생산 Lot 번호예요 — ${t}`, "error"); return; }
+          const reNo = t || reinputLotNo(src, date, usedLotNos);
+          usedLotNos.add(reNo);
+          const reLot = makeReinputLot(src, { id: `lot-${Date.now()}-${created.length}-${Math.random().toString(36).slice(2, 6)}`,
+            lotNo: reNo, qtyKg: r.qty, stage: src.stage, date, runId, process: proc.key, storageId: r.loc });
+          created.push({ ...reLot, kind: "re" });
+          newLots.push(reLot);
+          continue;
+        }
         const outCat = (r.k.key === "bm" && bmCat) ? bmCat : categoryById[r.k.categoryId];
         const outCode = outCat ? (outCat.code || r.k.code) : r.k.code;
         // 거래처: 비우면 투입 Lot 그대로, "혼합"이면 출고지도 혼합으로 둬요.
@@ -9227,7 +9289,9 @@ function InventorySystem() {
       // 재작업 — 이미 거친 공정을 다시 태운 투입이에요 (재파쇄 · 재선별 · 재건조). 양품율 계산에 들어갑니다.
       rework: !!draft.rework,
       inputs: inputLots.map((l) => ({ lotId: l.id, lotNo: l.lotNo, code: l.code, name: l.name, stage: l.stage, qtyKg: Number(l.qtyKg) || 0 })),
-      inputKg,
+      // 재투입으로 돌려보낸 양은 투입에서 빼요 (다시 넣을 때 그 실적에서 셉니다).
+      inputKg: Math.max(0, inputKg - created.filter((o) => o.kind === "re").reduce((a, o) => a + (Number(o.qtyKg) || 0), 0)),
+      grossKg: inputKg,
       outputs: created.map((o) => ({
         kind: o.kind, lotId: o.id, lotNo: o.lotNo, code: o.code, name: o.name, stage: o.stage, qtyKg: o.qtyKg,
       })),
@@ -9298,6 +9362,11 @@ function InventorySystem() {
       const l = lotById.get(id);
       if (l && !inputStillHere(l, runId)) { showToast(`${l.lotNo}은 그 뒤 공정으로 넘어가서 빼낼 수 없어요.`, "error"); return false; }
     }
+    // 남겨둔 재투입 Lot의 원래 Lot은 뺄 수 없어요 (부모가 사라져요).
+    const reSrcKept = new Set((ed.outputs || []).filter((o) => o.lotId && !o.remove).map((o) => {
+      const l = lotById.get(o.lotId); return l && l.reinputOf; }).filter(Boolean));
+    const reBlock = removedIn.find((id) => reSrcKept.has(id));
+    if (reBlock) { showToast(`${(lotById.get(reBlock) || {}).lotNo || ""}은 재투입 Lot의 원래 Lot이라 뺄 수 없어요. 재투입 줄부터 지우세요.`, "error"); return false; }
     const inLots = newIn.map((id) => lotById.get(id)).filter(Boolean);
     const inputKg = inLots.reduce((a, l) => a + (Number(l.qtyKg) || 0), 0);
     const base = inLots[0] || {};
@@ -9339,6 +9408,16 @@ function InventorySystem() {
       if (!lotNo) { showToast("새로 넣는 줄의 생산 Lot 번호를 확인해주세요.", "error"); return false; }
       if (usedNos.has(lotNo)) { showToast(`이미 쓰고 있는 생산 Lot 번호예요 — ${lotNo}`, "error"); return false; }
       usedNos.add(lotNo);
+      if (k.key === "re") {
+        const src = inLots.find((l) => l.id === o.srcLotId) || inLots[0];
+        if (!src) { showToast("재투입할 원래 Lot을 골라주세요.", "error"); return false; }
+        // 원래 Lot이 투입 전에 있던 단계로 (이미 닫힌 Lot이면 실적에 적어둔 단계)
+        const was = (run.inputs || []).find((i) => i.lotId === src.id);
+        const reLot = makeReinputLot(src, { id: `lot-${Date.now()}-e${ni++}-${Math.random().toString(36).slice(2, 6)}`,
+          lotNo, qtyKg: qty, stage: (was && was.stage) || src.stage, date, runId, process: proc.key, storageId: o.storageId });
+        newOutLots.push({ ...reLot, kind: "re" });
+        continue;
+      }
       const outCat = categoryById[k.key === "bm" && inLots.length ? bmOutCatId(inLots) : k.categoryId] || categoryById[k.categoryId];
       const catId = outCat ? outCat.id : k.categoryId;
       const mixed = isMixedCat(catId) || MIXED_KINDS.includes(k.key);
@@ -9362,7 +9441,7 @@ function InventorySystem() {
     const removedOutSet = new Set(removedOut);
     const dateChanged = date !== run.date;
     const nextLots = [
-      ...newOutLots.map(({ kind, ...l }) => ({ ...l, parentLotIds: parentIds, parentLotNos: parentNos })),
+      ...newOutLots.map(({ kind, ...l }) => (kind === "re" ? l : { ...l, parentLotIds: parentIds, parentLotNos: parentNos })),
       ...lots.filter((l) => !removedOutSet.has(l.id)).map((l) => {
         if (removedInSet.has(l.id)) {
           const back = { ...l, stage: fromOf.get(l.id) || l.stage, lastMove: null };
@@ -9378,7 +9457,7 @@ function InventorySystem() {
         }
         const kp = keepById.get(l.id);
         if (kp) {
-          const n = { ...l, parentLotIds: parentIds, parentLotNos: parentNos };
+          const n = l.reinputOf ? { ...l } : { ...l, parentLotIds: parentIds, parentLotNos: parentNos };
           if (!kp.locked) {
             n.qtyKg = kp.qty; n.lotNo = kp.lotNo;
             if (kp.storageId != null) n.storageId = kp.storageId;
@@ -9417,6 +9496,7 @@ function InventorySystem() {
       inputs: newIn.map((id) => oldInputs.get(id) || (() => { const l = lotById.get(id);
         return { lotId: l.id, lotNo: l.lotNo, code: l.code, name: l.name, stage: l.stage, qtyKg: Number(l.qtyKg) || 0 }; })()),
       inputKg: proc.mode === "cdout" ? (run.inputKg || 0) : inputKg,
+      grossKg: proc.mode === "cdout" ? (run.inputKg || 0) : inputKg,
       outputs: [
         ...(run.outputs || []).filter((o) => keepById.has(o.lotId)).map((o) => {
           const kp = keepById.get(o.lotId);
@@ -9426,6 +9506,7 @@ function InventorySystem() {
       ],
       editedAt: new Date().toISOString(),
     };
+    if (proc.mode !== "cdout") nextRun.inputKg = Math.max(0, inputKg - runReKg(nextRun)); // 재투입은 투입에서 빼요
     const nextRuns = runs.map((r) => (r.id === runId ? nextRun : r));
     setLots(nextLots); setMoves(nextMoves); setRuns(nextRuns);
     await writeAll({ lots: nextLots, moves: nextMoves, settings, master, mes, runs: nextRuns, downs });
@@ -13610,7 +13691,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   // Cu-chip · Al-chip은 섞어서 배출하니 거래처를 "혼합"으로 미리 잡아둡니다.
   const mkOutRow = (kind) => ({
     rid: `o${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
-    kind, qty: "", lotNo: "", srcTag: null, vendor: MIXED_KINDS.includes(kind) ? MIXED_VENDOR : "", loc: "",
+    kind, qty: "", lotNo: "", srcTag: null, vendor: MIXED_KINDS.includes(kind) ? MIXED_VENDOR : "", loc: "", srcLotId: "",
   });
   const outRowsFor = (pk) => procOutputs(processByKey[pk] || FLOW_PROCESSES[0]).map((k) => mkOutRow(k.key));
   const [form, setForm] = useState(() => ({
@@ -13647,6 +13728,11 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     return cat ? nextFree({ itemCode: cat.code }, usedNos) : "";
   };
   const previewLotNo = (o) => previewNos[o.rid] || "";
+  // 재투입 줄의 원래 Lot — 고른 투입 Lot 중에서 (안 골랐거나 빠졌으면 첫 Lot)
+  const reSrcOf = (o) => {
+    const ins = lots.filter((l) => form.inputIds.includes(l.id));
+    return ins.find((l) => l.id === o.srcLotId) || ins[0] || null;
+  };
   const lotPartsOf = (o, i) => {
     const k = outputKindByKey[o.kind];
     if (!k) return null;
@@ -13669,6 +13755,11 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     const out = {};
     (form.outRows || []).forEach((o, i) => {
       if (String(o.lotNo || "").trim()) return;
+      if (o.kind === "re") { // 재투입 — 원래 Lot 번호 앞부분 그대로, 날짜 · 연번만 새로
+        const src = reSrcOf(o);
+        if (src) { out[o.rid] = reinputLotNo(src, form.date, taken); taken.add(out[o.rid]); }
+        return;
+      }
       const parts = lotPartsOf(o, i);
       if (!parts) return;
       out[o.rid] = nextFree(parts, taken);
@@ -13688,7 +13779,10 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const inputKg = chosen.reduce((a, l) => a + (Number(l.qtyKg) || 0), 0);
   const outSum = proc.mode === "split"
     ? (Number(form.cellKg) || 0)
-    : (form.outRows || []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
+    : (form.outRows || []).filter((o) => o.kind !== "re").reduce((a, o) => a + (Number(o.qty) || 0), 0);
+  // 재투입 — 원래 품목 그대로 대기 단계로 돌아가는 양. 회수율은 (투입 − 재투입) 기준으로 봐요.
+  const reSum = (form.outRows || []).filter((o) => o.kind === "re").reduce((a, o) => a + (Number(o.qty) || 0), 0);
+  const netIn = Math.max(0, inputKg - reSum);
 
   // 공정을 바꾸면 산출 품목이 달라지니 행도 새로 잡아요.
   const setProcess = (key) => { setOverride(false); setForm((f) => ({ ...f, process: key, outRows: outRowsFor(key), rework: null })); };
@@ -13702,11 +13796,12 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     next.splice(i + 1, 0, { ...mkOutRow(f.outRows[i].kind), loc: f.outRows[i].loc || "" }); // 같은 품목은 보통 같은 곳에 둬요
     return { ...f, outRows: next };
   });
+  const addReRow = () => setForm((f) => ({ ...f, outRows: [...f.outRows, { ...mkOutRow("re"), srcLotId: f.inputIds[0] || "" }] }));
   const delOutRow = (rid) => setForm((f) => {
     const row = f.outRows.find((o) => o.rid === rid);
     if (!row) return f;
     // 품목마다 최소 한 줄은 남겨둬요 (지우면 그 품목을 아예 못 넣게 되니까요).
-    if (f.outRows.filter((o) => o.kind === row.kind).length <= 1) return f;
+    if (row.kind !== "re" && f.outRows.filter((o) => o.kind === row.kind).length <= 1) return f;
     return { ...f, outRows: f.outRows.filter((o) => o.rid !== rid) };
   });
 
@@ -13828,7 +13923,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const reworkHint = chosen.filter((l) => l.stage === "usable" || l.process === proc.key);
   const reworkOn = form.rework == null ? reworkHint.length > 0 : !!form.rework;
 
-  const canSubmit = chosen.length > 0 && (proc.mode === "move" || outSum > 0);
+  const canSubmit = chosen.length > 0 && (proc.mode === "move" || outSum > 0 || reSum > 0);
   const doSubmit = async () => {
     await onSave({ ...form, crew, rework: reworkOn });
     setOverride(false);
@@ -14087,14 +14182,21 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                     const k = outputKindByKey[o.kind];
                     if (!k) return null;
                     const v = Number(o.qty);
-                    const r = inputKg > 0 && Number.isFinite(v) && v > 0 ? (v / inputKg) * 100 : null;
-                    const first = (form.outRows || []).findIndex((x) => x.kind === o.kind) === i;
+                    const isRe = o.kind === "re";
+                    const r = !isRe && netIn > 0 && Number.isFinite(v) && v > 0 ? (v / netIn) * 100 : null;
+                    const reSrc = isRe ? reSrcOf(o) : null;
+                    const first = isRe || (form.outRows || []).findIndex((x) => x.kind === o.kind) === i;
                     const many = (form.outRows || []).filter((x) => x.kind === o.kind).length > 1;
                     const seq = (form.outRows || []).filter((x, j) => x.kind === o.kind && j <= i).length;
-                    return html`
-                      <tr key=${o.rid} className=${first ? "" : "ivs-outrow-cont"}>
-                        <td>
-                          ${first ? html`
+                    return html`<${Fragment} key=${o.rid}>
+                      <tr className=${first ? "" : "ivs-outrow-cont"}>
+                        <td className="ivs-outkind-cell">
+                          ${isRe ? html`
+                            <span className="ivs-run-kind">
+                              <span><span className="ivs-badge-dot" style=${{ background: k.color }} /> 재투입</span>
+                              <span className="ivs-dim">→ ${reSrc ? `${reSrc.name || reSrc.code} · ${getStage(reSrc.stage).label}로` : "투입 Lot을 먼저 고르세요"}</span>
+                            </span>
+                          ` : first ? html`
                             <span className="ivs-badge-dot" style=${{ background: k.color }} />
                             ${" "}${k.label}
                             <span className="ivs-dim"> → ${outNameOf(k)}</span>
@@ -14109,7 +14211,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             onChange=${(e) => setOutRow(o.rid, { qty: e.target.value })} />
                         </td>
                         <td>
-                          ${isMixedCat(outCatIdOf(k)) || o.vendor === MIXED_VENDOR ? html`
+                          ${isRe || isMixedCat(outCatIdOf(k)) || o.vendor === MIXED_VENDOR ? html`
                             <span className="ivs-dim">-</span>
                           ` : html`
                             <input className="ivs-input ivs-input-cell ivs-tag-input" placeholder=${srcTagOf(chosen[0] || {}, master) || "예: BASF"}
@@ -14124,37 +14226,54 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             onChange=${(e) => setOutRow(o.rid, { lotNo: e.target.value })} />
                         </td>
                         <td>
-                          <select className="ivs-select ivs-input-cell" value=${o.vendor}
+                          ${isRe ? html`<span className="ivs-dim" title="원래 Lot의 거래처를 그대로 써요">${(reSrc || {}).vendor || "-"}</span>` : html`
+                          <select className="ivs-select ivs-input-cell ivs-vendor-sel" value=${o.vendor}
                             onChange=${(e) => setOutRow(o.rid, { vendor: e.target.value })}>
                             <option value="">투입 Lot 그대로</option>
                             <option value=${MIXED_VENDOR}>${MIXED_VENDOR}</option>
                             ${vendors.map((x) => html`<option key=${x.name} value=${x.name}>${x.name}</option>`)}
-                          </select>
+                          </select>`}
                         </td>
                         <td>
                           <${StorageSelect} className="ivs-select ivs-input-cell" value=${o.loc} onChange=${(id) => setOutRow(o.rid, { loc: id })} />
                         </td>
                         <td className="ivs-mono ivs-right">${r == null ? "-" : `${r.toFixed(1)}%`}</td>
                         <td className="ivs-outrow-btns">
-                          <button type="button" className="ivs-icon-btn" title=${`${k.label} 줄 추가`}
-                            onClick=${() => addOutRow(o.rid)}><${Plus} size=${14} /></button>
-                          ${many ? html`
+                          ${isRe ? null : html`<button type="button" className="ivs-icon-btn" title=${`${k.label} 줄 추가`}
+                            onClick=${() => addOutRow(o.rid)}><${Plus} size=${14} /></button>`}
+                          ${many || isRe ? html`
                             <button type="button" className="ivs-icon-btn ivs-menu-danger" title="이 줄 지우기"
                               onClick=${() => delOutRow(o.rid)}><${X} size=${14} /></button>` : null}
                         </td>
-                      </tr>`;
+                      </tr>
+                      ${isRe && chosen.length > 1 ? html`
+                        <tr className="ivs-re-subrow"><td colSpan=${8}>
+                          <span className="ivs-re-pick">
+                            <span className="ivs-dim">다시 넣을 원래 Lot</span>
+                            ${chosen.map((l) => html`<button type="button" key=${l.id}
+                              className=${`ivs-re-chip ${reSrc && reSrc.id === l.id ? "on" : ""}`}
+                              onClick=${() => setOutRow(o.rid, { srcLotId: l.id, lotNo: "" })}>${l.lotNo}</button>`)}
+                          </span>
+                        </td></tr>` : null}
+                    <//>`;
                   })}
                 </tbody>
                 ${(form.outRows || []).length > kinds.length ? html`
                   <tfoot><tr className="ivs-tablefoot">
-                    <td>합계 · 생산 Lot ${(form.outRows || []).filter((o) => Number(o.qty) > 0).length}건</td>
+                    <td>합계 · 생산 Lot ${(form.outRows || []).filter((o) => o.kind !== "re" && Number(o.qty) > 0).length}건</td>
                     <td className="ivs-mono ivs-right">${fmtKg(outSum)}</td>
-                    <td colSpan=${4}></td>
-                    <td className="ivs-mono ivs-right">${inputKg > 0 ? `${((outSum / inputKg) * 100).toFixed(1)}%` : "-"}</td>
+                    <td colSpan=${4} className="ivs-dim">${reSum > 0 ? `재투입 ${fmtKg(reSum)}은 산출 · 회수율에서 빼고 대기 단계로 돌려보내요` : ""}</td>
+                    <td className="ivs-mono ivs-right">${netIn > 0 ? `${((outSum / netIn) * 100).toFixed(1)}%` : "-"}</td>
                     <td></td>
                   </tr></tfoot>` : null}
               </table>
             </div>
+            ${canReinput(proc) ? html`
+              <div className="ivs-re-bar">
+                <button type="button" className="ivs-btn ivs-btn-sm" disabled=${chosen.length === 0} onClick=${addReRow}
+                  title=${chosen.length === 0 ? "투입 Lot을 먼저 고르세요" : ""}><${Plus} size=${13} /> 재투입 줄 추가</button>
+                <span className="ivs-section-hint">덜 처리돼 다시 넣어야 하는 양 — 원래 품목 그대로 ${chosen.length ? getStage(chosen[0].stage).label : "대기 단계"}로 돌아가요. 회수율에서는 빠져요.</span>
+              </div>` : null}
             ${proc.key === "calcine" ? html`
               <div className="ivs-section-hint" style=${{ marginTop: 8 }}>
                 응축액은 Lot마다 계량할 수 없어서 여기 넣지 않아요. 저장탱크가 차서 탱크로리로 뺄 때 아래 "응축액 출고"에 실측 중량을 넣으세요.
@@ -14165,11 +14284,13 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           <div className="ivs-bulk-sum" style=${{ marginTop: 12 }}>
             <span>투입 <b>${fmtKg(inputKg)}</b></span>
             <span>산출 <b>${proc.mode === "move" ? "-" : fmtKg(outSum)}</b></span>
-            <span className=${inputKg > 0 && outSum > inputKg ? "ivs-diff-loss" : "ivs-dim"}>
+            ${reSum > 0 ? html`<span>재투입 <b>${fmtKg(reSum)}</b></span>` : null}
+            <span className=${netIn > 0 && outSum > netIn ? "ivs-diff-loss" : "ivs-dim"}>
               ${proc.mode === "move" ? `${getStage(proc.to).label}로 넘어가요 — 수량은 그대로예요`
                 : inputKg <= 0 ? "투입 Lot을 고르면 회수율이 계산돼요"
-                : outSum > inputKg ? `⚠ 산출이 투입보다 많아요 (${((outSum / inputKg) * 100).toFixed(1)}%) — 수량을 확인해주세요`
-                : `총 회수율 ${((outSum / inputKg) * 100).toFixed(1)}% · 공정손실 ${fmtKg(inputKg - outSum)}`}
+                : reSum > inputKg ? "⚠ 재투입이 투입보다 많아요 — 수량을 확인해주세요"
+                : outSum > netIn ? `⚠ 산출이 투입보다 많아요 (${netIn > 0 ? ((outSum / netIn) * 100).toFixed(1) : "-"}%) — 수량을 확인해주세요`
+                : `총 회수율 ${((outSum / netIn) * 100).toFixed(1)}%${reSum > 0 ? " (재투입 제외)" : ""} · 공정손실 ${fmtKg(netIn - outSum)}`}
             </span>
             <div className="ivs-spacer" />
             <label className=${`ivs-rework ${reworkOn ? "on" : ""}`}
@@ -14337,7 +14458,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                 ${viewRuns.map((r) => {
                   const rp = processByKey[r.process || "crush"] || FLOW_PROCESSES[0];
                   const outs = r.outputs || [];
-                  const outKg = outs.reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
+                  const outKg = runOutKg(r);
+                  const reKg = runReKg(r);
                   const get = (k) => outs.filter((o) => o.kind === k).reduce((a, o) => a + o.qtyKg, 0);
                   return html`
                     <${Fragment} key=${r.id}>
@@ -14347,7 +14469,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         <td><span className="ivs-badge" style=${{ "--c": CREW_COLOR[r.crew] || "#8494AC" }}>${r.crew}조</span></td>
                         <td><span className="ivs-badge" style=${{ "--c": procColor(rp) }}>${rp.label}</span></td>
                         <td className="ivs-mono ivs-right">${r.workers || "-"}</td>
-                        <td className="ivs-mono ivs-right">${r.inputKg ? fmtKg(r.inputKg) : "-"}</td>
+                        <td className="ivs-mono ivs-right" title=${reKg > 0 ? `넣은 양 ${fmtKg(r.grossKg || (r.inputKg + reKg))} − 재투입 ${fmtKg(reKg)}` : ""}>
+                          ${r.inputKg ? fmtKg(r.inputKg) : "-"}${reKg > 0 ? html`<div className="ivs-re-note">재투입 ${fmtKg(reKg)} 제외</div>` : null}</td>
                         <td>
                           ${(r.inputs || []).length === 0 ? html`<span className="ivs-dim">-</span>` : html`
                             <button className="ivs-linkbtn" onClick=${() => setTrace(trace === r.id ? null : r.id)}>
@@ -14356,7 +14479,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         </td>
                         <td className="ivs-mono">
                           ${outs.length === 0 ? html`<span className="ivs-dim">-</span>`
-                            : outs.map((o) => o.lotNo).join(", ")}
+                            : outs.map((o) => (isReOut(o) ? `${o.lotNo} (재투입)` : o.lotNo)).join(", ")}
                         </td>
                         ${OUTPUT_KINDS.map((k) => html`<td key=${k.key} className="ivs-mono ivs-right">${get(k.key) ? fmtKg(get(k.key)) : "-"}</td>`)}
                         <td className="ivs-mono ivs-right"><b>${r.inputKg > 0 && outKg > 0 ? `${((outKg / r.inputKg) * 100).toFixed(1)}%` : "-"}</b></td>
@@ -14395,7 +14518,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                                   ${outs.length === 0 ? html`
                                     <span className="ivs-dim">새 Lot 없이 단계만 넘어갔어요 (${stageLabels(rp.from)} → ${getStage(rp.to).label})</span>
                                   ` : outs.map((o) => {
-                                    const k = OUTPUT_KINDS.find((x) => x.key === o.kind);
+                                    const k = outputKindByKey[o.kind];
                                     return html`
                                       <span className="ivs-lotchip" key=${o.lotId}>
                                         <span className="ivs-badge-dot" style=${{ background: k ? k.color : getStage(o.stage).color }} />
@@ -14464,7 +14587,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   const [saving, setSaving] = useState(false);
 
   const canAddOut = !["move", "split", "cdout"].includes(proc.mode);
-  const kinds = procOutputs(proc);
+  const kinds = [...procOutputs(proc), ...(canReinput(proc) ? [REINPUT_KIND] : [])];
   const oldIn = useMemo(() => new Map((run.inputs || []).map((i) => [i.lotId, i])), [run]);
   const inRows = inputIds.map((id) => {
     const l = lotById.get(id);
@@ -14479,7 +14602,11 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   const inputKg = inRows.reduce((a, r) => a + r.qty, 0);
   const crew = shiftCrews(date, mes.shiftAnchor)[shift];
   const live = rows.filter((r) => !r.remove);
-  const outKg = live.reduce((a, r) => a + (Number(r.qty) || 0), 0);
+  const outKg = live.filter((r) => r.kind !== "re").reduce((a, r) => a + (Number(r.qty) || 0), 0);
+  const reKg = live.filter((r) => r.kind === "re").reduce((a, r) => a + (Number(r.qty) || 0), 0);
+  const netIn = Math.max(0, inputKg - reKg); // 재투입으로 돌려보낸 양은 투입에서 빼고 회수율을 봐요
+  const srcOf = (r) => lotById.get(r.srcLotId) || inLots[0] || null;
+  const srcStage = (src) => { const was = src && oldIn.get(src.id); return (was && was.stage) || (src && src.stage); };
 
   // 새 줄 Lot 번호 미리보기 — 실적 입력과 같은 규칙 (업체-변화값-품목-YYMMDD-연번, 이미 있는 번호는 건너뜀)
   const partsFor = (kind) => {
@@ -14495,6 +14622,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
     const out = {};
     rows.forEach((r) => {
       if (r.lotId || String(r.lotNo || "").trim()) return;
+      if (r.kind === "re") { const src = srcOf(r); if (src) { out[r.rid] = reinputLotNo(src, date, taken); taken.add(out[r.rid]); } return; }
       const parts = partsFor(r.kind);
       if (!parts) return;
       let seq = 1, no = "";
@@ -14505,13 +14633,18 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   })();
   const kindName = (r) => {
     const k = outputKindByKey[r.kind];
+    if (r.kind === "re") {
+      const src = r.lotId ? lotById.get(r.lotId) : srcOf(r);
+      const st = r.lotId ? (src && src.stage) : srcStage(src);
+      return { label: "재투입", sub: src ? `${src.name || src.code}${st ? ` · ${getStage(st).label}로` : ""}` : "", color: REINPUT_KIND.color };
+    }
     if (r.lotId) return { label: k ? k.label : (r.name || r.code), sub: r.name, color: k ? k.color : getStage(proc.to).color };
     const catId = k && k.key === "bm" && inLots.length ? bmOutCatId(inLots) : (k || {}).categoryId;
     return { label: k ? k.label : "-", sub: catId ? autoItemName(catId) : "", color: k ? k.color : "#8494AC" };
   };
   const setRow = (rid, patch) => setRows((rs) => rs.map((r) => (r.rid === rid ? { ...r, ...patch } : r)));
   const addRow = () => setRows((rs) => [...rs, { rid: `n${Date.now()}${Math.random().toString(36).slice(2, 5)}`,
-    kind: (kinds[0] || {}).key, qty: "", lotNo: "", storageId: (rs.find((r) => r.storageId) || {}).storageId || "" }]);
+    kind: (kinds[0] || {}).key, qty: "", lotNo: "", srcLotId: inputIds[0] || "", storageId: (rs.find((r) => r.storageId) || {}).storageId || "" }]);
   const dropRow = (rid) => setRows((rs) => rs.filter((r) => r.rid !== rid));
 
   const submit = async () => {
@@ -14521,7 +14654,8 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
       date, shift, crew, workers, note, inputIds,
       outputs: rows.filter((r) => r.lotId || Number(r.qty) > 0).map((r) => (r.lotId
         ? { lotId: r.lotId, qty: r.qty, lotNo: r.lotNo, storageId: r.storageId, remove: r.remove }
-        : { kind: r.kind, qty: r.qty, lotNo: String(r.lotNo || "").trim() || preview[r.rid] || "", storageId: r.storageId })),
+        : { kind: r.kind, qty: r.qty, lotNo: String(r.lotNo || "").trim() || preview[r.rid] || "", storageId: r.storageId,
+            srcLotId: r.kind === "re" ? (srcOf(r) || {}).id : undefined })),
     });
     setSaving(false);
     if (ok) onClose();
@@ -14536,7 +14670,8 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
         </div>
         <div className="ivs-modal-body">
           <div className="ivs-section-hint" style=${{ marginBottom: 10 }}>
-            빠뜨린 투입 Lot이나 산출 톤백을 더하고, 작업일 · 교대 · 인원 · 회수량을 고칠 수 있어요.
+            빠뜨린 투입 Lot이나 산출 톤백을 더하고, 작업일 · 교대 · 인원 · 회수량을 고칠 수 있어요.${" "}
+            ${canReinput(proc) ? html`덜 처리돼 다시 넣어야 하는 양은 산출 품목에서 <b>재투입</b>을 고르면 원래 품목 그대로 대기 단계로 돌아가요 (회수율에서는 빠져요). `: null}
             이미 다음 공정에 넣었거나 출하한 생산 Lot은 <span className="ivs-run-lock">잠김</span>으로 표시되고 그대로 둡니다.
           </div>
           <div className="ivs-run-edit-head">
@@ -14598,7 +14733,8 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
             <div className="ivs-run-edit-sec">
               <div className="ivs-chart-label" style=${{ margin: 0 }}>
                 산출 (생산 Lot) ${live.length}건 · ${fmtKg(outKg)}
-                ${inputKg > 0 && outKg > 0 ? html` · 회수율 <b>${((outKg / inputKg) * 100).toFixed(1)}%</b>` : null}
+                ${reKg > 0 ? html` · 재투입 ${fmtKg(reKg)}` : null}
+                ${netIn > 0 && outKg > 0 ? html` · 회수율 <b>${((outKg / netIn) * 100).toFixed(1)}%</b>` : null}
               </div>
               ${canAddOut ? html`<button type="button" className="ivs-btn ivs-btn-sm" onClick=${addRow}>
                 <${Plus} size=${13} /> 산출 줄 추가</button>` : null}
@@ -14618,9 +14754,14 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
                             ${kn.sub && kn.sub !== kn.label ? html`<span className="ivs-dim"> → ${kn.sub}</span>` : null}
                           ` : html`
                             <span className="ivs-run-kind">
-                              <select className="ivs-select ivs-input-cell" value=${r.kind} onChange=${(e) => setRow(r.rid, { kind: e.target.value })}>
+                              <select className="ivs-select ivs-input-cell" value=${r.kind} onChange=${(e) => setRow(r.rid, { kind: e.target.value, lotNo: "" })}>
                                 ${kinds.map((k) => html`<option key=${k.key} value=${k.key}>${k.label}</option>`)}
                               </select>
+                              ${r.kind === "re" && inLots.length > 1 ? html`
+                                <select className="ivs-select ivs-input-cell ivs-re-src" value=${(srcOf(r) || {}).id || ""} title="어느 Lot을 다시 넣을지"
+                                  onChange=${(e) => setRow(r.rid, { srcLotId: e.target.value, lotNo: "" })}>
+                                  ${inLots.map((l) => html`<option key=${l.id} value=${l.id}>${l.lotNo}</option>`)}
+                                </select>` : null}
                               ${kn.sub ? html`<span className="ivs-dim">→ ${kn.sub}</span>` : null}
                             </span>
                           `}
@@ -14638,7 +14779,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
                         </td>
                         <td>
                           ${off ? html`<span className="ivs-dim" title=${storageName(r.storageId)}>${storageCode(r.storageId) || "-"}</span>` : html`
-                            <${StorageSelect} className="ivs-select ivs-input-cell" value=${r.storageId} onChange=${(id) => setRow(r.rid, { storageId: id })} />`}
+                            <${StorageSelect} className="ivs-select ivs-input-cell ivs-run-store" value=${r.storageId} onChange=${(id) => setRow(r.rid, { storageId: id })} />`}
                         </td>
                         <td>${!r.lotId ? html`<span className="ivs-run-new">추가</span>`
                           : r.remove ? html`<span className="ivs-run-del">삭제</span>`

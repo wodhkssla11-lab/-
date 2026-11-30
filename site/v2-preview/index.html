@@ -7549,6 +7549,38 @@ function xbSheetXml(sh) {
 // 숫자는 전부 장부 시트를 가리키는 수식(COUNTIF · SUMIF)이라, 엑셀에서 장부 줄을 고치면 집계도 따라 바뀌어요.
 // (수식을 계산하지 않는 미리보기 앱에서도 보이도록, 내려받는 순간의 값도 같이 담아둡니다.)
 // 두 표씩 나란히(왼쪽 A~E · 오른쪽 G~K) 놓아 한 화면에 많이 보이게 했어요.
+// 입고 이력 시트 — 밖에서 받아온 입고 Lot 전부 (공정에 투입돼 재고에서 빠진 Lot도 그대로 남겨요).
+// 재고현황 시트는 "지금 있는 재고"만 보여줘서, 투입이 끝난 원재료의 입고일 · 입고 중량은 여기서 봅니다.
+function receiptHistorySheet(allLots) {
+  const kids = new Map();
+  allLots.forEach((l) => (l.parentLotIds || []).forEach((pid) => {
+    if (!kids.has(pid)) kids.set(pid, []);
+    kids.get(pid).push(l.lotNo);
+  }));
+  const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고 Lot", "입고 중량(Kg)",
+    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "톨링품", "상태", "현재공정", "투입일", "투입 공정", "만들어진 Lot", "보관장소", "비고"];
+  const rows = allLots.filter((l) => l.origin !== "production")
+    .slice().sort((a, b) => String(a.receivedDate || "").localeCompare(String(b.receivedDate || "")) || String(a.lotNo).localeCompare(String(b.lotNo)))
+    .map((l) => {
+      const used = !!l.closed;
+      const pr = l.process ? (processByKey[l.process] || {}).label || "" : "";
+      return [
+        l.receivedDate || "", weekLabel(l.receivedDate), lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "",
+        l.vendor || "", l.shipLoc || "", l.lotNo, Number(l.qtyKg) || 0, l.waterKg ?? "", l.excludeKg ?? "", lotNetKg(l),
+        l.tolling ? "Y" : "",
+        used ? "투입 완료" : l.stage === "shipped" ? "출하" : "재고 중",
+        used ? "-" : getStage(l.stage).label,
+        used ? (l.closedDate || l.lastMove || "") : "",
+        pr,
+        Array.from(new Set(kids.get(l.id) || [])).join(", "),
+        storageName(l.storageId), l.note || "",
+      ];
+    });
+  return { name: "입고 이력", rows: [head.map((h) => ({ v: h, s: "hdr" })), ...rows],
+    widths: [12, 18, 10, 11, 20, 14, 20, 11, 22, 13, 11, 12, 12, 8, 10, 12, 12, 11, 50, 22, 30], freezeRow: 1,
+    autoFilter: `A1:${colLetter(head.length - 1)}${rows.length + 1}` };
+}
+
 function stockSummarySheet(headers, rows, today) {
   const SH = "'재고현황'";
   const n = rows.length;
@@ -9622,7 +9654,7 @@ function InventorySystem() {
   // ---------- 엑셀(.xlsx)로 내보내기 ----------
   const exportCsv = () => {
     // 최근 처리 공정 = 이 Lot이 마지막으로 거친 생산실적의 공정 (생산 Lot이면 만든 공정, 입고 Lot이면 예: 전기방전)
-    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 번호", "입고/생산", "직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최근 처리 공정", "주차", "현재공정", "수량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고", "비고2"];
+    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 번호", "입고/생산", "직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)", "최근 처리 공정", "주차", "현재공정", "수량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고", "비고2"];
     const rows = filtered.map((l) => {
       // 우리가 만든 Lot이면 어떤 Lot에서 나왔는지 같이 적어요 (직전 투입 Lot → 최초 입고 Lot).
       const made = l.origin === "production";
@@ -9634,7 +9666,9 @@ function InventorySystem() {
         tr.direct.map((x) => x.lotNo).join(", "),
         // 입고 Lot은 자기 자신이 최초 입고 Lot이에요
         made ? tr.roots.map((x) => x.lotNo).join(", ") : l.lotNo,
-        made ? tr.roots.map((x) => x.receivedDate).join(", ") : (l.receivedDate || ""),
+        made ? Array.from(new Set(tr.roots.map((x) => x.receivedDate).filter(Boolean))).join(", ") : (l.receivedDate || ""),
+        // 최초 입고 중량 — 생산 Lot이면 거슬러 올라간 원재료 입고 Lot들의 입고 중량 합계 (투입돼 재고에서 빠진 Lot도 포함)
+        made ? (tr.roots.length ? tr.roots.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0) : "") : (Number(l.qtyKg) || 0),
         pr, weekLabel(l.receivedDate),
         getStage(l.stage).label, l.qtyKg, lotNetKg(l),
         st ? st.status.label : "", st ? st.age : "", st ? st.idle : "",
@@ -9645,10 +9679,10 @@ function InventorySystem() {
       ];
     });
     const today = localDateStr();
-    const widths = [10, 11, 20, 14, 20, 11, 20, 9, 24, 24, 13, 13, 18, 13, 12, 13, 10, 11, 10, 12, 12, 13, 8, 22, 12, 13, 8, 7, 30, 12];
+    const widths = [10, 11, 20, 14, 20, 11, 20, 9, 24, 24, 13, 13, 13, 18, 13, 12, 13, 10, 11, 10, 12, 12, 13, 8, 22, 12, 13, 8, 7, 30, 12];
     const ledger = { name: "재고현황", rows: [headers.map((h) => ({ v: h, s: "hdr" })), ...rows], widths, freezeRow: 1,
       autoFilter: `A1:${colLetter(headers.length - 1)}${rows.length + 1}` };
-    downloadXlsxBook(`재고현황_${today}.xlsx`, [ledger, stockSummarySheet(headers, rows, today)]);
+    downloadXlsxBook(`재고현황_${today}.xlsx`, [ledger, stockSummarySheet(headers, rows, today), receiptHistorySheet(lotsAll)]);
     showToast("엑셀 파일로 내보냈어요.", "success");
   };
 

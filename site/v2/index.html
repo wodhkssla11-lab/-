@@ -1253,6 +1253,18 @@
   .ivs-cal-day.k-workWeekend { background: color-mix(in srgb, var(--c) 13%, var(--surface-2)); }
   .ivs-cal-day.k-workHoliday { background: color-mix(in srgb, var(--c) 15%, var(--surface-2)); }
   .ivs-cal-day.k-offWeekend  { background: color-mix(in srgb, var(--c) 11%, var(--surface-2)); }
+  .ivs-cal-day.k-workExtra   { background: color-mix(in srgb, var(--c) 15%, var(--surface-2)); }
+  .ivs-cal-day.pickable { cursor: pointer; }
+  .ivs-cal-day.pickable:hover, .ivs-cal-day.pickable:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
+  .ivs-cal-xw { font-size: 9.5px; font-weight: 650; color: color-mix(in srgb, var(--c) 75%, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ivs-xw-hint { margin: -2px 0 10px; }
+  .ivs-xw-base { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); margin-bottom: 12px; font-size: 13px; }
+  .ivs-xw-opts { display: grid; gap: 8px; margin-bottom: 12px; }
+  .ivs-xw-opt { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .ivs-xw-opt span { margin-left: auto; font-size: 12px; color: var(--text-faint); }
+  .ivs-xw-opt.on { border-color: #14B8A6; background: color-mix(in srgb, #14B8A6 10%, transparent); }
+  .ivs-xw-note { display: grid; gap: 5px; font-size: 12.5px; color: var(--text-dim); margin-bottom: 12px; }
+  .ivs-xw-prev { font-size: 13px; }
   .ivs-cal-day.k-offHoliday  { background: color-mix(in srgb, var(--c) 13%, var(--surface-2)); }
   .ivs-cal-day.k-offNonProd  { background: color-mix(in srgb, var(--c) 15%, var(--surface-2)); }
   .ivs-cal-day.stop .ivs-cal-stop { color: var(--c); }
@@ -5301,12 +5313,18 @@ const phaseAt = (mes, dateStr) => (mes.phases || []).find((p) => dateStr >= p.st
 const phaseIndex = (mes, p) => (mes.phases || []).findIndex((x) => x.id === (p && p.id));
 const phaseColor = (mes, p) => PHASE_COLOR[Math.max(0, phaseIndex(mes, p)) % PHASE_COLOR.length];
 const holidayAt = (mes, dateStr) => (mes.holidays || []).find((h) => h.date === dateStr) || null;
+// 특근 지정 — { "2026-12-05": { shift: "day" | "both", note } }. 기본 패턴상 쉬는 날에만 효과가 있어요.
+const extraWorkAt = (mes, dateStr) => {
+  const x = mes && mes.extraWork && mes.extraWork[dateStr];
+  return x && typeof x === "object" ? x : null;
+};
 
 // 달력 범례 — 그 날이 왜 그 색인지. 조업/휴무 그 자체보다 "왜"가 궁금하니까요.
 const DAY_KINDS = {
   work:        { label: "조업일 (평일)",            color: "#94A3B8" },
   workWeekend: { label: "주말 연속 가동",           color: "#EDC22E" },
   workHoliday: { label: "공휴일 휴일근로",          color: "#E9692F" },
+  workExtra:   { label: "특근 (지정 근무)",         color: "#14B8A6" },
   offWeekend:  { label: "주말 휴무",                color: "#4C8DFF" },
   offHoliday:  { label: "공휴일 휴무",              color: "#EC4899" },
   offNonProd:  { label: "비생산 기간",              color: "#A855F7" },
@@ -5327,8 +5345,17 @@ function opStatus(mes, dateStr) {
   const stops = nonProdHits(mes, dateStr, "day").concat(nonProdHits(mes, dateStr, "night"));
   if (stops.length > 0) return { run: false, why: `휴무(${stops[0].name})`, kind: "offNonProd", ph, wt, stop: stops[0] };
 
-  if (weekDays < 7 && weekend) return { run: false, why: "휴무(주말)", kind: "offWeekend", ph, wt };
-  if (hol && !wt.holidayWork) return { run: false, why: `휴무(${hol.name})`, kind: "offHoliday", ph, wt, hol };
+  // 특근 — 기본 근무 패턴이 먼저예요. 그 패턴으로 쉬는 날(주말 휴무 · 공휴일 휴무)에만 특근이 근무를 더해요.
+  // (비생산 기간 · 계획 기간 밖은 위에서 이미 세웠고, 원래 근무하는 날은 특근과 상관없이 그대로 근무)
+  const xw = extraWorkAt(mes, dateStr);
+  if (weekDays < 7 && weekend) {
+    if (xw) return { run: true, why: `조업(특근${xw.note ? ` · ${xw.note}` : ""})`, kind: "workExtra", ph, wt, hol, extra: xw };
+    return { run: false, why: "휴무(주말)", kind: "offWeekend", ph, wt };
+  }
+  if (hol && !wt.holidayWork) {
+    if (xw) return { run: true, why: `조업(특근 · ${hol.name}${xw.note ? ` · ${xw.note}` : ""})`, kind: "workExtra", ph, wt, hol, extra: xw };
+    return { run: false, why: `휴무(${hol.name})`, kind: "offHoliday", ph, wt, hol };
+  }
   if (hol) return { run: true, why: `조업(${hol.name} 휴일근로)`, kind: "workHoliday", ph, wt, hol };
   if (weekend) return { run: true, why: "조업(주말 연속 가동)", kind: "workWeekend", ph, wt };
   return { run: true, why: "조업", kind: "work", ph, wt };
@@ -5408,9 +5435,12 @@ function planForDay(mes, dateStr) {
   const wt = op.wt || workTypeOf(mes, "day");
   // 그 달에 따로 잡아둔 가동률이 있으면 그게 우선이에요 (월별 기준 설정).
   const util = r.util != null ? r.util : (ph ? Number(ph.util) || 0 : 0);
-  const twoShift = (Number(wt.shiftsPerDay) || 1) >= 2;
+  const baseTwo = (Number(wt.shiftsPerDay) || 1) >= 2;
+  // 특근을 "주간만"으로 잡으면 2교대 근무형태여도 그날은 주간 한 번만 돌려요 (작업 종료 준비가 붙어 주간 단독 시간).
+  const dayOnlyExtra = !!(op.extra && op.extra.shift === "day" && baseTwo);
+  const twoShift = baseTwo && !dayOnlyExtra;
   // 가동시간도 근무형태에 붙어 있어요 — 주간근무는 작업 종료 준비가 더 붙어서 짧습니다.
-  const hoursPerShift = Number(wt.hours) || (twoShift ? r.dayHours : r.dayOnlyHours);
+  const hoursPerShift = dayOnlyExtra ? r.dayOnlyHours : (Number(wt.hours) || (twoShift ? r.dayHours : r.dayOnlyHours));
   // 반올림은 화면에 찍을 때만 해요 — 여기서 하루하루 반올림하면 한 달 합계가 몇 kg씩 어긋납니다.
   const runKg = op.run ? r.capa * hoursPerShift * util : 0;
 
@@ -5421,7 +5451,8 @@ function planForDay(mes, dateStr) {
     phase: ph, phaseName: ph ? ph.name : "",
     workType: ph ? ph.workType : null, workTypeLabel: phaseWorkLabel(mes, ph),
     crews: Number(wt.crews) || 1, kind: op.kind,
-    util, shiftsPerDay: op.run ? Number(wt.shiftsPerDay) || 1 : 0,
+    util, shiftsPerDay: op.run ? (twoShift ? Number(wt.shiftsPerDay) || 1 : 1) : 0,
+    extra: op.extra || null,
     staff: op.run && ph ? Number(ph.staff) || 0 : 0,
     // 3개조로 돌 때만 A·B·C가 순환해요. 그 전 단계에서는 조 이름을 붙이지 않습니다.
     dayCrew: op.run && Number(wt.crews) === 3 ? crews.day : null,
@@ -15480,6 +15511,7 @@ function PlanTab({ mes, canEdit, onSave }) {
   const weeksAll = useMemo(() => planByWeek(mes, days), [mes, days]);
   const [editOpen, setEditOpen] = useState(null); // 로드맵의 "단계 편집"에서만 씁니다
   const [planOpen, setPlanOpen] = useState(false); // 3개월 계획 수립 창
+  const [xwDate, setXwDate] = useState(null);      // 특근 지정 창을 연 날짜
 
   // 계획을 두 가지 눈으로 봐요 — 이번 달 하나만 파고들 때와, 앞으로 3개월 흐름을 볼 때.
   // 당월은 오늘 날짜를 따라가요 — 10월이 되면 저절로 10월 계획이 열립니다.
@@ -15881,11 +15913,75 @@ function PlanTab({ mes, canEdit, onSave }) {
             }}><${Icon} name="download" size=${13} /> 엑셀</button>
           </div>
         </div>
-        <${PlanCalendar} ym=${calYm} days=${calDays} mes=${mes} />
+        ${canEdit ? html`<div className="ivs-section-hint ivs-xw-hint">주말 · 공휴일로 쉬는 날을 누르면 그날만 <b>특근</b>으로 근무를 넣을 수 있어요 — 기본 근무 패턴이 먼저이고, 특근은 쉬는 날에만 더해져요.</div>` : null}
+        <${PlanCalendar} ym=${calYm} days=${calDays} mes=${mes} onPick=${canEdit ? setXwDate : null} />
       </div>
+      ${xwDate ? html`<${ExtraWorkModal} mes=${mes} date=${xwDate} onClose=${() => setXwDate(null)} onSave=${onSave} />` : null}
 
       ${editOpen ? html`<${PlanEditModal} which=${editOpen} mes=${mes} months=${months} onClose=${() => setEditOpen(null)} onSave=${onSave} />` : null}
       ${planOpen ? html`<${PlanWindowModal} mes=${mes} winKeys=${winKeys} onClose=${() => setPlanOpen(false)} onSave=${onSave} />` : null}
+    </div>`;
+}
+
+// 특근 지정 창 — 기본 패턴상 쉬는 날 하루에 근무를 더해요. 원래 근무하는 날 · 비생산 기간은 바꾸지 않아요.
+function ExtraWorkModal({ mes, date, onClose, onSave }) {
+  const cur = extraWorkAt(mes, date);
+  const base = opStatus({ ...mes, extraWork: {} }, date); // 특근 없이 기본 패턴만 본 그날
+  const wt = base.wt || workTypeOf(mes, "day");
+  const two = (Number(wt.shiftsPerDay) || 1) >= 2;
+  const [shift, setShift] = useState(cur ? cur.shift || "both" : (two ? "day" : "both"));
+  const [note, setNote] = useState(cur ? cur.note || "" : "");
+  const [saving, setSaving] = useState(false);
+  const preview = planForDay({ ...mes, extraWork: { ...(mes.extraWork || {}), [date]: { shift, note } } }, date);
+  const save = async (remove) => {
+    if (saving) return;
+    setSaving(true);
+    const next = { ...(mes.extraWork || {}) };
+    if (remove) delete next[date]; else next[date] = { shift: two ? shift : "both", note: note.trim() };
+    await onSave({ ...mes, extraWork: next },
+      remove ? `${date} (${dowOf(date)}) 특근을 뺐어요 — 기본 패턴대로 쉬어요.` : `${date} (${dowOf(date)}) 특근을 넣었어요 — 계획 ${Math.round(preview.totalKg).toLocaleString("ko-KR")}kg`);
+    setSaving(false);
+    onClose();
+  };
+  return html`
+    <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
+      <div className="ivs-modal ivs-modal-sm ivs-xw-modal" onClick=${(e) => e.stopPropagation()}>
+        <div className="ivs-modal-head">
+          <h3><${Icon} name="calendar" size=${16} /> 특근 지정 — ${date} (${dowOf(date)})</h3>
+          <button className="ivs-icon-btn" onClick=${onClose}><${X} size=${16} /></button>
+        </div>
+        <div className="ivs-modal-body">
+          <div className="ivs-xw-base">
+            <span className="ivs-dim">기본 패턴</span>
+            <b>${base.why}</b>
+            <span className="ivs-dim">${base.ph ? `${base.ph.name} · ${phaseWorkLabel(mes, base.ph)}` : ""}</span>
+          </div>
+          ${two ? html`
+            <div className="ivs-xw-opts">
+              <label className=${`ivs-xw-opt ${shift === "day" ? "on" : ""}`}>
+                <input type="radio" name="xw-shift" checked=${shift === "day"} onChange=${() => setShift("day")} />
+                <b>주간만</b><span>한 교대 · ${planForDay({ ...mes, extraWork: { [date]: { shift: "day" } } }, date).dayHours}시간</span>
+              </label>
+              <label className=${`ivs-xw-opt ${shift === "both" ? "on" : ""}`}>
+                <input type="radio" name="xw-shift" checked=${shift === "both"} onChange=${() => setShift("both")} />
+                <b>주 · 야 2교대</b><span>평일과 같게 · ${planForDay({ ...mes, extraWork: { [date]: { shift: "both" } } }, date).runHours}시간</span>
+              </label>
+            </div>` : html`<div className="ivs-section-hint">이 단계 근무형태는 주간 한 교대라 주간으로 근무해요.</div>`}
+          <label className="ivs-xw-note">
+            <span>메모 (선택)</span>
+            <input className="ivs-input" value=${note} placeholder="예: 연말 물량 대응" onChange=${(e) => setNote(e.target.value)} />
+          </label>
+          <div className="ivs-xw-prev">
+            그날 계획 <b>${Math.round(preview.totalKg).toLocaleString("ko-KR")} kg</b>
+            <span className="ivs-dim">· ${preview.runHours}시간${preview.dayCrew ? ` · 주 ${preview.dayCrew}조` : ""}${preview.nightCrew ? ` · 야 ${preview.nightCrew}조` : ""}</span>
+          </div>
+        </div>
+        <div className="ivs-modal-foot">
+          ${cur ? html`<button className="ivs-btn ivs-btn-danger" style=${{ marginRight: "auto" }} disabled=${saving} onClick=${() => save(true)}>특근 빼기</button>` : null}
+          <button className="ivs-btn" onClick=${onClose}>취소</button>
+          <button className="ivs-btn ivs-btn-primary" disabled=${saving} onClick=${() => save(false)}>${cur ? "저장" : "특근 넣기"}</button>
+        </div>
+      </div>
     </div>`;
 }
 
@@ -15967,13 +16063,13 @@ function HiringChart({ rows, cap }) {
 
 // 일별 달력 — 그 날이 왜 그 색인지가 범례로 읽히게 했어요.
 // 조업/휴무만 구분하면 "왜 쉬는지"가 안 보여서, 주말·공휴일·비생산을 각각 다른 색으로 둡니다.
-function PlanCalendar({ ym, days, mes }) {
+function PlanCalendar({ ym, days, mes, onPick }) {
   if (!days || days.length === 0) return html`<div className="ivs-prod-empty center">이 달에는 계획이 없어요.</div>`;
   const lead = new Date(`${days[0].date}T00:00:00`).getDay();
   const kgNum = (kg) => Math.round(kg).toLocaleString("ko-KR");
   // 이 달에 실제로 나온 종류만 범례에 띄워요 (안 쓰는 색까지 늘어놓으면 오히려 헷갈려요)
   const used = [];
-  ["work", "workWeekend", "workHoliday", "offWeekend", "offHoliday", "offNonProd"].forEach((k) => {
+  ["work", "workWeekend", "workHoliday", "workExtra", "offWeekend", "offHoliday", "offNonProd"].forEach((k) => {
     const n = days.filter((d) => d.kind === k).length;
     if (n > 0) used.push({ k, n, ...DAY_KINDS[k] });
   });
@@ -15984,10 +16080,14 @@ function PlanCalendar({ ym, days, mes }) {
         ${Array.from({ length: lead }, (_, i) => html`<div className="ivs-cal-pad" key=${`p${i}`}></div>`)}
         ${days.map((d) => {
           const kind = DAY_KINDS[d.kind] || DAY_KINDS.work;
+          // 특근은 기본 패턴상 쉬는 날(주말 · 공휴일 휴무)에만 넣을 수 있어요 — 그 날과 이미 특근인 날만 눌러져요.
+          const pickable = !!onPick && ["offWeekend", "offHoliday", "workExtra"].includes(d.kind);
           return html`
-            <div className=${`ivs-cal-day k-${d.kind} ${d.isStop ? "stop" : ""}`} key=${d.date}
-              style=${{ "--c": kind.color }}
-              title=${`${d.date} (${dowOf(d.date)}) · ${d.phaseName || "-"} · ${d.opLabel}`}>
+            <div className=${`ivs-cal-day k-${d.kind} ${d.isStop ? "stop" : ""} ${pickable ? "pickable" : ""}`} key=${d.date}
+              style=${{ "--c": kind.color }} onClick=${pickable ? () => onPick(d.date) : undefined}
+              role=${pickable ? "button" : undefined} tabIndex=${pickable ? 0 : undefined}
+              onKeyDown=${pickable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(d.date); } } : undefined}
+              title=${`${d.date} (${dowOf(d.date)}) · ${d.phaseName || "-"} · ${d.opLabel}${pickable ? (d.kind === "workExtra" ? " · 눌러서 특근 고치기 · 빼기" : " · 눌러서 특근 지정") : ""}`}>
               <div className="ivs-cal-n">${Number(d.date.slice(8))}</div>
               ${d.isStop
                 ? html`<div className="ivs-cal-stop">${d.opLabel.replace(/^휴무\(|\)$/g, "")}</div>`
@@ -15997,7 +16097,8 @@ function PlanCalendar({ ym, days, mes }) {
                     <span className="ivs-cal-tag day">${d.dayCrew ? `주 ${d.dayCrew}` : "주간"}</span>
                     ${d.nightHours > 0 ? html`<span className="ivs-cal-tag night">${d.nightCrew ? `야 ${d.nightCrew}` : "야간"}</span>` : null}
                   </div>
-                  ${d.holiday ? html`<div className="ivs-cal-hol">${d.holiday.name}</div>` : null}`}
+                  ${d.extra ? html`<div className="ivs-cal-xw">특근${d.extra.shift === "day" && d.shiftsPerDay === 1 && (Number((workTypeOf(mes, d.workType) || {}).shiftsPerDay) || 1) >= 2 ? " · 주간만" : ""}${d.extra.note ? ` · ${d.extra.note}` : ""}</div>`
+                    : d.holiday ? html`<div className="ivs-cal-hol">${d.holiday.name}</div>` : null}`}
             </div>`;
         })}
       </div>

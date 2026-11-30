@@ -1350,6 +1350,25 @@
   .ivs-run-kind > .ivs-dim { flex-basis: 100%; white-space: normal; word-break: keep-all; }
   .ivs-run-edit .ivs-run-store { min-width: 196px; }
   .ivs-re-note { font-size: 11px; color: #D97706; white-space: nowrap; }
+  .ivs-hol-list { max-height: 340px; }
+  .ivs-hol-past td { opacity: 0.45; }
+  .ivs-hs-acts { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .ivs-hs-years { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .ivs-hs-year { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .ivs-hs-year.on { border-color: var(--accent); }
+  .ivs-hs-year em { font-style: normal; font-size: 12px; color: var(--text-faint); }
+  .ivs-hs-err { margin-bottom: 12px; padding: 9px 12px; border-radius: 6px; font-size: 12.5px; color: #C2410C; background: color-mix(in srgb, #EA580C 10%, transparent); }
+  .ivs-hs-sum { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; color: var(--text-dim); }
+  .ivs-hs-sum b { color: var(--text); }
+  .ivs-hs-opt { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+  .ivs-hs-tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 3px; white-space: nowrap; }
+  .ivs-hs-add { color: #16A34A; background: color-mix(in srgb, #16A34A 14%, transparent); }
+  .ivs-hs-ren { color: #2563EB; background: color-mix(in srgb, #2563EB 14%, transparent); }
+  .ivs-hs-same { color: var(--text-faint); background: color-mix(in srgb, #8494AC 12%, transparent); }
+  .ivs-hs-extra { color: #B45309; background: color-mix(in srgb, #D97706 14%, transparent); }
+  .ivs-hs-drop { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12.5px; }
+  .ivs-hs-dim td { opacity: 0.6; }
+  .ivs-hs-foot { margin-right: auto; align-self: center; font-size: 11.5px; }
   .ivs-run-acts { display: inline-flex; gap: 2px; white-space: nowrap; }
   .ivs-run-edit-head { display: grid; grid-template-columns: 160px 110px 90px 90px minmax(0, 1fr); gap: 12px; align-items: end; }
   .ivs-run-edit-crew { height: 36px; display: flex; align-items: center; }
@@ -15997,6 +16016,17 @@ function PlanCalendar({ ym, days, mes }) {
 // "왜 그 숫자가 나오는지"와 그걸 바꾸는 일은 여기서 합니다.
 function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpen, onArchOpen, master, lots, onSaveLocations }) {
   const [editOpen, setEditOpen] = useState(null);
+  const [holSync, setHolSync] = useState(false); // 공휴일 최신화 창
+  // 공휴일 목록 — 길어지면 칸 안에서 스크롤하고, 처음엔 다가오는 공휴일이 보이게 내려둬요 (지난 날은 흐리게).
+  // (이 화면의 칸은 다시 그릴 때마다 새로 만들어져서, 칸이 붙는 순간에 위치를 잡아요)
+  const todayYmd = localDateStr();
+  const holListRef = (box) => {
+    if (!box || box.dataset.placed) return;
+    box.dataset.placed = "1";
+    const next = box.querySelector("tr:not(.ivs-hol-past)[data-date]");
+    const head = box.querySelector("thead");
+    if (next) box.scrollTop = Math.max(0, next.offsetTop - (head ? head.offsetHeight : 0));
+  };
   const [locOpen, setLocOpen] = useState(false);
   const locs = (master && master.locations) || LOCATIONS;
   // 장소마다 지금 놓여 있는 재공 Lot (출하 · 투입 끝난 Lot은 빼요)
@@ -16216,16 +16246,20 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
       </div>
 
       <div className="ivs-half-grid">
-        <${Section} title="공휴일" hint="근무형태에 따라 쉬거나 휴일근로로 돌아가요"
-          actions=${html`<${EditBtn} which="holidays" icon="calendar" label="공휴일 편집" />`}>
-          <div className="ivs-table-wrap">
+        <${Section} title="공휴일"
+          hint=${mes.holidaySync && mes.holidaySync.at ? `최신화 ${mes.holidaySync.at} · 우주항공청 월력요항 기준` : "근무형태에 따라 쉬거나 휴일근로로 돌아가요"}
+          actions=${canEdit ? html`<span className="ivs-hs-acts">
+            <button className="ivs-btn ivs-btn-sm" onClick=${() => setHolSync(true)} title="우주항공청이 발표한 공휴일(대체공휴일 포함)을 받아와 맞춰요">
+              <${Icon} name="refresh-cw" size=${13} /> 공휴일 최신화</button>
+            <${EditBtn} which="holidays" icon="calendar" label="공휴일 편집" /></span>` : null}>
+          <div className="ivs-table-wrap ivs-hol-list" ref=${holListRef}>
             <table className="ivs-table narrow">
               <thead><tr><th>일자</th><th>요일</th><th>명칭</th></tr></thead>
               <tbody>
                 ${(mes.holidays || []).length === 0
                   ? html`<tr><td colSpan=${3} className="ivs-prod-empty center">등록된 공휴일이 없어요.</td></tr>`
                   : [...(mes.holidays || [])].sort((a, b) => a.date.localeCompare(b.date)).map((h) => html`
-                      <tr key=${h.date}>
+                      <tr key=${h.date} className=${h.date < todayYmd ? "ivs-hol-past" : ""} data-date=${h.date}>
                         <td className="ivs-mono">${h.date}</td>
                         <td className="ivs-dim">${dowOf(h.date)}</td>
                         <td>${h.name}</td>
@@ -16257,6 +16291,7 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
 
       ${editOpen ? html`<${PlanEditModal} which=${editOpen} mes=${mes} months=${months}
         onClose=${() => setEditOpen(null)} onSave=${onSave} />` : null}
+      ${holSync ? html`<${HolidaySyncModal} mes=${mes} onClose=${() => setHolSync(false)} onSave=${onSave} />` : null}
       ${locOpen ? html`<${LocationModal} locations=${locs} lots=${lots || []}
         onSave=${async (next) => { await onSaveLocations(next); setLocOpen(false); }} onClose=${() => setLocOpen(false)} />` : null}
       ${eqOpen ? html`<${EquipMasterModal} mes=${mes} downs=${downs || []}
@@ -16865,6 +16900,146 @@ function BackupCard({ counts, onToast }) {
 
 // 적어둔 글에서 이름만 뽑아요 — 쉼표든 줄바꿈이든 구분자로 봅니다.
 const splitNames = (text) => String(text || "").split(/[,\n]/).map((t) => t.trim()).filter(Boolean);
+
+// ---------- 공휴일 최신화 ----------
+// 우주항공청 월력요항을 정리해 공개한 목록(hyunbinseo/holidays-kr)을 브라우저에서 바로 받아와요 — 키 · 서버 없이.
+// 대체공휴일 · 선거일 같은 임시공휴일도 들어 있어요. 첫 주소가 막히면 다음 주소로 받아요.
+const HOLIDAY_SOURCES = [
+  (y) => `https://raw.githubusercontent.com/hyunbinseo/holidays-kr/main/public/${y}.json`,
+  (y) => `https://holidays.hyunbin.page/${y}.json`,
+];
+async function fetchKrHolidays(year) {
+  let lastErr = null, notFound = 0;
+  for (const src of HOLIDAY_SOURCES) {
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    try {
+      const res = await fetch(src(year), { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      if (res.status === 404) { notFound += 1; continue; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      // {"2026-01-01": ["1월 1일"], ...} — 같은 날 둘이면 배열 (예: 어린이날 · 부처님 오신 날)
+      const list = Object.keys(data || {}).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d.startsWith(String(year)))
+        .map((d) => ({ date: d, name: (Array.isArray(data[d]) ? data[d] : [data[d]]).filter(Boolean).join(" · ") }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      return { ok: true, list };
+    } catch (e) { lastErr = e; } finally { if (timer) clearTimeout(timer); }
+  }
+  if (notFound === HOLIDAY_SOURCES.length || (notFound > 0 && !lastErr)) return { ok: false, missing: true };
+  return { ok: false, error: lastErr ? String(lastErr.message || lastErr) : "불러오지 못함" };
+}
+
+function HolidaySyncModal({ mes, onClose, onSave }) {
+  const thisYear = Number(localDateStr().slice(0, 4));
+  const yearOpts = [thisYear - 1, thisYear, thisYear + 1];
+  const [years, setYears] = useState([thisYear, thisYear + 1]);
+  const [res, setRes] = useState({});        // { 2026: { ok, list } | { missing } | { error } | { loading } }
+  const [renameOff, setRenameOff] = useState(false);
+  const [drop, setDrop] = useState({});      // 공식 목록에 없는 기존 날짜 중 지울 것
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    years.forEach((y) => {
+      if (res[y]) return;
+      setRes((r) => ({ ...r, [y]: { loading: true } }));
+      fetchKrHolidays(y).then((out) => setRes((r) => ({ ...r, [y]: out })));
+    });
+  }, [years.join(",")]);
+  const toggleYear = (y) => setYears((ys) => (ys.includes(y) ? ys.filter((x) => x !== y) : [...ys, y].sort()));
+  const loading = years.some((y) => res[y] && res[y].loading);
+  const okYears = years.filter((y) => res[y] && res[y].ok);
+  const existing = mes.holidays || [];
+  const exByDate = new Map(existing.map((h) => [h.date, h]));
+  const official = okYears.flatMap((y) => res[y].list);
+  const offDates = new Set(official.map((h) => h.date));
+  const rows = [
+    ...official.map((h) => {
+      const ex = exByDate.get(h.date);
+      return { date: h.date, name: h.name, was: ex ? ex.name : null,
+        kind: !ex ? "add" : ex.name === h.name ? "same" : "rename" };
+    }),
+    ...existing.filter((h) => okYears.includes(Number(String(h.date).slice(0, 4))) && !offDates.has(h.date))
+      .map((h) => ({ date: h.date, name: h.name, was: h.name, kind: "extra" })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const nAdd = rows.filter((r) => r.kind === "add").length;
+  const nRen = rows.filter((r) => r.kind === "rename").length;
+  const nExtra = rows.filter((r) => r.kind === "extra").length;
+  const nDrop = rows.filter((r) => r.kind === "extra" && drop[r.date]).length;
+  const changes = nAdd + (renameOff ? 0 : nRen) + nDrop;
+
+  const apply = async () => {
+    if (saving || okYears.length === 0) return;
+    setSaving(true);
+    const offMap = new Map(official.map((h) => [h.date, h.name]));
+    const kept = existing.filter((h) => !drop[h.date])
+      .map((h) => (offMap.has(h.date) && !renameOff ? { ...h, name: offMap.get(h.date) } : h));
+    const keptDates = new Set(kept.map((h) => h.date));
+    const added = official.filter((h) => !keptDates.has(h.date) && !exByDate.has(h.date)).map((h) => ({ date: h.date, name: h.name }));
+    const next = [...kept, ...added].sort((a, b) => a.date.localeCompare(b.date));
+    await onSave({ ...mes, holidays: next,
+      holidaySync: { at: localDateStr(), years: okYears, source: "우주항공청 월력요항 (holidays-kr)" } },
+      `공휴일을 최신화했어요 — 추가 ${nAdd}일${renameOff ? "" : ` · 이름 맞춤 ${nRen}일`}${nDrop ? ` · 지움 ${nDrop}일` : ""}`);
+    setSaving(false);
+    onClose();
+  };
+  const KIND = { add: ["추가", "ivs-hs-add"], rename: ["이름 바꿈", "ivs-hs-ren"], same: ["그대로", "ivs-hs-same"], extra: ["공식 목록에 없음", "ivs-hs-extra"] };
+
+  return html`
+    <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
+      <div className="ivs-modal ivs-modal-lg" onClick=${(e) => e.stopPropagation()}>
+        <div className="ivs-modal-head">
+          <h3><${RefreshCw} size=${16} /> 공휴일 최신화</h3>
+          <button className="ivs-icon-btn" onClick=${onClose}><${X} size=${16} /></button>
+        </div>
+        <div className="ivs-modal-body">
+          <div className="ivs-section-hint" style=${{ marginBottom: 10 }}>
+            우주항공청이 발표한 공휴일(대체공휴일 · 선거일 포함)을 인터넷에서 받아와요. 받아온 내용을 확인하고 [반영]을 눌러야 바뀝니다.
+            직접 넣은 회사 휴일처럼 공식 목록에 없는 날은 그대로 둬요.
+          </div>
+          <div className="ivs-hs-years">
+            <span className="ivs-dim">받아올 해</span>
+            ${yearOpts.map((y) => html`<label key=${y} className=${`ivs-hs-year ${years.includes(y) ? "on" : ""}`}>
+              <input type="checkbox" checked=${years.includes(y)} onChange=${() => toggleYear(y)} /> ${y}년
+              ${res[y] && years.includes(y) ? html`<em>${res[y].loading ? "받는 중…" : res[y].ok ? `${res[y].list.length}일` : res[y].missing ? "아직 발표 전" : "실패"}</em>` : null}
+            </label>`)}
+          </div>
+          ${years.some((y) => res[y] && res[y].error) ? html`<div className="ivs-hs-err">
+            ${years.filter((y) => res[y] && res[y].error).map((y) => `${y}년`).join(" · ")} 공휴일을 받아오지 못했어요.
+            인터넷 연결을 확인하거나, 회사 네트워크에서 github.com 접속이 막혀 있을 수 있어요. 그럴 때는 [공휴일 편집]에서 직접 넣을 수 있어요.
+          </div>` : null}
+          ${okYears.length > 0 ? html`
+            <div className="ivs-hs-sum">
+              <span><b>${nAdd}</b>일 추가</span>
+              <span><b>${nRen}</b>일 이름 다름</span>
+              <span><b>${nExtra}</b>일 공식 목록에 없음${nExtra ? " (그대로 둠)" : ""}</span>
+              ${nRen ? html`<label className="ivs-hs-opt"><input type="checkbox" checked=${!renameOff} onChange=${(e) => setRenameOff(!e.target.checked)} /> 이름도 공식 이름으로 맞추기</label>` : null}
+            </div>
+            <div className="ivs-table-wrap" style=${{ maxHeight: "max(260px, calc(88vh - 360px))" }}>
+              <table className="ivs-table narrow">
+                <thead><tr><th>일자</th><th>요일</th><th>명칭</th><th>구분</th></tr></thead>
+                <tbody>
+                  ${rows.map((r) => html`<tr key=${r.date} className=${r.kind === "same" ? "ivs-hs-dim" : ""}>
+                    <td className="ivs-mono">${r.date}</td>
+                    <td className="ivs-dim">${dowOf(r.date)}</td>
+                    <td>${r.kind === "rename" ? html`${renameOff ? r.was : r.name} <span className="ivs-dim">(${renameOff ? `공식: ${r.name}` : `지금: ${r.was}`})</span>` : r.name}</td>
+                    <td>${r.kind === "extra" ? html`<label className="ivs-hs-drop" title="회사 휴일이면 그대로 두세요">
+                        <span className=${`ivs-hs-tag ${KIND.extra[1]}`}>${KIND.extra[0]}</span>
+                        <input type="checkbox" checked=${!!drop[r.date]} onChange=${(e) => setDrop((d) => ({ ...d, [r.date]: e.target.checked }))} /> 지우기</label>`
+                      : html`<span className=${`ivs-hs-tag ${KIND[r.kind][1]}`}>${KIND[r.kind][0]}</span>`}</td>
+                  </tr>`)}
+                </tbody>
+              </table>
+            </div>` : loading ? html`<div className="ivs-prod-empty center"><${Loader2} size=${14} className="ivs-spin" /> 공휴일을 받는 중…</div>` : null}
+        </div>
+        <div className="ivs-modal-foot">
+          <span className="ivs-dim ivs-hs-foot">출처: 우주항공청 월력요항 (holidays-kr 공개 목록)</span>
+          <button className="ivs-btn" onClick=${onClose}>닫기</button>
+          <button className="ivs-btn ivs-btn-primary" disabled=${saving || loading || okYears.length === 0 || changes === 0} onClick=${apply}>
+            ${changes === 0 && okYears.length > 0 && !loading ? "이미 최신이에요" : `반영${changes ? ` (${changes}건)` : ""}`}
+          </button>
+        </div>
+      </div>
+    </div>`;
+}
 
 function PlanEditModal({ which, mes, months, onClose, onSave }) {
   const [rows, setRows] = useState(() => {

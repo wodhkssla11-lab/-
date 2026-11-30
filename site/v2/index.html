@@ -439,9 +439,9 @@
   .ivs-modal-sm { max-width: 390px; }
   .ivs-modal-lg { max-width: 760px; }
   .ivs-modal-lg.ivs-modal-master { max-width: 960px; }
-  /* 거래처 · 품목 등록 관리 — 창을 마우스로 늘리고 줄일 수 있고(오른쪽 아래 모서리), 품목 목록이 남는 높이를 다 써요. */
+  /* 거래처 · 품목 등록 관리 — 창을 마우스로 늘리고 줄일 수 있고(테두리 · 모서리, 아래 '창 이동 · 크기 조정'), 품목 목록이 남는 높이를 다 써요. */
   .ivs-modal.ivs-modal-master { width: 960px; max-width: calc(100vw - 36px); height: min(calc(100vh - 36px), 980px); max-height: calc(100vh - 36px);
-    min-width: 560px; min-height: 520px; resize: both; overflow: hidden; }
+    min-width: 560px; min-height: 520px; overflow: hidden; }
   .ivs-master-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .ivs-master-body > * { flex: 0 0 auto; }
   .ivs-master-body .ivs-dash-note { font-size: 11.5px; line-height: 1.5; }
@@ -462,6 +462,17 @@
   .ivs-modal-xl .ivs-table th, .ivs-modal-xl .ivs-table td { padding-left: 9px; padding-right: 9px; }
   .ivs-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px;
     padding: 16px 18px; border-bottom: 1px solid var(--border); }
+  /* 창 이동 · 크기 조정 — 제목줄을 잡고 끌어 옮기고, 테두리 · 오른쪽 아래 모서리로 크기를 바꿔요. */
+  .ivs-overlay > .ivs-modal { position: relative; }
+  .ivs-overlay > .ivs-modal > .ivs-modal-head { cursor: move; user-select: none; }
+  .ivs-overlay > .ivs-modal > .ivs-modal-head :is(button, input, select, a) { cursor: pointer; }
+  .ivs-overlay > .ivs-modal .ivs-confirm-body { cursor: move; }
+  .ivs-overlay > .ivs-modal::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px;
+    pointer-events: none; opacity: 0.55; border-radius: 0 0 6px 0;
+    background: linear-gradient(135deg, transparent 0 45%, var(--text-faint, #8494AC) 45% 52%, transparent 52% 66%, var(--text-faint, #8494AC) 66% 73%, transparent 73%); }
+  .ivs-overlay > .ivs-modal.ivs-modal-sized { overflow: hidden; }
+  .ivs-overlay > .ivs-modal.ivs-modal-sized > .ivs-modal-body { flex: 1 1 auto; min-height: 0; }
+  .ivs-win-busy, .ivs-win-busy * { user-select: none !important; }
   .ivs-modal-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
   .ivs-modal-body { padding: 18px; overflow-y: auto; }
   .ivs-modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 13px 18px; border-top: 1px solid var(--border); }
@@ -684,6 +695,8 @@
     .ivs-overlay > .ivs-modal > .ivs-modal-foot, .ivs-label-toolbar, .ivs-toast { display: none !important; }
     .ivs-overlay { position: static !important; padding: 0 !important; background: none !important;
       backdrop-filter: none !important; display: block !important; }
+    .ivs-overlay > .ivs-modal { translate: none !important; width: 100% !important; height: auto !important; }
+    .ivs-overlay > .ivs-modal::after { display: none !important; }
     .ivs-modal { max-width: none !important; max-height: none !important; border: none !important;
       box-shadow: none !important; background: #FFFFFF !important; border-radius: 0 !important; }
     .ivs-modal-body { padding: 0 !important; overflow: visible !important; }
@@ -4678,6 +4691,18 @@ const CELL_CRUSH_CATS = [
   { id: "small_prismatic_polymer_cell_crush_powder", label: "소형각형&폴리머셀파쇄품 분말", color: "#E11D48", code: "EPGCP0001", lot: "EPGCP(P)", from: "small_prismatic_polymer_cell", to: "small_prismatic_polymer_cell_powder" },
   { id: "hp_cell_crush_powder", label: "H.P배터리셀파쇄품 분말", color: "#DC2626", code: "SIBCP0001", lot: "SIBCP(P)", from: "hp_cell", to: "hp_cell_powder" },
 ];
+// 나중에 추가한 품목 — 저장된 품목 목록에 없으면 한 번만 넣어줘요 (지운 뒤에는 다시 넣지 않아요).
+const EXTRA_CATS = [
+  { id: "cu_other", label: "Cu기타", color: "#B7791F", code: "CAO0001", lot: "CAO", item: "Cu,Al Other" },
+];
+// 중복이라 지운 품목 — 같은 품목이 이미 있어요. 이 품목으로 적힌 Lot은 남는 품목으로 옮겨요.
+//   전기차셀파쇄품 DRCS0001 → HVCS0001 · 원형셀파쇄품 DRCS0002 → ECCS0001
+const DUP_CATS = [
+  { code: "DRCS0001", to: "hv_cell_crushed" },
+  { code: "DRCS0002", to: "cylindrical_cell_crushed" },
+];
+// 지운 품목 id → 남는 품목 id (Lot을 읽을 때 옮겨요)
+let CAT_ALIAS = {};
 const DEFAULT_CATEGORIES = [
   { id: "blackmass", label: "블랙매스", color: "#94A3B8", code: "BM0001", lot: "CP(P)", item: "CP" },              // 밝은 회색
   { id: "ev_pack", label: "EV PACK", color: "#3B82F6", code: "PK0001" },                 // 파랑
@@ -4695,6 +4720,7 @@ const DEFAULT_CATEGORIES = [
   ...CELL_CRUSH_CATS,
   { id: "mixed_powder", label: "혼합 분말", color: "#84CC16", code: "DRBM0001", lot: "DR-혼합(P)", mix: true },  // 라임
   { id: "mixed_cu_chip", label: "혼합 Cu-chip", color: "#A16207", code: "DRCC0001", lot: "DRCC", mix: true },   // 구리
+  ...EXTRA_CATS,
   { id: "mixed_al_chip", label: "혼합 Al-chip", color: "#14B8A6", code: "DRAC0001", lot: "DRAC", mix: true },   // 틸
   { id: "mixed_magnetic", label: "혼합 자력", color: "#57534E", code: "DRM0001", lot: "DR자력(P)", mix: true },  // 진회색
   { id: "condensate", label: "응축액", color: "#0EA5E9", code: "CD0001", lot: "CD" },                 // 하늘 (열분해 산출물)
@@ -4733,7 +4759,8 @@ function nextCatColor(used) {
 }
 
 // 저장된 품목 목록을 화면이 쓰는 모양으로 다듬어요. 한 번도 등록한 적이 없으면 기본 목록을 씁니다.
-function normalizeCategories(raw, configured) {
+function normalizeCategories(raw, configured, migrated) {
+  const done = new Set(Array.isArray(migrated) ? migrated : []);
   const list = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
   const clean = list.filter((x) => x && typeof x === "object" && x.id && x.label).map((x) => ({
     id: String(x.id), label: String(x.label),
@@ -4764,7 +4791,27 @@ function normalizeCategories(raw, configured) {
       clean.push({ ...cat, item: "", mix: false, color: used.includes(up) ? nextCatColor(used) : cat.color });
       used.push(clean[clean.length - 1].color.toUpperCase());
     });
-    return clean;
+    // 새로 추가한 품목 (Cu기타) — 한 번만 넣어요. 사용자가 지우면 다시 넣지 않습니다.
+    EXTRA_CATS.forEach((ec) => {
+      if (done.has(`add:${ec.id}`)) return;
+      if (clean.some((c) => c.id === ec.id || (c.code && c.code === ec.code))) return;
+      const up = ec.color.toUpperCase();
+      clean.push({ ...ec, mix: false, bmOut: "", color: used.includes(up) ? nextCatColor(used) : ec.color });
+      used.push(clean[clean.length - 1].color.toUpperCase());
+    });
+    // 중복 품목 지우기 (한 번만) — 남길 품목이 있을 때만 지우고, 그 품목으로 적힌 Lot은 옮겨요.
+    const alias = {};
+    if (!done.has("dedupe:DRCS")) {
+      DUP_CATS.forEach((d) => {
+        const keep = clean.find((c) => c.id === d.to);
+        if (!keep) return;
+        clean.filter((c) => c.code === d.code && c.id !== keep.id).forEach((c) => { alias[c.id] = keep.id; });
+      });
+    }
+    CAT_ALIAS = alias;
+    const kept = clean.filter((c) => !alias[c.id]);
+    kept.forEach((c) => { if (c.bmOut && alias[c.bmOut]) c.bmOut = alias[c.bmOut]; });
+    return kept;
   }
   return configured ? [] : DEFAULT_CATEGORIES.map(({ from, to, out, ...c }) => ({ ...c }));
 }
@@ -5853,6 +5900,15 @@ function lotTail(lotNo, ...prefixes) {
   }
   return rest;
 }
+// 새 로트(입고)의 Lot 번호 품목 자리 — 등록 관리에서 정한 그 품목의 Lot 코드. 입고품이라 열처리 표시 (P)는 빼요.
+// (전기차셀파쇄품 → HVCS, 블랙매스 CP(P) → CP). Lot 코드를 안 정한 품목은 품목 자리를 비워요.
+const inLotCode = (catId) => String(((categoryById[catId] || {}).lot) || "").replace(/\(P\)/gi, "").trim();
+// 앞 조각들을 "-"로 잇고, 뒤에 더 적을 자리가 남았으면 끝에 "-"를 남겨요 (SD-HVCS-).
+function joinLotParts(parts, tail) {
+  const list = [...parts, tail].map((x) => String(x || "").trim()).filter(Boolean);
+  if (list.length === 0) return "";
+  return list.join("-") + (String(tail || "").trim() ? "" : "-");
+}
 function joinLotNo(code, tag, tail) {
   const parts = [code, tag, tail].map((x) => String(x || "").trim()).filter(Boolean);
   if (parts.length === 0) return "";
@@ -5990,18 +6046,30 @@ function normalizeMaster(raw) {
   // 표시가 없으면 아직 한 번도 설정한 적 없는 새 저장소이니 기본 거래처를 넣어줘요.
   const useDefaults = vendors.length === 0 && !(m && m.configured);
   // 품목 목록도 같은 규칙이에요. 화면 곳곳이 읽는 등록부를 여기서 바로 갈아끼웁니다.
-  const categories = normalizeCategories(m && m.categories, !!(m && m.catConfigured));
+  const categories = normalizeCategories(m && m.categories, !!(m && m.catConfigured), m && m.catMigrated);
   setCategories(categories);
+  // 한 번 적용한 품목 정리는 기록해 둬요 — 사용자가 나중에 지우거나 다시 만들어도 되살리거나 또 지우지 않게.
+  const catMigrated = Array.from(new Set([...((m && Array.isArray(m.catMigrated)) ? m.catMigrated : []),
+    ...EXTRA_CATS.map((c) => `add:${c.id}`), "dedupe:DRCS"]));
   const locations = normalizeLocations(m && m.locations, !!(m && m.locConfigured));
   setLocations(locations);
-  return { configured: true, catConfigured: true, locConfigured: true,
+  return { configured: true, catConfigured: true, locConfigured: true, catMigrated,
     vendors: useDefaults ? DEFAULT_VENDORS.map((v) => ({ ...v })) : vendors,
     categories, locations };
 }
 // 옛 "생산투입완료(consumed)" 단계로 저장된 로트는 closed 표시로 바꿔요 — 화면에서는 똑같이 재고에서 빠져요.
 function normalizeLots(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.map((l) => (l && l.stage === "consumed" ? { ...l, closed: true } : l)).filter(Boolean);
+  return raw.filter(Boolean).map((l) => {
+    let x = l.stage === "consumed" ? { ...l, closed: true } : l;
+    // 지운 중복 품목으로 적힌 Lot → 남는 품목으로 (품목코드도 그 품목 것으로)
+    const to = CAT_ALIAS[x.categoryId] && categoryById[CAT_ALIAS[x.categoryId]];
+    if (to) {
+      const dup = DUP_CATS.find((d) => d.to === to.id);
+      x = { ...x, categoryId: to.id, code: dup && x.code === dup.code ? to.code : x.code };
+    }
+    return x;
+  });
 }
 // ---------- 서버에 담기는 모양 ----------
 // 예전에는 lots·moves·runs·downs를 "배열"로 통째로 저장했어요. 배열은 한 건만 고칠 수가 없어요.
@@ -6044,13 +6112,14 @@ function docToLive(doc) {
     if (av !== bv) return av < bv ? 1 : -1;
     return String(a.id || "") < String(b.id || "") ? 1 : -1;
   };
+  const master = normalizeMaster(doc.master); // 품목 목록부터 — 지운 중복 품목의 Lot을 옮기려면 먼저 있어야 해요
   return {
     lots: normalizeLots(list(doc.lots).sort(newestFirst("receivedDate"))),
     moves: list(doc.moves).sort(newestFirst("date")),
     runs: list(doc.runs).sort(newestFirst("date")),
     downs: list(doc.downs).sort(newestFirst("date")),
     settings: renameOldTitle({ ...DEFAULT_SETTINGS, ...(doc.settings || {}) }),
-    master: normalizeMaster(doc.master),
+    master,
     mes: normalizeMes(doc.mes),
     usage: doc.usage || {},
   };
@@ -6638,6 +6707,109 @@ const overlayClick = (e, onClose) => {
   overlayPressedSelf = false;
   if (closes) onClose();
 };
+
+// ---------- 팝업 창 이동 · 크기 조정 ----------
+// 모든 팝업 창(.ivs-overlay > .ivs-modal)에 한 번에 적용돼요. 창마다 따로 코드를 넣지 않습니다.
+//   이동 : 창 제목줄(머리)을 잡고 끌기 · 머리가 없는 확인 창은 창 안 빈 곳을 잡고 끌기
+//   크기 : 창 테두리(왼쪽 · 오른쪽 · 아래)나 오른쪽 아래 모서리를 잡고 끌기
+// 마우스로만 동작해요 (휴대폰 터치에서는 화면 스크롤을 막지 않게 그대로 둡니다).
+// 끌고 나서 손을 뗀 곳이 어두운 배경이어도 창이 닫히지 않게, 끈 다음의 클릭 한 번은 무시해요.
+(function installModalWindowing() {
+  if (typeof document === "undefined") return;
+  const OUT = 8, IN = 2, CORNER = 14;      // 테두리 잡는 폭 (창 밖 8px · 안 2px) · 모서리
+  const MIN_W = 300, MIN_H = 160;
+  let act = null, swallowClick = false;
+  const modalAt = (x, y) => {
+    const list = document.querySelectorAll(".ivs-overlay > .ivs-modal");
+    return list.length ? list[list.length - 1] : null; // 맨 위(나중에 뜬) 창
+  };
+  const edgeOf = (m, x, y) => {
+    const r = m.getBoundingClientRect();
+    const inY = y >= r.top - OUT && y <= r.bottom + OUT, inX = x >= r.left - OUT && x <= r.right + OUT;
+    if (!inX || !inY) return "";
+    const corner = x >= r.right - CORNER && x <= r.right + OUT && y >= r.bottom - CORNER && y <= r.bottom + OUT;
+    if (corner) return "se";
+    const s = y >= r.bottom - IN && y <= r.bottom + OUT;
+    const e = x >= r.right - IN && x <= r.right + OUT;
+    const w = x >= r.left - OUT && x <= r.left + IN;
+    return (s ? "s" : "") + (e ? "e" : w ? "w" : "");
+  };
+  const CURSOR = { s: "ns-resize", e: "ew-resize", w: "ew-resize", se: "nwse-resize", sw: "nesw-resize" };
+  const isCtl = (t) => !!(t && t.closest && t.closest("button, input, select, textarea, a, label, summary, option, [contenteditable=true], .ivs-no-drag"));
+  const dragHandleOf = (m, t) => {
+    if (!t || !t.closest || isCtl(t)) return false;
+    const head = m.querySelector(":scope > .ivs-modal-head");
+    if (head) return head.contains(t);
+    const cb = t.closest(".ivs-confirm-body"); // 머리가 없는 확인 창
+    return !!cb && m.contains(cb);
+  };
+  const tr = (m) => { const v = String(m.style.translate || "").split(/\s+/).map((x) => parseFloat(x) || 0); return { x: v[0] || 0, y: v[1] || 0 }; };
+  document.addEventListener("pointermove", (e) => {
+    if (act) return;
+    const m = e.pointerType === "mouse" ? modalAt() : null;
+    document.querySelectorAll(".ivs-overlay").forEach((o) => { o.style.cursor = ""; });
+    if (!m) return;
+    const edge = edgeOf(m, e.clientX, e.clientY);
+    const ov = m.parentElement;
+    if (edge) { ov.style.cursor = CURSOR[edge]; m.style.cursor = CURSOR[edge]; } else { m.style.cursor = ""; }
+  }, true);
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    const m = modalAt();
+    if (!m) return;
+    const edge = edgeOf(m, e.clientX, e.clientY);
+    const drag = !edge && m.contains(e.target) && dragHandleOf(m, e.target);
+    if (!edge && !drag) return;
+    const r = m.getBoundingClientRect();
+    act = { m, edge, drag, x0: e.clientX, y0: e.clientY, w0: r.width, h0: r.height, t0: tr(m), moved: false };
+    if (edge) {
+      // 늘리고 줄일 때는 최대 폭 · 높이 제한을 풀어요 (화면 안에서만)
+      m.style.maxWidth = "none"; m.style.maxHeight = "none";
+      m.style.width = `${r.width}px`; m.style.height = `${r.height}px`;
+      m.classList.add("ivs-modal-sized");
+    }
+    document.documentElement.classList.add("ivs-win-busy");
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+  document.addEventListener("pointermove", (e) => {
+    if (!act) return;
+    const { m, edge, x0, y0, w0, h0, t0 } = act;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (Math.abs(dx) + Math.abs(dy) > 2) act.moved = true;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (act.drag) {
+      // 제목줄이 화면 밖으로 사라지지 않게 잡아둬요
+      let tx = t0.x + dx, ty = t0.y + dy;
+      const rect = m.getBoundingClientRect();
+      const left = rect.left - (tr(m).x - tx), top = rect.top - (tr(m).y - ty);
+      if (top < 0) ty += -top;
+      if (top > vh - 48) ty -= top - (vh - 48);
+      if (left + rect.width < 120) tx += 120 - (left + rect.width);
+      if (left > vw - 120) tx -= left - (vw - 120);
+      m.style.translate = `${tx}px ${ty}px`;
+      return;
+    }
+    // 크기 — 창은 화면 가운데 정렬이라, 반대쪽 테두리가 제자리에 있도록 위치도 같이 옮겨요.
+    let w = w0, h = h0, tx = t0.x, ty = t0.y;
+    if (edge.includes("e")) { w = Math.max(MIN_W, Math.min(vw - 8, w0 + dx)); tx = t0.x + (w - w0) / 2; }
+    if (edge.includes("w")) { w = Math.max(MIN_W, Math.min(vw - 8, w0 - dx)); tx = t0.x - (w - w0) / 2; }
+    if (edge.includes("s")) { h = Math.max(MIN_H, Math.min(vh - 8, h0 + dy)); ty = t0.y + (h - h0) / 2; }
+    m.style.width = `${Math.round(w)}px`; m.style.height = `${Math.round(h)}px`;
+    m.style.translate = `${tx}px ${ty}px`;
+  }, true);
+  const end = (e) => {
+    if (!act) return;
+    swallowClick = act.moved;
+    act = null;
+    document.documentElement.classList.remove("ivs-win-busy");
+    if (e) { e.stopPropagation(); }
+    setTimeout(() => { swallowClick = false; }, 0);
+  };
+  document.addEventListener("pointerup", end, true);
+  document.addEventListener("pointercancel", end, true);
+  // 끈 직후의 클릭 — 배경을 누른 것으로 잡혀 창이 닫히지 않게 한 번 삼켜요
+  document.addEventListener("click", (e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 
 // ---------- 엑셀 / CSV / QR 스캐너 파일 읽기 (입고 Lot 한 번에 올리기) ----------
 // 브라우저 표준 기능만 써요. .xlsx는 zip이라 압축 해제가 필요한데, 요즘 브라우저에 있는
@@ -8822,7 +8994,7 @@ const newLotForm = () => {
   return {
     code: CATEGORIES[0].code, name: autoItemName(CATEGORIES[0].id), categoryId: CATEGORIES[0].id,
     vendor: "", shipLoc: "",
-    lotNo: "", srcLot: "",
+    lotNo: joinLotParts(["", "", inLotCode(CATEGORIES[0].id)], ""), srcLot: "",
     receivedDate: localDateStr(),
     stage: "raw_in", storageId: "", qtyKg: "", waterKg: "", excludeKg: "", tolling: false, carriedOver: false, note: "",
   };
@@ -10532,45 +10704,51 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
     const val = e && e.target ? (e.target.type === "checkbox" ? e.target.checked : e.target.value) : e;
     setV((prev) => ({ ...prev, [k]: val }));
   };
+  // 입고 Lot 번호 = 업체 LOT 약칭 - 변화값 - 품목 Lot 코드 - (직접 적는 뒷자리). 앞 조각만 갈아끼우고 뒷자리는 그대로 둬요.
+  // 품목 자리는 새 로트를 넣을 때만 붙여요 (이미 있는 로트를 고칠 때는 번호를 함부로 바꾸지 않게).
+  const auto = mode === "add";
+  const itemOf = (catId) => (auto ? inLotCode(catId) : "");
+  const pre = (p) => [vendorCodeOf(master, p.vendor), p.srcLot, itemOf(p.categoryId)];
+  const relot = (prev, next) => joinLotParts(pre(next), lotTail(prev.lotNo, ...pre(prev)));
   const onVendorChange = (e) => {
     if (e.target.value === "__manage__") { onOpenMaster("vendors"); return; }
     const vendor = vendors.find((x) => x.name === e.target.value);
     if (!vendor) return;
     setV((prev) => {
-      // 입고 Lot 번호 앞자리는 업체 LOT 약칭이에요 (성일하이텍 → SE-). 앞자리만 갈아끼웁니다.
-      const tail = lotTail(prev.lotNo, vendorCodeOf(master, prev.vendor), prev.srcLot);
       // 출고지 — 비어 있거나 앞 거래처의 기본 출고지 그대로면 새 거래처 것으로 바꿔요 (없으면 비움).
       // 직접 적어둔 출고지만 그대로 둡니다. (예전엔 새 거래처에 기본 출고지가 없으면 앞 출고지가 남았어요.)
       const prevV = vendors.find((x) => x.name === prev.vendor);
       const autoLoc = !String(prev.shipLoc || "").trim() || (prevV && prev.shipLoc === (prevV.loc || ""));
       return { ...prev, vendor: vendor.name, shipLoc: autoLoc ? (vendor.loc || "") : prev.shipLoc,
-        lotNo: joinLotNo(vendor.code, prev.srcLot, tail) };
+        lotNo: relot(prev, { ...prev, vendor: vendor.name }) };
     });
   };
-  // 변화값을 적으면 입고 Lot 번호의 가운데 자리가 따라 바뀌어요 (SE- → SE-BASF-).
+  // 변화값을 적으면 입고 Lot 번호의 가운데 자리가 따라 바뀌어요 (SE-HVCS- → SE-BASF-HVCS-).
   const onSrcChange = (e) => {
     const tag = e.target.value;
-    setV((prev) => {
-      const code = vendorCodeOf(master, prev.vendor);
-      const tail = lotTail(prev.lotNo, code, prev.srcLot);
-      return { ...prev, srcLot: tag, lotNo: joinLotNo(code, tag, tail) };
-    });
+    setV((prev) => ({ ...prev, srcLot: tag, lotNo: relot(prev, { ...prev, srcLot: tag }) }));
   };
   // 입고 Lot 번호를 직접 고치면, 가운데 자리를 변화값으로 그대로 읽어와요 (둘이 어긋나지 않게).
+  // 업체 바로 뒤가 품목 Lot 코드면 변화값은 없는 거예요.
   const onLotNoChange = (e) => {
     const lotNo = e.target.value;
     setV((prev) => {
       const code = vendorCodeOf(master, prev.vendor);
+      const item = itemOf(prev.categoryId);
       const parts = String(lotNo || "").split("-");
-      const tag = code && parts[0] && parts[0].toUpperCase() === code.toUpperCase()
-        ? (parts[1] || "").trim() : prev.srcLot;
+      let tag = prev.srcLot;
+      if (code && parts[0] && parts[0].toUpperCase() === code.toUpperCase()) {
+        const t = (parts[1] || "").trim();
+        tag = item && t.toUpperCase() === item.toUpperCase() ? "" : t;
+      }
       return { ...prev, lotNo, srcLot: tag };
     });
   };
-  // 카테고리를 고르면 품목코드가 그에 맞춰 자동으로 정해져요.
+  // 카테고리를 고르면 품목코드가 그에 맞춰 자동으로 정해지고, 새 로트면 Lot 번호의 품목 자리도 바뀌어요.
   const onCategoryChange = (e) => {
     const cat = categoryById[e.target.value];
     setV((prev) => ({ ...prev, categoryId: cat.id, code: cat.code,
+      lotNo: auto ? relot(prev, { ...prev, categoryId: cat.id }) : prev.lotNo,
       // 직접 적어둔 품목명이 있으면 그대로 두고, 비었거나 자동으로 채워졌던 이름이면 새로 채워요.
       name: isAutoItemName(prev.name) ? autoItemName(cat.id) : prev.name }));
   };
@@ -10607,9 +10785,9 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
             <input className="ivs-input ivs-mono" value=${v.srcLot == null ? "" : v.srcLot}
               onChange=${onSrcChange} placeholder="예: BASF" />
           <//>
-          <${Field} label=${`입고 Lot *${vendorCodeOf(master, v.vendor) ? " — 거래처와 변화값에 따라 자동" : ""}`}>
+          <${Field} label=${`입고 Lot *${auto ? " — 업체 · 변화값 · 품목 Lot 코드까지 자동" : vendorCodeOf(master, v.vendor) ? " — 거래처와 변화값에 따라 자동" : ""}`}>
             <input className="ivs-input ivs-mono" value=${v.lotNo} onChange=${onLotNoChange}
-              placeholder=${vendorCodeOf(master, v.vendor) ? `${vendorCodeOf(master, v.vendor)}-BASF` : "업체 LOT"} />
+              placeholder=${joinLotParts([vendorCodeOf(master, v.vendor) || "업체", itemOf(v.categoryId)], "") || "업체 LOT"} />
           <//>
           <${Field} label="현재공정">
             <select className="ivs-select ivs-select-full" value=${v.stage} onChange=${set("stage")}>
@@ -10649,7 +10827,7 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
 // 거래처 · 품목코드를 등록/삭제하는 화면. 여기서 등록한 항목이 "새 로트 추가" 폼의 선택지가 돼요.
 function MasterModal({ master, lots, onSave, onClose }) {
   const vendors = master.vendors || [];
-  // 창 크기 — 오른쪽 아래 모서리로 늘리고 줄이면, 이 브라우저가 기억했다가 다음에도 그 크기로 열어요.
+  // 창 크기 — 테두리 · 모서리로 늘리고 줄이면, 이 브라우저가 기억했다가 다음에도 그 크기로 열어요.
   const boxRef = useRef(null);
   const [boxSize] = useState(() => {
     try { const v = JSON.parse(localStorage.getItem("ivs.masterModalSize") || "null");
@@ -10835,7 +11013,7 @@ function MasterModal({ master, lots, onSave, onClose }) {
           ${cErr ? html`<p className="ivs-move-diff loss" style=${{ marginTop: 10 }}>${cErr}</p>` : null}
         </div>
         <div className="ivs-modal-foot">
-          <span className="ivs-master-resize-hint">오른쪽 아래 모서리를 끌면 창 크기를 바꿀 수 있어요</span>
+          <span className="ivs-master-resize-hint">테두리 · 모서리를 끌면 크기, 제목줄을 끌면 위치가 바뀌어요</span>
           <button className="ivs-btn ivs-btn-primary" onClick=${onClose}>닫기</button>
         </div>
         ${delCat ? html`

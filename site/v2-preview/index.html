@@ -1350,9 +1350,6 @@
   .ivs-run-kind > .ivs-dim { flex-basis: 100%; white-space: normal; word-break: keep-all; }
   .ivs-run-edit .ivs-run-store { min-width: 196px; }
   .ivs-re-note { font-size: 11px; color: #D97706; white-space: nowrap; }
-  .ivs-run-outdate { display: inline-flex; align-items: center; gap: 10px; }
-  .ivs-run-outdate label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-dim); white-space: nowrap; }
-  .ivs-run-outdate .ivs-input { width: 150px; padding-top: 5px; padding-bottom: 5px; }
   .ivs-run-acts { display: inline-flex; gap: 2px; white-space: nowrap; }
   .ivs-run-edit-head { display: grid; grid-template-columns: 160px 110px 90px 90px minmax(0, 1fr); gap: 12px; align-items: end; }
   .ivs-run-edit-crew { height: 36px; display: flex; align-items: center; }
@@ -9175,12 +9172,9 @@ function InventorySystem() {
     }, setLiveStatus);
   }, []);
 
-  // 알림 — 새 알림이 뜨면 앞 알림의 "닫기 예약"은 취소해요. (예전엔 앞 알림의 타이머가 새 알림까지 곧바로 지워버렸어요)
-  const toastTimer = useRef(null);
   const showToast = useCallback((msg, type = "info") => {
     setToast({ msg, type });
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => { toastTimer.current = null; setToast(null); }, 2600);
+    setTimeout(() => setToast(null), 2600);
   }, []);
 
   // 수동 새로고침 — 평소엔 실시간 구독이 알아서 반영하지만, 혹시 연결이 끊겼다 싶을 때 안전판으로 둬요.
@@ -9484,7 +9478,7 @@ function InventorySystem() {
         .map((o) => ({ k: outputKindByKey[o.kind], qty: Number(o.qty), typed: o.lotNo,
                        vendor: o.vendor, srcTag: o.srcTag, loc: o.loc, srcLotId: o.srcLotId }))
         .filter((r) => r.k && Number.isFinite(r.qty) && r.qty > 0);
-      // 산출이 없어도 등록해요 — 투입만 기록되고, 나오면 원장의 ✎(실적 수정)에서 산출을 넣어요.
+      if (rows.length === 0) { showToast("산출량을 하나 이상 입력해주세요.", "error"); return; }
       // BM 줄은 넣은 품목에 따라 카테고리가 정해져요 (bmOutCatId — 블랙매스 / 셀 분말 / 혼합 분말).
       const bmCat = categoryById[bmOutCatId(inputLots)];
       for (const r of rows) {
@@ -9566,8 +9560,6 @@ function InventorySystem() {
         ? `응축액 출고 ${fmtKg(created[0].qtyKg)}를 ${date}자로 기록했어요`
         : proc.mode === "move"
         ? `${proc.label} 실적을 등록했어요 — Lot ${inputLots.length}건이 ${getStage(proc.to).label}로 넘어갔어요`
-        : created.length === 0
-        ? `${proc.label} 투입 ${inputLots.length}건을 등록했어요 (산출 없음)`
         : `${proc.label} 실적을 등록했어요 — 투입 ${inputLots.length}건 → 새 Lot ${created.length}건`,
       "success");
   };
@@ -9661,8 +9653,6 @@ function InventorySystem() {
     const vendor = run.vendor || base.vendor || "";
     const vendorLoc = (master.vendors || []).find((v) => v.name === vendor);
     const shipLoc = base.shipLoc || (vendorLoc ? vendorLoc.loc : "");
-    // 새로 넣는 산출 Lot의 날짜 — 투입한 날 다음에 나온 경우 그 날짜(산출일)로 적어요.
-    const outDate = ed.outDate || date;
     let ni = 0;
     for (const o of outsIn) {
       if (o.lotId) continue;
@@ -9680,7 +9670,7 @@ function InventorySystem() {
         // 원래 Lot이 투입 전에 있던 단계로 (이미 닫힌 Lot이면 실적에 적어둔 단계)
         const was = (run.inputs || []).find((i) => i.lotId === src.id);
         const reLot = makeReinputLot(src, { id: `lot-${Date.now()}-e${ni++}-${Math.random().toString(36).slice(2, 6)}`,
-          lotNo, qtyKg: qty, stage: (was && was.stage) || src.stage, date: outDate, runId, process: proc.key, storageId: o.storageId });
+          lotNo, qtyKg: qty, stage: (was && was.stage) || src.stage, date, runId, process: proc.key, storageId: o.storageId });
         newOutLots.push({ ...reLot, kind: "re" });
         continue;
       }
@@ -9691,12 +9681,12 @@ function InventorySystem() {
         id: `lot-${Date.now()}-e${ni++}-${Math.random().toString(36).slice(2, 6)}`,
         code: outCat ? (outCat.code || k.code) : k.code, name: outCat ? autoItemName(outCat.id) : k.label, categoryId: catId,
         vendor: mixed ? MIXED_VENDOR : vendor, shipLoc: mixed ? MIXED_VENDOR : shipLoc,
-        lotNo, srcLot: mixed ? "" : srcTagOf(base, master), receivedDate: outDate, stage: proc.to, qtyKg: qty,
+        lotNo, srcLot: mixed ? "" : srcTagOf(base, master), receivedDate: date, stage: proc.to, qtyKg: qty,
         storageId: o.storageId || "", waterKg: null, excludeKg: null, tolling: !!base.tolling, carriedOver: false,
-        lastMove: outDate, origin: "production", runId, process: proc.key, kind: k.key,
+        lastMove: date, origin: "production", runId, process: proc.key, kind: k.key,
       });
     }
-    if (proc.mode !== "move" && proc.mode !== "produce" && keep.length + newOutLots.length === 0) {
+    if (proc.mode !== "move" && keep.length + newOutLots.length === 0) {
       showToast("산출(생산 Lot)은 한 건 이상 있어야 해요. 다 지우려면 실적을 취소하세요.", "error"); return false;
     }
     const parentIds = inLots.map((l) => l.id), parentNos = inLots.map((l) => l.lotNo);
@@ -14208,7 +14198,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const reworkHint = chosen.filter((l) => l.stage === "usable" || l.process === proc.key);
   const reworkOn = form.rework == null ? reworkHint.length > 0 : !!form.rework;
 
-  const canSubmit = chosen.length > 0 && (proc.mode === "move" || proc.mode === "produce" || outSum > 0 || reSum > 0);
+  const canSubmit = chosen.length > 0 && (proc.mode === "move" || outSum > 0 || reSum > 0);
   const doSubmit = async () => {
     await onSave({ ...form, crew, rework: reworkOn });
     setOverride(false);
@@ -14573,7 +14563,6 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
             <span className=${netIn > 0 && outSum > netIn ? "ivs-diff-loss" : "ivs-dim"}>
               ${proc.mode === "move" ? `${getStage(proc.to).label}로 넘어가요 — 수량은 그대로예요`
                 : inputKg <= 0 ? "투입 Lot을 고르면 회수율이 계산돼요"
-                : proc.mode === "produce" && outSum <= 0 && reSum <= 0 ? "산출 없이 등록하면 투입만 기록돼요 — 나중에 나오면 원장의 ✎(실적 수정)에서 산출을 넣을 수 있어요"
                 : reSum > inputKg ? "⚠ 재투입이 투입보다 많아요 — 수량을 확인해주세요"
                 : outSum > netIn ? `⚠ 산출이 투입보다 많아요 (${netIn > 0 ? ((outSum / netIn) * 100).toFixed(1) : "-"}%) — 수량을 확인해주세요`
                 : `총 회수율 ${((outSum / netIn) * 100).toFixed(1)}%${reSum > 0 ? " (재투입 제외)" : ""} · 공정손실 ${fmtKg(netIn - outSum)}`}
@@ -14859,8 +14848,6 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   const proc = processByKey[run.process || "crush"] || FLOW_PROCESSES[0];
   const lotById = useMemo(() => new Map(lots.map((l) => [l.id, l])), [lots]);
   const [date, setDate] = useState(run.date);
-  // 산출일 — 새로 넣는 산출 Lot의 날짜 (Lot 번호 날짜 자리도). 산출 없이 등록한 실적이면 오늘, 아니면 작업일로 시작해요.
-  const [outDate, setOutDate] = useState(() => ((run.outputs || []).length === 0 ? localDateStr() : run.date));
   const [shift, setShift] = useState(run.shift || "day");
   const [workers, setWorkers] = useState(run.workers ? String(run.workers) : "");
   const [note, setNote] = useState(run.note || "");
@@ -14910,11 +14897,11 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
     const out = {};
     rows.forEach((r) => {
       if (r.lotId || String(r.lotNo || "").trim()) return;
-      if (r.kind === "re") { const src = srcOf(r); if (src) { out[r.rid] = reinputLotNo(src, outDate, taken); taken.add(out[r.rid]); } return; }
+      if (r.kind === "re") { const src = srcOf(r); if (src) { out[r.rid] = reinputLotNo(src, date, taken); taken.add(out[r.rid]); } return; }
       const parts = partsFor(r.kind);
       if (!parts) return;
       let seq = 1, no = "";
-      do { no = buildLotNo({ ...parts, date: outDate, seq }); seq += 1; } while (taken.has(no));
+      do { no = buildLotNo({ ...parts, date, seq }); seq += 1; } while (taken.has(no));
       out[r.rid] = no; taken.add(no);
     });
     return out;
@@ -14939,7 +14926,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
     if (saving) return;
     setSaving(true);
     const ok = await onSave(run.id, {
-      date, shift, crew, workers, note, inputIds, outDate,
+      date, shift, crew, workers, note, inputIds,
       outputs: rows.filter((r) => r.lotId || Number(r.qty) > 0).map((r) => (r.lotId
         ? { lotId: r.lotId, qty: r.qty, lotNo: r.lotNo, storageId: r.storageId, remove: r.remove }
         : { kind: r.kind, qty: r.qty, lotNo: String(r.lotNo || "").trim() || preview[r.rid] || "", storageId: r.storageId,
@@ -15024,11 +15011,8 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
                 ${reKg > 0 ? html` · 재투입 ${fmtKg(reKg)}` : null}
                 ${netIn > 0 && outKg > 0 ? html` · 회수율 <b>${((outKg / netIn) * 100).toFixed(1)}%</b>` : null}
               </div>
-              ${canAddOut ? html`<span className="ivs-run-outdate">
-                <label title="새로 넣는 산출 Lot의 날짜 — Lot 번호 날짜 자리에도 들어가요">산출일
-                  <input type="date" className="ivs-input" value=${outDate} onChange=${(e) => setOutDate(e.target.value || run.date)} /></label>
-                <button type="button" className="ivs-btn ivs-btn-sm" onClick=${addRow}>
-                <${Plus} size=${13} /> 산출 줄 추가</button></span>` : null}
+              ${canAddOut ? html`<button type="button" className="ivs-btn ivs-btn-sm" onClick=${addRow}>
+                <${Plus} size=${13} /> 산출 줄 추가</button>` : null}
             </div>
             <div className="ivs-table-wrap">
               <table className="ivs-table">

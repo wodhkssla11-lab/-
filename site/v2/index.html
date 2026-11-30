@@ -9171,9 +9171,12 @@ function InventorySystem() {
     }, setLiveStatus);
   }, []);
 
+  // 알림 — 새 알림이 뜨면 앞 알림의 "닫기 예약"은 취소해요. (예전엔 앞 알림의 타이머가 새 알림까지 곧바로 지워버렸어요)
+  const toastTimer = useRef(null);
   const showToast = useCallback((msg, type = "info") => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 2600);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => { toastTimer.current = null; setToast(null); }, 2600);
   }, []);
 
   // 수동 새로고침 — 평소엔 실시간 구독이 알아서 반영하지만, 혹시 연결이 끊겼다 싶을 때 안전판으로 둬요.

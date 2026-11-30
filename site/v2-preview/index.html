@@ -6762,6 +6762,24 @@ const overlayClick = (e, onClose) => {
     const cb = t.closest(".ivs-confirm-body"); // 머리가 없는 확인 창
     return !!cb && m.contains(cb);
   };
+  // 창 안에서 높이가 정해진 스크롤 칸(목록 · 표) 중 가장 큰 것 — 창 크기를 바꿀 때 이 칸이 함께 늘어나요.
+  // 등록 관리 창은 목록이 스스로 남는 높이를 채우게 되어 있어서 건드리지 않아요.
+  const growAreaOf = (m) => {
+    if (m.classList.contains("ivs-modal-master")) return null;
+    const body = m.querySelector(":scope > .ivs-modal-body");
+    if (!body) return null;
+    let best = null;
+    body.querySelectorAll("*").forEach((el) => {
+      if (!el.offsetParent || el.closest(".ivs-overlay > .ivs-modal") !== m) return; // 숨은 칸 · 창 안의 다른 창은 빼요
+      const cs = getComputedStyle(el);
+      if (!/(auto|scroll)/.test(cs.overflowY) || cs.maxHeight === "none") return;
+      const base = parseFloat(cs.maxHeight);
+      if (!Number.isFinite(base)) return;
+      const score = el.clientHeight + (el.scrollHeight > el.clientHeight + 1 ? 100000 : 0); // 넘치는 내용이 있는 칸을 먼저
+      if (!best || score > best.score) best = { el, base, score };
+    });
+    return best;
+  };
   const tr = (m) => { const v = String(m.style.translate || "").split(/\s+/).map((x) => parseFloat(x) || 0); return { x: v[0] || 0, y: v[1] || 0 }; };
   document.addEventListener("pointermove", (e) => {
     if (act) return;
@@ -6780,7 +6798,7 @@ const overlayClick = (e, onClose) => {
     const drag = !edge && m.contains(e.target) && dragHandleOf(m, e.target);
     if (!edge && !drag) return;
     const r = m.getBoundingClientRect();
-    act = { m, edge, drag, x0: e.clientX, y0: e.clientY, w0: r.width, h0: r.height, t0: tr(m), moved: false };
+    act = { m, edge, drag, x0: e.clientX, y0: e.clientY, w0: r.width, h0: r.height, t0: tr(m), moved: false, grow: edge ? growAreaOf(m) : null };
     if (edge) {
       // 늘리고 줄일 때는 최대 폭 · 높이 제한을 풀어요 (화면 안에서만)
       m.style.maxWidth = "none"; m.style.maxHeight = "none";
@@ -6813,6 +6831,8 @@ const overlayClick = (e, onClose) => {
     if (edge.includes("e")) { w = Math.max(MIN_W, Math.min(vw - 8, w0 + dx)); tx = t0.x + (w - w0) / 2; }
     if (edge.includes("w")) { w = Math.max(MIN_W, Math.min(vw - 8, w0 - dx)); tx = t0.x - (w - w0) / 2; }
     if (edge.includes("s")) { h = Math.max(MIN_H, Math.min(vh - 8, h0 + dy)); ty = t0.y + (h - h0) / 2; }
+    // 창 안의 목록(높이가 정해진 스크롤 칸)도 창이 늘어난 만큼 같이 늘리고 줄여요 — 창만 커지고 목록은 그대로면 빈 칸만 생겨요.
+    if (act.grow) act.grow.el.style.maxHeight = `${Math.max(80, Math.round(act.grow.base + (h - h0)))}px`;
     m.style.width = `${Math.round(w)}px`; m.style.height = `${Math.round(h)}px`;
     m.style.translate = `${tx}px ${ty}px`;
   }, true);
@@ -15206,7 +15226,7 @@ function LotPickerModal({ lots, proc, selected, onToggle, onSetSelected, onClose
             <input className="ivs-input ivs-search-input" placeholder="Lot 번호 · 품목 · 거래처로 찾기"
               value=${q} onChange=${(e) => setQ(e.target.value)} autoFocus />
           </div>
-          <div className="ivs-table-wrap" style=${{ maxHeight: 340 }}>
+          <div className="ivs-table-wrap" style=${{ maxHeight: "max(300px, calc(88vh - 400px))" }}>
             <table className="ivs-table" style=${{ minWidth: 0 }}>
               <thead>
                 <tr>

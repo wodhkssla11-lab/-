@@ -1350,17 +1350,6 @@
   .ivs-run-kind > .ivs-dim { flex-basis: 100%; white-space: normal; word-break: keep-all; }
   .ivs-run-edit .ivs-run-store { min-width: 196px; }
   .ivs-re-note { font-size: 11px; color: #D97706; white-space: nowrap; }
-  .ivs-pend-chip { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12px; font-weight: 600;
-    padding: 2px 9px; border-radius: 3px; cursor: pointer; white-space: nowrap;
-    color: #B45309; background: color-mix(in srgb, #D97706 14%, transparent); border: 1px dashed color-mix(in srgb, #D97706 70%, transparent); }
-  .ivs-root[data-theme="dark"] .ivs-pend-chip { color: #F2B45B; }
-  .ivs-pend-chip:disabled { cursor: default; }
-  .ivs-pend-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; padding: 10px 13px;
-    border-radius: var(--radius); border-left: 3px solid #D97706; background: color-mix(in srgb, #D97706 8%, var(--surface)); }
-  .ivs-pend-bar > b { color: #B45309; }
-  .ivs-root[data-theme="dark"] .ivs-pend-bar > b { color: #F2B45B; }
-  .ivs-pend-list { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
-  .ivs-pend-note { margin-top: 8px; color: var(--text-dim); }
   .ivs-run-outdate { display: inline-flex; align-items: center; gap: 10px; }
   .ivs-run-outdate label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-dim); white-space: nowrap; }
   .ivs-run-outdate .ivs-input { width: 150px; padding-top: 5px; padding-bottom: 5px; }
@@ -5796,10 +5785,6 @@ const outputKindByKey = Object.fromEntries(OUTPUT_KINDS.map((k) => [k.key, k]));
 const REINPUT_KIND = { key: "re", label: "재투입", categoryId: null, code: "", color: "#D97706" };
 outputKindByKey.re = REINPUT_KIND;
 const canReinput = (proc) => !!proc && proc.mode === "produce";
-// 산출 대기 — 투입만 하고 아직 나온 것이 없는 실적 (오늘 넣은 것이 내일 나오는 경우).
-// 나중에 원장의 ✎(실적 수정)에서 산출을 넣으면 풀려요. 그 전에는 회수율 계산에서 빼요 (0%로 잡히지 않게).
-const isPendingRun = (r) => !!r && (processByKey[r.process] || {}).mode === "produce"
-  && (r.inputs || []).length > 0 && (r.outputs || []).length === 0;
 const isReOut = (o) => !!o && o.kind === "re";
 const runReKg = (r) => ((r && r.outputs) || []).filter(isReOut).reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
 const runOutKg = (r) => ((r && r.outputs) || []).filter((o) => !isReOut(o)).reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
@@ -7541,7 +7526,6 @@ function recoveryRecords(runs, lots, opts) {
       return;
     }
     if (proc.mode !== "produce" && !(withFlow && proc.mode === "split")) return;
-    if (isPendingRun(r)) return; // 산출 대기 — 아직 나온 것이 없어 회수율에서 빼요
     const ins = (r.inputs || []).filter((x) => (Number(x.qtyKg) || 0) > 0);
     const inKg = ins.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0);
     if (inKg <= 0) return;
@@ -9191,9 +9175,12 @@ function InventorySystem() {
     }, setLiveStatus);
   }, []);
 
+  // 알림 — 새 알림이 뜨면 앞 알림의 "닫기 예약"은 취소해요. (예전엔 앞 알림의 타이머가 새 알림까지 곧바로 지워버렸어요)
+  const toastTimer = useRef(null);
   const showToast = useCallback((msg, type = "info") => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 2600);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => { toastTimer.current = null; setToast(null); }, 2600);
   }, []);
 
   // 수동 새로고침 — 평소엔 실시간 구독이 알아서 반영하지만, 혹시 연결이 끊겼다 싶을 때 안전판으로 둬요.
@@ -9497,7 +9484,7 @@ function InventorySystem() {
         .map((o) => ({ k: outputKindByKey[o.kind], qty: Number(o.qty), typed: o.lotNo,
                        vendor: o.vendor, srcTag: o.srcTag, loc: o.loc, srcLotId: o.srcLotId }))
         .filter((r) => r.k && Number.isFinite(r.qty) && r.qty > 0);
-      // 산출이 없으면 "산출 대기"로 등록해요 — 투입 Lot은 이 실적에 들어간 것으로 처리하고, 나중에 ✎로 산출을 넣어요.
+      // 산출이 없어도 등록해요 — 투입만 기록되고, 나오면 원장의 ✎(실적 수정)에서 산출을 넣어요.
       // BM 줄은 넣은 품목에 따라 카테고리가 정해져요 (bmOutCatId — 블랙매스 / 셀 분말 / 혼합 분말).
       const bmCat = categoryById[bmOutCatId(inputLots)];
       for (const r of rows) {
@@ -9580,7 +9567,7 @@ function InventorySystem() {
         : proc.mode === "move"
         ? `${proc.label} 실적을 등록했어요 — Lot ${inputLots.length}건이 ${getStage(proc.to).label}로 넘어갔어요`
         : created.length === 0
-        ? `${proc.label} 투입 ${inputLots.length}건을 "산출 대기"로 등록했어요 — 나오면 생산실적 원장의 ✎에서 산출을 넣으세요`
+        ? `${proc.label} 투입 ${inputLots.length}건을 등록했어요 (산출 없음)`
         : `${proc.label} 실적을 등록했어요 — 투입 ${inputLots.length}건 → 새 Lot ${created.length}건`,
       "success");
   };
@@ -9794,7 +9781,7 @@ function InventorySystem() {
     if (removedIn.length) bits.push(`투입 −${removedIn.length}건`);
     if (newOutLots.length) bits.push(`생산 Lot +${newOutLots.length}건`);
     if (removedOut.length) bits.push(`생산 Lot −${removedOut.length}건`);
-    showToast(`${date} ${proc.label} 실적을 고쳤어요${bits.length ? ` — ${bits.join(" · ")}` : ""}${isPendingRun(nextRun) ? " · 아직 산출 대기" : ""}`, "success");
+    showToast(`${date} ${proc.label} 실적을 고쳤어요${bits.length ? ` — ${bits.join(" · ")}` : ""}`, "success");
     return true;
   };
 
@@ -11926,7 +11913,6 @@ function dayRecord(dateStr, mes, runs, downs) {
     qualMin: sum(ds.filter((r) => dtRuleOf(r) === "quality"), "min"),   // 대분류 70 — 양품률 쪽
     // 재작업 — 생산실적에서 "재작업"으로 넣은 투입량. 양품율 = 100 − 재작업율 로 씁니다.
     reworkKg: sum(rs.filter((r) => r.rework), "inputKg"),
-    pendKg: sum(rs.filter(isPendingRun), "inputKg"), // 산출 대기 투입 — 회수율 분모에서 빼요
   };
   rec.outKg = rec.out.bm + rec.out.cu + rec.out.al + rec.out.cd;
   rec.loadMin = Math.max(0, rec.planMin - rec.planStopMin);  // 부하시간 = 계획 − 계획정지
@@ -11951,12 +11937,12 @@ function rollupDays(list, label) {
   const a = {
     label: label || "", days: list.length, from: list[0]?.date || "", to: list[list.length - 1]?.date || "",
     inputKg: 0, inDayKg: 0, inNightKg: 0, planKg: 0, planMin: 0, runMin: 0, dtMin: 0, dtCount: 0,
-    loadMin: 0, planStopMin: 0, lossMin: 0, qualMin: 0, reworkKg: 0, pendKg: 0,
+    loadMin: 0, planStopMin: 0, lossMin: 0, qualMin: 0, reworkKg: 0,
     capKg: 0, workers: 0, shifts: 0, outKg: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 }, opDays: 0, actDays: 0,
   };
   list.forEach((r) => {
     ["inputKg", "inDayKg", "inNightKg", "planKg", "planMin", "runMin", "dtMin", "dtCount", "capKg", "workers", "shifts", "outKg",
-      "loadMin", "planStopMin", "lossMin", "qualMin", "reworkKg", "pendKg"]
+      "loadMin", "planStopMin", "lossMin", "qualMin", "reworkKg"]
       .forEach((k) => { a[k] += r[k] || 0; });
     ["bm", "cu", "al", "cd"].forEach((k) => { a.out[k] += r.out[k] || 0; });
     if (r.planKg > 0) a.opDays++;
@@ -11970,9 +11956,8 @@ function rollupDays(list, label) {
   a.achieve = a.planKg > 0 ? (a.inputKg / a.planKg) * 100 : null;
   a.perCap = a.workers > 0 ? a.inputKg / a.workers : null;
   a.rate = { bm: null, cu: null, al: null, cd: null };
-  const recIn = a.inputKg - (a.pendKg || 0); // 산출 대기 투입은 회수율에서 빼요
-  if (recIn > 0) ["bm", "cu", "al", "cd"].forEach((k) => { a.rate[k] = (a.out[k] / recIn) * 100; });
-  a.yieldPct = recIn > 0 ? (a.outKg / recIn) * 100 : null;
+  if (a.inputKg > 0) ["bm", "cu", "al", "cd"].forEach((k) => { a.rate[k] = (a.out[k] / a.inputKg) * 100; });
+  a.yieldPct = a.inputKg > 0 ? (a.outKg / a.inputKg) * 100 : null;
   return a;
 }
 
@@ -14106,8 +14091,6 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   });
 
   const monthRuns = useMemo(() => runs.filter((r) => r.date.slice(0, 7) === ym), [runs, ym]);
-  // 산출 대기 실적 — 달과 상관없이 전부 (오래된 것부터)
-  const pendingRuns = useMemo(() => runs.filter((r) => !r._arc && isPendingRun(r)).sort((a, b) => (a.date < b.date ? -1 : 1)), [runs]);
   const viewRuns = useMemo(
     () => (procFilter === "all" ? monthRuns : monthRuns.filter((r) => (r.process || "crush") === procFilter)),
     [monthRuns, procFilter]);
@@ -14136,10 +14119,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const daily = useMemo(() => {
     const map = new Map();
     viewRuns.filter((r) => r.process !== "cdout").forEach((r) => {
-      if (!map.has(r.date)) map.set(r.date, { date: r.date, inputKg: 0, pendKg: 0, workers: 0, shifts: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } });
+      if (!map.has(r.date)) map.set(r.date, { date: r.date, inputKg: 0, workers: 0, shifts: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } });
       const d = map.get(r.date);
       d.inputKg += r.inputKg || 0;
-      if (isPendingRun(r)) d.pendKg += r.inputKg || 0;
       d.workers += Number(r.workers) || 0;
       d.shifts += 1;
       (r.outputs || []).forEach((o) => { if (o.kind) d.out[o.kind] = (d.out[o.kind] || 0) + (Number(o.qtyKg) || 0); });
@@ -14152,9 +14134,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   }, [viewRuns, mes]);
 
   const tot = useMemo(() => {
-    const a = { inputKg: 0, pendKg: 0, planKg: 0, workers: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } };
+    const a = { inputKg: 0, planKg: 0, workers: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } };
     daily.forEach((d) => {
-      a.inputKg += d.inputKg; a.pendKg += d.pendKg || 0; a.planKg += d.planKg; a.workers += d.workers;
+      a.inputKg += d.inputKg; a.planKg += d.planKg; a.workers += d.workers;
       OUTPUT_KINDS.forEach((k) => { a.out[k.key] += d.out[k.key] || 0; });
     });
     // 응축액은 그 달에 빼낸 실측 중량으로 세요.
@@ -14177,8 +14159,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     return rows.map((r) => ({ ...r, delta: r.perCap != null && avg ? r.perCap - avg : null }));
   }, [viewRuns, tot]);
 
-  // 회수율 — 산출 대기(아직 나온 것 없음) 투입은 빼고 계산해요
-  const rate = (v) => { const d = tot.inputKg - (tot.pendKg || 0); return d > 0 ? (v / d) * 100 : null; };
+  const rate = (v) => (tot.inputKg > 0 ? (v / tot.inputKg) * 100 : null);
   const toggleInput = (id) => { setOverride(false); setForm((f) => ({
     ...f, inputIds: f.inputIds.includes(id) ? f.inputIds.filter((x) => x !== id) : [...f.inputIds, id] })); };
   const setInputs = (ids) => { setOverride(false); setForm((f) => ({ ...f, inputIds: ids })); };
@@ -14592,7 +14573,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
             <span className=${netIn > 0 && outSum > netIn ? "ivs-diff-loss" : "ivs-dim"}>
               ${proc.mode === "move" ? `${getStage(proc.to).label}로 넘어가요 — 수량은 그대로예요`
                 : inputKg <= 0 ? "투입 Lot을 고르면 회수율이 계산돼요"
-                : proc.mode === "produce" && outSum <= 0 && reSum <= 0 ? "산출 없이 등록하면 \"산출 대기\"로 남아요 — 나오면 원장의 ✎에서 산출을 넣으세요"
+                : proc.mode === "produce" && outSum <= 0 && reSum <= 0 ? "산출 없이 등록하면 투입만 기록돼요 — 나중에 나오면 원장의 ✎(실적 수정)에서 산출을 넣을 수 있어요"
                 : reSum > inputKg ? "⚠ 재투입이 투입보다 많아요 — 수량을 확인해주세요"
                 : outSum > netIn ? `⚠ 산출이 투입보다 많아요 (${netIn > 0 ? ((outSum / netIn) * 100).toFixed(1) : "-"}%) — 수량을 확인해주세요`
                 : `총 회수율 ${((outSum / netIn) * 100).toFixed(1)}%${reSum > 0 ? " (재투입 제외)" : ""} · 공정손실 ${fmtKg(netIn - outSum)}`}
@@ -14748,18 +14729,6 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           <h2 className="ivs-section-title">생산실적 원장 (${viewRuns.length}건)</h2>
           <span className="ivs-section-hint">투입 Lot 칸을 누르면 어떤 Lot에서 나왔는지 펼쳐져요${canEdit ? " · ✎ 누르면 실적 수정 (빠뜨린 Lot · 산출 추가)" : ""}</span>
         </div>
-        ${pendingRuns.length > 0 ? html`
-          <div className="ivs-pend-bar">
-            <b>산출 대기 ${pendingRuns.length}건</b>
-            <span className="ivs-dim">투입만 하고 아직 나온 것이 없는 실적 · 회수율에서는 빠져 있어요 · 나오면 눌러서 산출을 넣으세요</span>
-            <span className="ivs-pend-list">
-              ${pendingRuns.map((r) => html`<button type="button" key=${r.id} className="ivs-pend-chip" disabled=${!canEdit || !onUpdate}
-                onClick=${() => setEditTarget(r)}>
-                ${canEdit ? html`<${Pencil} size=${12} />` : null}
-                ${r.date.slice(5).replace("-", "/")} ${(processByKey[r.process] || {}).label || r.process} · 투입 ${fmtKg(r.inputKg || 0)}
-              </button>`)}
-            </span>
-          </div>` : null}
         ${viewRuns.length === 0 ? html`<div className="ivs-prod-empty">이 달 등록된 생산실적이 없어요.</div>` : html`
           <div className="ivs-table-wrap">
             <table className="ivs-table" style=${{ minWidth: 980 }}>
@@ -14795,9 +14764,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             </button>`}
                         </td>
                         <td className="ivs-mono">
-                          ${isPendingRun(r) ? html`<button type="button" className="ivs-pend-chip" disabled=${!canEdit || !onUpdate}
-                              title="아직 나온 것이 없는 실적이에요 — 눌러서 산출을 넣으세요" onClick=${() => setEditTarget(r)}>산출 대기</button>`
-                            : outs.length === 0 ? html`<span className="ivs-dim">-</span>`
+                          ${outs.length === 0 ? html`<span className="ivs-dim">-</span>`
                             : outs.map((o) => (isReOut(o) ? `${o.lotNo} (재투입)` : o.lotNo)).join(", ")}
                         </td>
                         ${OUTPUT_KINDS.map((k) => html`<td key=${k.key} className="ivs-mono ivs-right">${get(k.key) ? fmtKg(get(k.key)) : "-"}</td>`)}
@@ -14892,7 +14859,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   const proc = processByKey[run.process || "crush"] || FLOW_PROCESSES[0];
   const lotById = useMemo(() => new Map(lots.map((l) => [l.id, l])), [lots]);
   const [date, setDate] = useState(run.date);
-  // 산출일 — 새로 넣는 산출 Lot의 날짜 (Lot 번호 날짜 자리도). 산출 대기 실적이면 오늘, 아니면 작업일로 시작해요.
+  // 산출일 — 새로 넣는 산출 Lot의 날짜 (Lot 번호 날짜 자리도). 산출 없이 등록한 실적이면 오늘, 아니면 작업일로 시작해요.
   const [outDate, setOutDate] = useState(() => ((run.outputs || []).length === 0 ? localDateStr() : run.date));
   const [shift, setShift] = useState(run.shift || "day");
   const [workers, setWorkers] = useState(run.workers ? String(run.workers) : "");
@@ -15014,10 +14981,6 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
               <input className="ivs-input" value=${note} onChange=${(e) => setNote(e.target.value)} />
             <//>
           </div>
-          ${isPendingRun(run) && canAddOut ? html`<div className="ivs-section-hint ivs-pend-note">
-            <b>산출 대기</b> — 투입만 등록된 실적이에요. 나온 날짜를 <b>산출일</b>에 넣고 [산출 줄 추가]로 회수량을 넣으세요.
-            산출을 넣으면 그때부터 회수율에 들어가요.
-          </div>` : null}
           ${date !== run.date ? html`<div className="ivs-section-hint ivs-run-edit-warn">
             작업일을 바꿔도 이미 붙은 생산 Lot 번호는 그대로예요. 번호의 날짜도 바꾸려면 아래 생산 Lot 번호 칸에서 고치세요.
           </div>` : null}

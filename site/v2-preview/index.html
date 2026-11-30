@@ -746,8 +746,8 @@
 
   .ivs-donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .ivs-donut { flex-shrink: 0; }
-  .ivs-donut-value { font-size: 21px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
-  .ivs-donut-label { font-size: 10px; fill: var(--text-faint); }
+  .ivs-donut-value { font-size: 23px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
+  .ivs-donut-label { font-size: 11px; fill: var(--text-faint); }
   .ivs-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px;
     min-width: 190px; max-width: 360px; flex: 1 1 190px; }
   .ivs-legend-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto auto; align-items: center;
@@ -756,6 +756,14 @@
   .ivs-legend-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); }
   .ivs-legend-pct { font-weight: 650; font-variant-numeric: tabular-nums; }
   .ivs-legend-val { color: var(--text-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* 도넛 범례 — 톤 · % 순서, 글자 조금 크게, 모든 줄의 숫자 열을 맞춰요 */
+  .ivs-donut-wrap .ivs-legend { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 6px;
+    align-items: center; max-width: 400px; }
+  .ivs-donut-wrap .ivs-legend-row { display: contents; font-size: 13.5px; }
+  .ivs-donut-wrap .ivs-legend-dot { width: 10px; height: 10px; }
+  .ivs-donut-wrap .ivs-legend-name { font-size: 13.5px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.3; }
+  .ivs-donut-wrap .ivs-legend-val { font-size: 13.5px; font-weight: 650; color: var(--text); text-align: right; }
+  .ivs-donut-wrap .ivs-legend-pct { font-size: 13px; font-weight: 500; color: var(--text-faint); text-align: right; min-width: 3.6em; }
 
   .ivs-columns { display: flex; align-items: flex-end; gap: 4px; padding-top: 22px; }
   .ivs-column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 9px; }
@@ -12476,7 +12484,7 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
             <span className="ivs-section-hint">${fmtMin(totMin)} 기준</span>
           </div>
           <${DonutChart}
-            rows=${byMajor.map((m) => ({ label: m.key, value: m.min, color: dtMajorColor(m.key) }))}
+            rows=${byMajor.map((m) => ({ label: m.key, value: m.min, color: dtMajorColor(m.key) }))} fmt=${fmtMin}
             centerValue=${totMin > 0 ? (totMin / 60).toFixed(1) : "0"}
             centerLabel="시간 정지"
             emptyMsg="이 기간에 기록된 비가동이 없어요." />
@@ -17616,24 +17624,27 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
     return map;
   }, [moves]);
 
-  const snapshot = useMemo(() => {
+  // 그 날짜의 단계별 재고 — 이동 이력으로 그날 상태를 되살려 더해요.
+  const snapAt = useCallback((date) => {
     const stageTotals = Object.fromEntries(STAGES.map((s) => [s.key, 0]));
     lots.forEach((l) => {
       const lotMoves = movesByLot.get(l.id) || movesByLot.get(l.lotNo) || [];
-      const state = reconstructLotState(l, lotMoves, asOfDate);
+      const state = reconstructLotState(l, lotMoves, date);
       if (state) stageTotals[state.stage] = (stageTotals[state.stage] || 0) + state.qtyKg;
     });
     const inProgress = STAGES.filter((s) => !FINAL_STAGE_KEYS.includes(s.key)).reduce((s, st) => s + stageTotals[st.key], 0);
     const done = FINAL_STAGE_KEYS.reduce((s, k) => s + stageTotals[k], 0);
     return { stageTotals, inProgress, done };
-  }, [lots, movesByLot, asOfDate]);
+  }, [lots, movesByLot]);
+  const snapshot = useMemo(() => snapAt(asOfDate), [snapAt, asOfDate]);   // 월마감 스냅샷 (고른 달 말일)
+  const snapToday = useMemo(() => snapAt(todayStr), [snapAt, todayStr]);  // 현재고 기준 그래프 (오늘)
 
   // 그래프용 데이터 — 세로 막대는 공정 순서 그대로, 도넛은 재공(출하완료 제외) 구성비만.
   const stageChartRows = useMemo(() => STAGES.map((s) => ({
     key: s.key, label: s.label, color: s.color,
-    value: snapshot.stageTotals[s.key] || 0,
+    value: snapToday.stageTotals[s.key] || 0,
     sub: FINAL_STAGE_KEYS.includes(s.key) ? "최종" : null,
-  })), [snapshot]);
+  })), [snapToday]);
   const stageDonutRows = useMemo(() => stageChartRows.filter((r) => !FINAL_STAGE_KEYS.includes(r.key)), [stageChartRows]);
 
   // ---------- 카테고리별 현재고 (실시간, 재공 중) ----------
@@ -17774,6 +17785,54 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
         <${SummaryCard} label="출하대기" value=${fmtTon(readyKg)} unit="톤" />
       </div>
 
+      <div className="ivs-half-grid">
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">공정 순서대로 본 단계별 재고</h2>
+            <span className="ivs-section-hint">오늘(${todayStr}) · 단위 톤 · 출하완료는 누적</span>
+          </div>
+          <${ColumnChart} rows=${stageChartRows} />
+        </div>
+
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">재공 재고 구성비</h2>
+            <span className="ivs-section-hint">오늘(${todayStr}) · 출하완료 제외</span>
+          </div>
+          <${DonutChart}
+            rows=${stageDonutRows}
+            centerValue=${fmtTon(snapToday.inProgress)} centerLabel="톤 재공"
+            emptyMsg="지금 남아있는 재공 재고가 없어요."
+          />
+        </div>
+      </div>
+
+      <div className="ivs-half-grid">
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">카테고리별 현재고</h2>
+            <span className="ivs-section-hint">실시간 · 재공 중</span>
+          </div>
+          <${DonutChart}
+            rows=${categoryLive.map((c) => ({ key: c.key, label: c.label, color: c.color, value: c.kg }))}
+            centerLabel="톤 재공"
+            emptyMsg="재공 중인 재고가 없어요."
+          />
+        </div>
+
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">거래처별 현재고</h2>
+            <span className="ivs-section-hint">실시간 · 재공 중</span>
+          </div>
+          <${DonutChart}
+            rows=${top7(vendorLive).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
+            centerLabel="톤 · Top 7 합계"
+            emptyMsg="재공 중인 재고가 없어요."
+          />
+        </div>
+      </div>
+
       <div className="ivs-card">
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">재고상태 분석</h2>
@@ -17895,54 +17954,6 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
           로트 한 줄씩(단계 · 입고 Lot · 수량 · 입고일 순) 정리해서 내려줘요. 파일 이름에 기준일이 붙습니다.
           엑셀 파일(.xlsx)이라 더블클릭하면 바로 열리고, 한글이 깨지지 않아요.
         </p>
-      </div>
-
-      <div className="ivs-half-grid">
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">공정 순서대로 본 단계별 재고</h2>
-            <span className="ivs-section-hint">기준일 ${asOfDate} · 단위 톤</span>
-          </div>
-          <${ColumnChart} rows=${stageChartRows} />
-        </div>
-
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">재공 재고 구성비</h2>
-            <span className="ivs-section-hint">기준일 ${asOfDate} · 출하완료 제외</span>
-          </div>
-          <${DonutChart}
-            rows=${stageDonutRows}
-            centerValue=${fmtTon(snapshot.inProgress)} centerLabel="톤 재공"
-            emptyMsg="기준일에 남아있는 재공 재고가 없어요."
-          />
-        </div>
-      </div>
-
-      <div className="ivs-half-grid">
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">카테고리별 현재고</h2>
-            <span className="ivs-section-hint">실시간 · 재공 중</span>
-          </div>
-          <${DonutChart}
-            rows=${categoryLive.map((c) => ({ key: c.key, label: c.label, color: c.color, value: c.kg }))}
-            centerLabel="톤 재공"
-            emptyMsg="재공 중인 재고가 없어요."
-          />
-        </div>
-
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">거래처별 현재고</h2>
-            <span className="ivs-section-hint">실시간 · 재공 중</span>
-          </div>
-          <${DonutChart}
-            rows=${top7(vendorLive).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
-            centerLabel="톤 · Top 7 합계"
-            emptyMsg="재공 중인 재고가 없어요."
-          />
-        </div>
       </div>
 
       <div className="ivs-dash-band raw" style=${{ "--c": DASH_RAW_C }}>
@@ -18077,7 +18088,8 @@ function Donut({ rows, size = 176, thickness = 26, centerValue, centerLabel }) {
 }
 
 // 도넛 + 범례를 한 덩어리로. 값이 하나도 없으면 안내 문구만 보여줘요.
-function DonutChart({ rows, centerValue, centerLabel, emptyMsg = "표시할 데이터가 없어요." }) {
+// fmt = 범례 숫자 글자 (기본은 톤). 비가동처럼 분 단위인 그래프는 fmtMin을 넘겨요.
+function DonutChart({ rows, centerValue, centerLabel, emptyMsg = "표시할 데이터가 없어요.", fmt }) {
   const total = chartTotal(rows);
   if (total <= 0) return html`<div className="ivs-prod-empty center">${emptyMsg}</div>`;
   const shown = rows.filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
@@ -18089,8 +18101,8 @@ function DonutChart({ rows, centerValue, centerLabel, emptyMsg = "표시할 데�
           <li className="ivs-legend-row" key=${r.key}>
             <span className="ivs-legend-dot" style=${{ background: r.color }} />
             <span className="ivs-legend-name">${r.label}</span>
+            <span className="ivs-legend-val">${fmt ? fmt(r.value) : `${fmtTon(r.value)} 톤`}</span>
             <span className="ivs-legend-pct">${pctText(r.value, total)}</span>
-            <span className="ivs-legend-val">${fmtTon(r.value)} 톤</span>
           </li>
         `)}
       </ul>

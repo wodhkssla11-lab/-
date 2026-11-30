@@ -7326,6 +7326,9 @@ function printDocument(title, bodyHtml, hfOpt) {
   table.t th.io, table.t td.io { border-left: 2px solid #1B348F; }
   table.t th.in { background: #F3F4F6; } table.t th.out { background: #EEF2FA; }
   .lot { display: block; color: #6B7280; font-size: 7.5pt; font-family: "Consolas", "D2Coding", monospace; }
+  td.lotc { font-family: "Consolas", "D2Coding", monospace; font-size: 7pt; color: #374151; word-break: normal; overflow-wrap: anywhere; }
+  table.io10 th, table.io10 td { padding: 1.2mm 1.3mm; }
+  table.io10 td.proc { word-break: keep-all; }
   .cnt { display: inline-block; padding: 0 1.3mm; border-radius: 1mm; background: #EEF2FA; color: #1B348F; font-size: 7.5pt; font-weight: 700; }
 </style></head><body>${bodyHtml}</body></html>`;
   const f = document.createElement("iframe");
@@ -7547,8 +7550,9 @@ function runIoRows(runs, lots) {
     const m = new Map();
     list.forEach((x) => {
       const s = sideOf(x, run, isOut);
-      const g = m.get(s.item) || { ...s, kg: 0, n: 0 };
+      const g = m.get(s.item) || { ...s, kg: 0, n: 0, nos: [] };
       g.kg += Number(x.qtyKg) || 0; g.n += 1;
+      if (x.lotNo) g.nos.push(x.lotNo);
       m.set(s.item, g);
     });
     return Array.from(m.values());
@@ -7563,9 +7567,12 @@ function runIoRows(runs, lots) {
       const n = Math.max(gi.length, go.length, 1);
       const label = `${r.processLabel || proc.label || r.process || "-"}${r.rework ? " (재작업)" : ""}`;
       for (let i = 0; i < n; i++) {
+        // Lot 번호는 이어지는 연번을 묶어 짧게 (EC-CP-261125-25, 27~29)
         out.push({ date: r.date, runId: r.id, first: i === 0, process: label, shift: r.shift, crew: r.crew,
           inVendor: gi[i] ? gi[i].vendor : "", inItem: gi[i] ? gi[i].item : "", inKg: gi[i] ? gi[i].kg : null,
-          outVendor: go[i] ? go[i].vendor : "", outItem: go[i] ? go[i].item : "", outKg: go[i] ? go[i].kg : null });
+          inLots: gi[i] ? compressLotNos(gi[i].nos) : [],
+          outVendor: go[i] ? go[i].vendor : "", outItem: go[i] ? go[i].item : "", outKg: go[i] ? go[i].kg : null,
+          outLots: go[i] ? compressLotNos(go[i].nos) : [] });
       }
     });
   return out;
@@ -8312,15 +8319,17 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
     Array.from(dtBy.entries()).sort((a, b) => b[1].min - a[1].min).map(([k, g]) => [[esc(k), ""], [g.n, "n"], [kg(g.min), "n"], [pct(dtMin > 0 ? (g.min / dtMin) * 100 : null), "n"]]),
     [["합계", ""], [mDowns.length, "n"], [kg(dtMin), "n"], ["100%", "n"]]);
   const io = runIoRows(mRuns, lots);
+  // Lot 번호는 "-" 자리에서만 줄을 바꿔요 (숫자 중간에서 끊기지 않게)
+  const lotHtml = (list) => (list || []).map((x) => esc(x).replace(/-/g, "-<wbr>")).join("<br>");
   const ioT = io.length === 0 ? `<div class="empty">이 달에 등록된 생산실적이 없습니다.</div>`
-    : `<table class="t run"><colgroup>${[9, 10, 12, 19, 9, 12, 20, 9].map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
-      + `<th class="in">날짜</th><th class="in">공정</th><th class="in">투입업체</th><th class="in">투입품목</th><th class="in n">투입중량<br>(Kg)</th>`
-      + `<th class="out io">배출업체</th><th class="out">배출품명</th><th class="out n">배출중량<br>(Kg)</th></tr></thead><tbody>`
-      + io.map((r) => `<tr${r.first ? ' class="first"' : ""}><td>${r.first ? mmdd(r.date) : ""}</td><td>${r.first ? esc(r.process) : ""}</td>`
-        + `<td>${esc(r.inVendor)}</td><td>${esc(r.inItem)}</td><td class="n">${r.inKg == null ? "" : kg(r.inKg)}</td>`
-        + `<td class="io">${esc(r.outVendor)}</td><td>${esc(r.outItem)}</td><td class="n">${r.outKg == null ? "" : kg(r.outKg)}</td></tr>`).join("")
-      + `</tbody><tfoot><tr><td colspan="4">합계 ${mRuns.length}건</td><td class="n">${kg(io.reduce((a, r) => a + (r.inKg || 0), 0))}</td>`
-      + `<td class="io" colspan="2"></td><td class="n">${kg(io.reduce((a, r) => a + (r.outKg || 0), 0))}</td></tr></tfoot></table>`;
+    : `<table class="t run io10"><colgroup>${[5, 9.5, 7.5, 10.5, 16.5, 8, 8, 10.5, 16.5, 8].map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
+      + `<th class="in">날짜</th><th class="in">공정</th><th class="in">투입업체</th><th class="in">투입품목</th><th class="in">투입 Lot</th><th class="in n">투입중량<br>(Kg)</th>`
+      + `<th class="out io">배출업체</th><th class="out">배출품명</th><th class="out">생산 Lot</th><th class="out n">배출중량<br>(Kg)</th></tr></thead><tbody>`
+      + io.map((r) => `<tr${r.first ? ' class="first"' : ""}><td>${r.first ? mmdd(r.date) : ""}</td><td class="proc">${r.first ? esc(r.process) : ""}</td>`
+        + `<td>${esc(r.inVendor)}</td><td>${esc(r.inItem)}</td><td class="lotc">${lotHtml(r.inLots)}</td><td class="n">${r.inKg == null ? "" : kg(r.inKg)}</td>`
+        + `<td class="io">${esc(r.outVendor)}</td><td>${esc(r.outItem)}</td><td class="lotc">${lotHtml(r.outLots)}</td><td class="n">${r.outKg == null ? "" : kg(r.outKg)}</td></tr>`).join("")
+      + `</tbody><tfoot><tr><td colspan="5">합계 ${mRuns.length}건</td><td class="n">${kg(io.reduce((a, r) => a + (r.inKg || 0), 0))}</td>`
+      + `<td class="io" colspan="3"></td><td class="n">${kg(io.reduce((a, r) => a + (r.outKg || 0), 0))}</td></tr></tfoot></table>`;
   return `
 <div class="head">
   <div>
@@ -8348,15 +8357,20 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
 // (머리줄 색 — 투입은 남색, 배출은 주황. 날짜 · 공정을 줄마다 채워 두어 엑셀 필터로 바로 걸러 볼 수 있어요.)
 function ioSheet(name, title, sub, rows) {
   const H = (v, s) => ({ v, s });
-  const head = [H("날짜", "hdrNavy"), H("공정", "hdrNavy"), H("투입업체", "hdrNavy"), H("투입품목", "hdrNavy"), H("투입중량(kg)", "hdrNavy"),
-    H("배출업체", "hdrOrange"), H("배출품명", "hdrOrange"), H("배출중량(kg)", "hdrOrange")];
-  const data = rows.map((r) => [H(r.date, "txtC"), H(r.process, "txt"), H(r.inVendor, "txt"), H(r.inItem, "txt"), H(r.inKg == null ? "" : Math.round(r.inKg * 10) / 10, "num"),
-    H(r.outVendor, "txt"), H(r.outItem, "txt"), H(r.outKg == null ? "" : Math.round(r.outKg * 10) / 10, "num")]);
+  const head = [H("날짜", "hdrNavy"), H("공정", "hdrNavy"), H("투입업체", "hdrNavy"), H("투입품목", "hdrNavy"), H("투입 Lot", "hdrNavy"), H("투입중량(kg)", "hdrNavy"),
+    H("배출업체", "hdrOrange"), H("배출품명", "hdrOrange"), H("생산 Lot", "hdrOrange"), H("배출중량(kg)", "hdrOrange")];
+  const lots = (list) => (list || []).join(", ");
+  const data = rows.map((r) => [H(r.date, "txtC"), H(r.process, "txt"), H(r.inVendor, "txt"), H(r.inItem, "txt"), H(lots(r.inLots), "txt"),
+    H(r.inKg == null ? "" : Math.round(r.inKg * 10) / 10, "num"),
+    H(r.outVendor, "txt"), H(r.outItem, "txt"), H(lots(r.outLots), "txt"), H(r.outKg == null ? "" : Math.round(r.outKg * 10) / 10, "num")]);
   const sum = (k) => Math.round(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0) * 10) / 10;
-  const foot = [H(`합계 ${new Set(rows.map((r) => r.runId)).size}건`, "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H(sum("inKg"), "totNum"),
-    H("", "totTxt"), H("", "totTxt"), H(sum("outKg"), "totNum")];
+  const foot = [H(`합계 ${new Set(rows.map((r) => r.runId)).size}건`, "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H(sum("inKg"), "totNum"),
+    H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H(sum("outKg"), "totNum")];
+  // Lot 칸 너비는 가장 긴 Lot 글자에 맞춰요 (40칸에서 멈춤)
+  const lotW = (k) => Math.round(Math.min(40, Math.max(14, ...rows.map((r) => xlTextW(lots(r[k])) + 2))) * 10) / 10;
   return { name, rows: [[H(title, "title")], [H(sub, "note")], [], head, ...data, foot],
-    widths: [11, 14, 18, 30, 13, 18, 30, 13], freezeRow: 4, autoFilter: data.length ? `A4:H${4 + data.length}` : null, merges: ["A1:H1", "A2:H2"] };
+    widths: [11, 14, 18, 30, lotW("inLots"), 13, 18, 30, lotW("outLots"), 13], freezeRow: 4,
+    autoFilter: data.length ? `A4:J${4 + data.length}` : null, merges: ["A1:J1", "A2:J2"] };
 }
 function dailyReportXlsx({ date, runs, lots, settings }) {
   const rs = (runs || []).filter((r) => r.date === date);

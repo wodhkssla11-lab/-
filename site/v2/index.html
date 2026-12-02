@@ -267,6 +267,11 @@
   .ivs-filterbar { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 13px; margin-bottom: 14px; box-shadow: var(--shadow-sm); }
   .ivs-search { position: relative; margin-bottom: 11px; }
+  /* 재고현황: 검색칸 오른쪽에 엑셀 내보내기 — 아래 필터 줄은 필터만 */
+  .ivs-search-row { display: flex; gap: 8px; align-items: center; margin-bottom: 11px; }
+  .ivs-search-row .ivs-search { flex: 1; min-width: 0; margin-bottom: 0; }
+  .ivs-search-row > .ivs-btn { flex: none; }
+  @media (max-width: 640px) { .ivs-search-row { flex-wrap: wrap; } .ivs-search-row .ivs-search { flex-basis: 100%; } }
   .ivs-search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
   .ivs-search-input.ivs-search-input { width: 100%; padding-left: 36px; }
   .ivs-filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -9230,7 +9235,7 @@ function InventorySystem() {
 
   const [filters, setFilters] = useState({
     search: "", dateFrom: "", dateTo: "", year: "all",
-    tollingOnly: false, stage: "all", category: "all", cls: "all", status: "all",
+    tollingOnly: false, stage: "all", category: "all", cls: "all", status: "all", vendor: "all",
   });
   const [usage, setUsage] = useState(() => (LIVE_DATA && LIVE_DATA.usage) || {});
   const [downEq, setDownEq] = useState(null); // 가동율 화면에서 눌러 들어온 설비 — 비가동 현황이 이 설비만 봐요
@@ -9992,6 +9997,30 @@ function InventorySystem() {
   const stockSum = useMemo(() => stockSummary(stockItems), [stockItems]);
   const stockTopRisk = useMemo(() => topRiskGroup(stockItems), [stockItems]);
 
+  // 거래처 필터 목록 — 재고현황 표에 보이는 로트(투입돼 닫힌 로트 제외)의 거래처만, 기준정보 거래처 순서대로
+  const vendorOpts = useMemo(() => {
+    const cnt = new Map();
+    let none = 0;
+    lots.forEach((l) => {
+      if (l.closed) return;
+      const v = (l.vendor || "").trim();
+      if (!v) { none += 1; return; }
+      cnt.set(v, (cnt.get(v) || 0) + 1);
+    });
+    const order = new Map((master.vendors || []).map((v, i) => [v.name, i]));
+    const names = [...cnt.keys()].sort((a, b) => {
+      const ia = order.has(a) ? order.get(a) : 1e9, ib = order.has(b) ? order.get(b) : 1e9;
+      return ia !== ib ? ia - ib : a.localeCompare(b, "ko");
+    });
+    return { names, cnt, none };
+  }, [lots, master]);
+  // 선택해 둔 거래처가 목록에서 사라지면(마지막 로트 삭제 등) 전체로 되돌려요
+  useEffect(() => {
+    if (filters.vendor === "all") return;
+    const ok = filters.vendor === "__none" ? vendorOpts.none > 0 : vendorOpts.cnt.has(filters.vendor);
+    if (!ok) setFilters((f) => ({ ...f, vendor: "all" }));
+  }, [vendorOpts, filters.vendor]);
+
   const filtered = useMemo(() => {
     const words = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let rows = lots.filter((l) => {
@@ -10008,6 +10037,8 @@ function InventorySystem() {
       if (filters.stage !== "all" && l.stage !== filters.stage) return false;
       if (filters.category !== "all" && l.categoryId !== filters.category) return false;
       if (filters.cls !== "all" && lotClassKeyOf(l) !== filters.cls) return false;
+      // 거래처 — "__none"은 거래처가 비어 있는 로트
+      if (filters.vendor !== "all" && ((l.vendor || "").trim() || "__none") !== filters.vendor) return false;
       if (filters.status !== "all") {
         const st = stockById.get(l.id);
         if (!st || st.status.key !== filters.status) return false;
@@ -10041,7 +10072,7 @@ function InventorySystem() {
   useEffect(() => { setPage(1); }, [filters, sort, pageSize]);
 
   const resetFilters = () =>
-    setFilters({ search: "", dateFrom: "", dateTo: "", year: "all", tollingOnly: false, stage: "all", category: "all", cls: "all", status: "all" });
+    setFilters({ search: "", dateFrom: "", dateTo: "", year: "all", tollingOnly: false, stage: "all", category: "all", cls: "all", status: "all", vendor: "all" });
 
   const toggleSort = (key) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
@@ -10469,14 +10500,17 @@ function InventorySystem() {
         </div>
 
         <div className="ivs-filterbar">
-          <div className="ivs-search">
-            <${Search} size=${15} className="ivs-search-icon" />
-            <input
-              className="ivs-input ivs-search-input"
-              placeholder="검색: 여러 단어 입력 시 모두 포함된 것만"
-              value=${filters.search}
-              onChange=${(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
-            />
+          <div className="ivs-search-row">
+            <div className="ivs-search">
+              <${Search} size=${15} className="ivs-search-icon" />
+              <input
+                className="ivs-input ivs-search-input"
+                placeholder="검색: 여러 단어 입력 시 모두 포함된 것만"
+                value=${filters.search}
+                onChange=${(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+              />
+            </div>
+            <button className="ivs-btn" onClick=${exportCsv}><${Download} size=${13} /> 엑셀로 내보내기</button>
           </div>
           <div className="ivs-filter-row">
             <div className="ivs-daterange">
@@ -10501,6 +10535,12 @@ function InventorySystem() {
               <option value="all">전체 단계</option>
               ${STAGES.map((s) => html`<option key=${s.key} value=${s.key}>${s.label}</option>`)}
             </select>
+            <select className="ivs-select ivs-vendor-filter" value=${filters.vendor} title="거래처별로 보기"
+              onChange=${(e) => setFilters((f) => ({ ...f, vendor: e.target.value }))}>
+              <option value="all">전체 거래처</option>
+              ${vendorOpts.names.map((v) => html`<option key=${v} value=${v}>${v} (${vendorOpts.cnt.get(v)})</option>`)}
+              ${vendorOpts.none > 0 && html`<option value="__none">(거래처 없음) (${vendorOpts.none})</option>`}
+            </select>
             <select className="ivs-select" value=${filters.category}
               onChange=${(e) => setFilters((f) => ({ ...f, category: e.target.value }))}>
               <option value="all">전체 카테고리</option>
@@ -10517,8 +10557,6 @@ function InventorySystem() {
               ${STOCK_STATUS.map((st) => html`<option key=${st.key} value=${st.key}>${st.label}</option>`)}
             </select>
             <button className="ivs-btn" onClick=${resetFilters}><${RotateCcw} size=${13} /> 필터 초기화</button>
-            <div className="ivs-spacer" />
-            <button className="ivs-btn" onClick=${exportCsv}><${Download} size=${13} /> 엑셀로 내보내기</button>
           </div>
         </div>
 

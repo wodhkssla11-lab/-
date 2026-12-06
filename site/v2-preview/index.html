@@ -7385,6 +7385,9 @@ function printDocument(title, bodyHtml, hfOpt) {
   table.ship tr.subt td { background: #F5F7FB; font-weight: 600; color: #374151; font-size: 8pt; }
   .halves { display: flex; gap: 6mm; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
   .halves .half { flex: 1; min-width: 0; }
+  .kpi.kpi-names { flex: 1.6; }
+  .kpi.kpi-names b { font-size: 9.5pt; line-height: 1.45; letter-spacing: 0; }
+  .kpi.kpi-names .nm { white-space: nowrap; font-style: normal; } /* "SK온(주)" · "Al-chip"처럼 이름 중간에서 줄이 바뀌지 않게 */
   table.run.dly th, table.run.dly td { padding-left: 1.3mm; padding-right: 1.3mm; }
   table.run.dly td.vd { font-size: 7pt; }
   table.run.dly .lot { font-size: 7pt; }
@@ -8548,20 +8551,23 @@ function shipListHtml({ items, from, to, filterText, settings }) {
   const sumT = (title, list) => `<div class="half"><h2>${title}</h2><table class="t"><thead><tr><th>${title.replace("별 합계", "")}</th><th class="n">건수</th><th class="n">중량(Kg)</th><th class="n">비중</th></tr></thead>`
     + `<tbody>${list.map((g) => `<tr><td>${esc(g.key)}</td><td class="n">${g.n}</td><td class="n">${kg(g.kg)}</td><td class="n">${total > 0 ? ((g.kg / total) * 100).toFixed(1) : "0.0"}%</td></tr>`).join("")}</tbody>`
     + `<tfoot><tr><td>합계</td><td class="n">${items.length}</td><td class="n">${kg(total)}</td><td class="n">100%</td></tr></tfoot></table></div>`;
-  const period = from === to ? from : `${from} ~ ${to}`;
+  // 출하 품목 · 거래처 명 — 실제 이름을 나열해요 (많은 순)
+  const catNames = shipListTotals(items, shipCatOf).map((g) => g.key);
+  const venNames = shipListTotals(items, (l) => l.vendor || "-").map((g) => g.key);
+  // 이름 안에서는 줄을 바꾸지 않고("Al-chip"), "·" 뒤에서만 바꿔요
+  const names = (list) => (list.length ? list.map((n) => `<i class="nm">${esc(n)}</i>`).join("&nbsp;· ") : "-");
   return `
 <div class="head">
   <div>
     <h1>출하 리스트</h1>
-    <p class="sub">${esc(settings && settings.title || "리사이클링팀")} · 출하일 ${esc(period)}${filterText ? ` · ${esc(filterText)}` : ""}</p>
   </div>
   <table class="sign"><tr><td class="h">작성</td><td class="h">검토</td><td class="h">승인</td></tr><tr><td></td><td></td><td></td></tr></table>
 </div>
 <div class="kpis">
   <div class="kpi"><span>출하 Lot</span><b>${items.length}건</b></div>
   <div class="kpi"><span>출하 중량</span><b>${(total / 1000).toFixed(2)} 톤</b></div>
-  <div class="kpi"><span>출하일 수</span><b>${groups.length}일</b></div>
-  <div class="kpi"><span>거래처</span><b>${new Set(items.map((x) => x.lot.vendor || "-")).size}곳</b></div>
+  <div class="kpi kpi-names"><span>출하 품목</span><b>${names(catNames)}</b></div>
+  <div class="kpi kpi-names"><span>거래처 명</span><b>${names(venNames)}</b></div>
 </div>
 <h2>출하 내역 (${items.length}건)</h2>${mainT}
 ${items.length ? `<div class="halves">${sumT("품목별 합계", shipListTotals(items, shipCatOf))}${sumT("거래처별 합계", shipListTotals(items, (l) => l.vendor || "-"))}</div>` : ""}`;
@@ -8586,11 +8592,10 @@ function shipListSheet({ items, from, to, filterText, settings }) {
   const total = Math.round(items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0) * 10) / 10;
   const foot = [H(`합계 ${items.length}건`, "totTxt"), ...Array(7).fill(0).map(() => H("", "totTxt")), H(total, "totNum1"), H("", "totTxt")];
   const period = from === to ? from : `${from} ~ ${to}`;
-  const sub = `${(settings && settings.title) || "리사이클링팀"} · 출하일 ${period}${filterText ? ` · ${filterText}` : ""} · ${items.length}건 · ${total.toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kg`;
-  const merges = ["A1:J1", "A2:J2"];
+  const merges = ["A1:J1"];
   let rIdx = 5; groups.forEach(([, list]) => { rIdx += list.length; if (groups.length > 1) { merges.push(`A${rIdx}:H${rIdx}`); rIdx += 1; } });
   merges.push(`A${rIdx}:H${rIdx}`);
-  const sheet1 = { name: "출하 리스트", rows: [[H("출하 리스트", "title")], [H(sub, "note")], [], head.map((h) => H(h, "hdrNavy")), ...data, foot],
+  const sheet1 = { name: "출하 리스트", rows: [[H("출하 리스트", "title")], [], [], head.map((h) => H(h, "hdrNavy")), ...data, foot],
     widths: xlAutoWidths(head, plain, { filter: true, wide: ["비고"] }), freezeRow: 4,
     autoFilter: plain.length ? `A4:J${4 + data.length}` : null, merges };
   const sumRows = (list) => list.map((g) => [H(g.key, "txt"), H(g.n, "num"), H(Math.round(g.kg * 10) / 10, "num1"), H(total > 0 ? Math.round((g.kg / total) * 1000) / 1000 : 0, "pct")]);
@@ -8598,8 +8603,8 @@ function shipListSheet({ items, from, to, filterText, settings }) {
   const sh = ["구분", "건수", "중량(Kg)", "비중"].map((h) => H(h, "hdrNavy"));
   const tot = [H("합계", "totTxt"), H(items.length, "totNum"), H(total, "totNum1"), H(items.length ? 1 : 0, "totPct")];
   const sheet2 = { name: "품목·거래처 합계", widths: [26, 9, 14, 9],
-    rows: [[H(`출하 합계 — ${period}`, "title")], [H(sub, "note")], [], [H("▶ 품목별", "grpTxt")], sh, ...sumRows(cat), tot, [], [H("▶ 거래처별", "grpTxt")], sh, ...sumRows(ven), tot],
-    merges: ["A1:D1", "A2:D2"] };
+    rows: [[H("출하 합계", "title")], [], [], [H("▶ 품목별", "grpTxt")], sh, ...sumRows(cat), tot, [], [H("▶ 거래처별", "grpTxt")], sh, ...sumRows(ven), tot],
+    merges: ["A1:D1"] };
   return [sheet1, sheet2];
 }
 function dailyReportXlsx({ date, runs, lots, settings }) {

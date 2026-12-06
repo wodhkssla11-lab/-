@@ -8508,7 +8508,7 @@ function ioSheet(name, title, sub, rows) {
 // items = [{ lot, date }] (date = 출하일), 정렬: 출하일 → 거래처 → Lot 번호
 function shipListGroups(items) {
   const byDate = new Map();
-  items.forEach((x) => { const g = byDate.get(x.date) || []; g.push(x); byDate.set(x.date, g); });
+  items.slice().sort(shipListOrder).forEach((x) => { const g = byDate.get(x.date) || []; g.push(x); byDate.set(x.date, g); });
   return Array.from(byDate.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 }
 function shipListTotals(items, keyOf) {
@@ -12115,6 +12115,13 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
 }
 
 // 고른 Lot을 한 번에 출하완료로 — 표에서 체크한 뒤 "출하완료"를 누르면 여기로 와요.
+// 출하 리스트 정렬 — 출하일 → 그 Lot의 날짜(입고일 · 생산일) → Lot 번호 순. 모두 오래된 것부터.
+const shipListOrder = (a, b) => {
+  const c = (x, y) => (x === y ? 0 : x < y ? -1 : 1);
+  return c(a.date || "", b.date || "")
+    || c(a.lot.receivedDate || "", b.lot.receivedDate || "")
+    || String(a.lot.lotNo || "").localeCompare(String(b.lot.lotNo || ""), "en", { numeric: true });
+};
 // 중량 소수 첫째 자리 고정 (예: 2,600.0 Kg) — 출하 리스트
 const fmtKg1 = (n) => (n == null ? "-" : `${(Math.round((Number(n) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Kg`);
 // 출하 리스트 — 출하일 기간 · 거래처 · 품목으로 골라 보고, 인쇄 · PDF · 엑셀로 내보내요.
@@ -12133,8 +12140,7 @@ function ShipListModal({ items, settings, onClose }) {
   const cats = useMemo(() => Array.from(new Set(inRange.map((x) => shipCatOf(x.lot)))).sort((a, b) => a.localeCompare(b, "ko")), [inRange]);
   const list = useMemo(() => inRange
     .filter((x) => (vendor === "all" || (x.lot.vendor || "-") === vendor) && (cat === "all" || shipCatOf(x.lot) === cat))
-    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1)
-      : String(a.lot.vendor || "").localeCompare(String(b.lot.vendor || ""), "ko") || String(a.lot.lotNo || "").localeCompare(String(b.lot.lotNo || ""), "en", { numeric: true }))),
+    .sort(shipListOrder),
   [inRange, vendor, cat]);
   const totalKg = list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
   const filterText = [vendor !== "all" ? `거래처 ${vendor}` : "", cat !== "all" ? `품목 ${cat}` : ""].filter(Boolean).join(" · ");

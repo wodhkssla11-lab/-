@@ -15318,25 +15318,58 @@ function MismatchConfirmModal({ proc, lots, onCancel, onConfirm }) {
 }
 
 // 이전 lot 조회 — 공정 탭을 누르면 그 공정의 대기 Lot으로 바뀌어요 (창은 닫히지 않아요).
+// 이전 lot 조회 정렬 — 창을 닫았다 다시 열어도 마지막에 고른 정렬을 그대로 써요 (새로고침하면 입고일 최신순).
+let lotPickSortMem = { key: "receivedDate", dir: "desc" };
+const LOT_PICK_SORT = {
+  lotNo: (l) => l.lotNo || "",
+  item: (l) => `${l.code || ""} ${l.name || ""}`.trim(),
+  vendor: (l) => (l.vendor || "").trim(),
+  stage: (l) => { const i = STAGES.findIndex((s) => s.key === l.stage); return i < 0 ? 999 : i; },
+  cls: (l) => (l.origin === "production" ? 1 : 0),
+  receivedDate: (l) => l.receivedDate || "",
+  qtyKg: (l) => Number(l.qtyKg) || 0,
+};
+function sortLotPick(list, sort) {
+  const get = LOT_PICK_SORT[sort.key] || LOT_PICK_SORT.receivedDate;
+  const dir = sort.dir === "asc" ? 1 : -1;
+  const cmp = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b
+    : String(a).localeCompare(String(b), "en", { numeric: true })); // 엑셀처럼 숫자 → 영문 → 한글 순
+  return list.slice().sort((a, b) => {
+    const av = get(a), bv = get(b);
+    // 빈 값(거래처 없음 등)은 오름·내림 상관없이 맨 뒤로
+    if (av === "" && bv !== "") return 1;
+    if (bv === "" && av !== "") return -1;
+    const d = cmp(av, bv) * dir;
+    if (d) return d;
+    // 같은 값끼리는 입고일 최신순 → Lot 번호순으로 늘 같은 순서가 되게
+    return cmp(b.receivedDate || "", a.receivedDate || "") || cmp(a.lotNo || "", b.lotNo || "");
+  });
+}
+
 function LotPickerModal({ lots, proc, selected, onToggle, onSetSelected, onClose }) {
   const [tab, setTab] = useState(proc.key);
   const [q, setQ] = useState("");
+  const [sort, setSortState] = useState(() => lotPickSortMem);
+  const setSort = (v) => { lotPickSortMem = v; setSortState(v); };
+  // 같은 머리글을 다시 누르면 방향만 바꿔요. 새 머리글은 글자는 오름차순, 날짜·중량은 큰 값(최신)부터.
+  const toggleSort = (key) => setSort(sort.key === key
+    ? { key, dir: sort.dir === "asc" ? "desc" : "asc" }
+    : { key, dir: key === "receivedDate" || key === "qtyKg" ? "desc" : "asc" });
   // "rework" 탭은 이미 끝나 출하대기에 선 Lot 이에요 — 규격을 벗어나 다시 파쇄·분쇄·건조할 때 여기서 골라요.
   const REWORK = { key: "rework", label: "재작업", from: ["usable"], to: "usable", route: proc.route };
   const view = tab === "rework" ? REWORK : (processByKey[tab] || proc);
   const pool = useMemo(
-    () => lots.filter((l) => !l.closed && view.from.includes(l.stage))
-      .sort((a, b) => (a.receivedDate < b.receivedDate ? 1 : -1)),
+    () => lots.filter((l) => !l.closed && view.from.includes(l.stage)),
     [lots, view.key]);
   const rows = useMemo(() => {
     const w = q.trim().toLowerCase();
-    if (!w) return pool;
-    return pool.filter((l) => [l.lotNo, l.code, l.name, l.vendor].join(" ").toLowerCase().includes(w));
-  }, [pool, q]);
+    const hit = w ? pool.filter((l) => [l.lotNo, l.code, l.name, l.vendor].join(" ").toLowerCase().includes(w)) : pool;
+    return sortLotPick(hit, sort);
+  }, [pool, q, sort]);
   // 대기 Lot이 수천 건이면 한 번에 다 그리느라 창이 멈춰서, 200건씩 끊어 보여주고 "더 보기"로 늘려요.
   const STEP = 200;
   const [limit, setLimit] = useState(STEP);
-  useEffect(() => { setLimit(STEP); }, [tab, q]);
+  useEffect(() => { setLimit(STEP); }, [tab, q, sort]);
   const shown = useMemo(() => rows.slice(0, limit), [rows, limit]);
   const selSet = useMemo(() => new Set(selected), [selected]);
   const pickedKg = lots.filter((l) => selSet.has(l.id)).reduce((a, l) => a + (Number(l.qtyKg) || 0), 0);
@@ -15393,8 +15426,13 @@ function LotPickerModal({ lots, proc, selected, onToggle, onSetSelected, onClose
                     <input type="checkbox" checked=${allShown} onChange=${toggleAll}
                       title=${`표시된 ${shown.length}건 전체 선택`} />
                   </th>
-                  <th>Lot 번호</th><th>품목</th><th>거래처</th>
-                  <th>현재공정</th><th>구분</th><th>입고일</th><th className="ivs-right">중량(Kg)</th>
+                  <${Th} label="Lot 번호" sortKey="lotNo" sort=${sort} onSort=${toggleSort} />
+                  <${Th} label="품목" sortKey="item" sort=${sort} onSort=${toggleSort} />
+                  <${Th} label="거래처" sortKey="vendor" sort=${sort} onSort=${toggleSort} />
+                  <${Th} label="현재공정" sortKey="stage" sort=${sort} onSort=${toggleSort} />
+                  <${Th} label="구분" sortKey="cls" sort=${sort} onSort=${toggleSort} />
+                  <${Th} label="입고일" sortKey="receivedDate" sort=${sort} onSort=${toggleSort} />
+                  <${Th} label="중량(Kg)" sortKey="qtyKg" sort=${sort} onSort=${toggleSort} align="right" />
                 </tr>
               </thead>
               <tbody>

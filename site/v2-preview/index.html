@@ -7891,7 +7891,7 @@ const recoveryPeriodLabel = (p, gran) => (gran === "day" ? `${Number(p.slice(8))
 const XB_STYLES = ["", "hdr", "title", "hdrNavy", "hdrOrange", "txt", "num", "pct", "totTxt", "totNum", "totPct", "hdrGray", "note", "sumNum", "sumPct", "txtC", "grpTxt",
   "tagIn", "tagOut", "tagRate", "nameC", "procC", "inLbl", "inNum", "inSum", "outLbl", "outNum", "outSum", "rateLbl", "ratePct", "rateSum", "totName", "inNumB", "outNumB", "hdrBand", "secTitle",
   "hdrRaw", "secRaw", "totTxtRaw", "totNumRaw", "totPctRaw", "hdrStock",
-  "hdrStockD", "hdrRawD", "secStockD", "secRawD", "totTxtStockD", "totNumStockD", "totPctStockD", "totTxtRawD", "totNumRawD", "totPctRawD", "titleD"];
+  "hdrStockD", "hdrRawD", "secStockD", "secRawD", "totTxtStockD", "totNumStockD", "totPctStockD", "totTxtRawD", "totNumRawD", "totPctRawD", "titleD", "num1", "totNum1", "sumNum1"];
 // 시트 색 갈래 — theme을 주면 그 시트의 머리 · 표 제목 · 합계 줄 색이 바뀌고 시트 탭에도 색이 들어가요.
 //   stock(현재고) 파랑 · raw(원재료 입고) 호박색. 재고집계 화면의 두 갈래 색과 같아요.
 const XB_THEMES = {
@@ -7903,7 +7903,7 @@ const XB_THEMES = {
 };
 const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-  `<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>` +
+  `<numFmts count="2"><numFmt numFmtId="164" formatCode="0.0%"/><numFmt numFmtId="165" formatCode="#,##0.0"/></numFmts>` +
   `<fonts count="13"><font><sz val="10"/><name val="맑은 고딕"/></font>` +
   `<font><b/><sz val="10"/><name val="맑은 고딕"/></font>` +
   `<font><b/><sz val="14"/><name val="맑은 고딕"/></font>` +
@@ -7930,7 +7930,7 @@ const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<borders count="2"><border/><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right>` +
   `<top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="53">` +
+  `<cellXfs count="56">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +                                               // 0 기본
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 1 hdr
   `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +                                   // 2 title
@@ -7987,6 +7987,10 @@ const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<xf numFmtId="3" fontId="1" fillId="18" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 50 totNumRawD
   `<xf numFmtId="164" fontId="1" fillId="18" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 51 totPctRawD
   `<xf numFmtId="0" fontId="12" fillId="0" borderId="0" xfId="0" applyFont="1"/>` + // 52 titleD (집계 시트 제목)
+  // 53~55 소수 첫째 자리 중량 (#,##0.0) — 출하 리스트
+  `<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>` + // 53 num1
+  `<xf numFmtId="165" fontId="1" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 54 totNum1
+  `<xf numFmtId="165" fontId="1" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 55 sumNum1
   `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 function xbSheetXml(sh) {
   const th = XB_THEMES[sh.theme] || null;
@@ -8512,7 +8516,8 @@ function shipListTotals(items, keyOf) {
 }
 const shipCatOf = (l) => (categoryById[l.categoryId] || {}).label || l.name || l.code || "-";
 function shipListHtml({ items, from, to, filterText, settings }) {
-  const kg = (v) => `${Math.round(Number(v) || 0).toLocaleString("ko-KR")}`;
+  // 중량은 소수 첫째 자리까지 (예: 2,600.0)
+  const kg = (v) => (Math.round((Number(v) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const total = items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
   const groups = shipListGroups(items);
   // 열: No · 출하일 · Lot 번호 · 품목코드 · 품목명 · 거래처 · 출고지 · 중량 · 비고 (A4 세로 703px)
@@ -8571,27 +8576,27 @@ function shipListSheet({ items, from, to, filterText, settings }) {
       const l = x.lot; no += 1;
       const r = [no, d, l.lotNo || "", l.code || "", l.name || "", shipCatOf(l), l.vendor || "", l.shipLoc || "", Math.round((Number(l.qtyKg) || 0) * 10) / 10, l.note || ""];
       plain.push(r);
-      data.push(r.map((v, i) => H(v, i === 8 ? "num" : i <= 1 ? "txtC" : "txt")));
+      data.push(r.map((v, i) => H(v, i === 8 ? "num1" : i <= 1 ? "txtC" : "txt")));
     });
     if (groups.length > 1) {
       const sub = Math.round(list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0) * 10) / 10;
-      data.push([H(`${d} 소계 · ${list.length}건`, "grpTxt"), ...Array(7).fill(0).map(() => H("", "grpTxt")), H(sub, "sumNum"), H("", "grpTxt")]);
+      data.push([H(`${d} 소계 · ${list.length}건`, "grpTxt"), ...Array(7).fill(0).map(() => H("", "grpTxt")), H(sub, "sumNum1"), H("", "grpTxt")]);
     }
   });
   const total = Math.round(items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0) * 10) / 10;
-  const foot = [H(`합계 ${items.length}건`, "totTxt"), ...Array(7).fill(0).map(() => H("", "totTxt")), H(total, "totNum"), H("", "totTxt")];
+  const foot = [H(`합계 ${items.length}건`, "totTxt"), ...Array(7).fill(0).map(() => H("", "totTxt")), H(total, "totNum1"), H("", "totTxt")];
   const period = from === to ? from : `${from} ~ ${to}`;
-  const sub = `${(settings && settings.title) || "리사이클링팀"} · 출하일 ${period}${filterText ? ` · ${filterText}` : ""} · ${items.length}건 · ${total.toLocaleString("ko-KR")} kg`;
+  const sub = `${(settings && settings.title) || "리사이클링팀"} · 출하일 ${period}${filterText ? ` · ${filterText}` : ""} · ${items.length}건 · ${total.toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kg`;
   const merges = ["A1:J1", "A2:J2"];
   let rIdx = 5; groups.forEach(([, list]) => { rIdx += list.length; if (groups.length > 1) { merges.push(`A${rIdx}:H${rIdx}`); rIdx += 1; } });
   merges.push(`A${rIdx}:H${rIdx}`);
   const sheet1 = { name: "출하 리스트", rows: [[H("출하 리스트", "title")], [H(sub, "note")], [], head.map((h) => H(h, "hdrNavy")), ...data, foot],
     widths: xlAutoWidths(head, plain, { filter: true, wide: ["비고"] }), freezeRow: 4,
     autoFilter: plain.length ? `A4:J${4 + data.length}` : null, merges };
-  const sumRows = (list) => list.map((g) => [H(g.key, "txt"), H(g.n, "num"), H(Math.round(g.kg * 10) / 10, "num"), H(total > 0 ? Math.round((g.kg / total) * 1000) / 1000 : 0, "pct")]);
+  const sumRows = (list) => list.map((g) => [H(g.key, "txt"), H(g.n, "num"), H(Math.round(g.kg * 10) / 10, "num1"), H(total > 0 ? Math.round((g.kg / total) * 1000) / 1000 : 0, "pct")]);
   const cat = shipListTotals(items, shipCatOf), ven = shipListTotals(items, (l) => l.vendor || "-");
   const sh = ["구분", "건수", "중량(Kg)", "비중"].map((h) => H(h, "hdrNavy"));
-  const tot = [H("합계", "totTxt"), H(items.length, "totNum"), H(total, "totNum"), H(items.length ? 1 : 0, "totPct")];
+  const tot = [H("합계", "totTxt"), H(items.length, "totNum"), H(total, "totNum1"), H(items.length ? 1 : 0, "totPct")];
   const sheet2 = { name: "품목·거래처 합계", widths: [26, 9, 14, 9],
     rows: [[H(`출하 합계 — ${period}`, "title")], [H(sub, "note")], [], [H("▶ 품목별", "grpTxt")], sh, ...sumRows(cat), tot, [], [H("▶ 거래처별", "grpTxt")], sh, ...sumRows(ven), tot],
     merges: ["A1:D1", "A2:D2"] };
@@ -12106,6 +12111,8 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
 }
 
 // 고른 Lot을 한 번에 출하완료로 — 표에서 체크한 뒤 "출하완료"를 누르면 여기로 와요.
+// 중량 소수 첫째 자리 고정 (예: 2,600.0 Kg) — 출하 리스트
+const fmtKg1 = (n) => (n == null ? "-" : `${(Math.round((Number(n) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Kg`);
 // 출하 리스트 — 출하일 기간 · 거래처 · 품목으로 골라 보고, 인쇄 · PDF · 엑셀로 내보내요.
 function ShipListModal({ items, settings, onClose }) {
   const today = localDateStr();
@@ -12158,7 +12165,7 @@ function ShipListModal({ items, settings, onClose }) {
             </select>
           </div>
           <div className="ivs-shiplist-sum">
-            출하일 <b>${period || "-"}</b> · <b>${list.length}</b>건 · <b>${fmtKg(totalKg)}</b>
+            출하일 <b>${period || "-"}</b> · <b>${list.length}</b>건 · <b>${fmtKg1(totalKg)}</b>
             ${filterText ? html` · <span className="ivs-dim">${filterText}</span>` : null}
           </div>
           <div className="ivs-table-wrap" style=${{ maxHeight: "max(260px, calc(88vh - 330px))" }}>
@@ -12173,7 +12180,7 @@ function ShipListModal({ items, settings, onClose }) {
                     <td>${x.lot.name}</td>
                     <td>${x.lot.vendor || "-"}</td>
                     <td>${x.lot.shipLoc || "-"}</td>
-                    <td className="ivs-mono ivs-right">${fmtKg(x.lot.qtyKg)}</td>
+                    <td className="ivs-mono ivs-right">${fmtKg1(x.lot.qtyKg)}</td>
                     <td className="ivs-shiplist-note" title=${x.lot.note || ""}>${x.lot.note || ""}</td>
                   </tr>`)}
               </tbody>

@@ -1366,6 +1366,10 @@
   .ivs-run-kind { flex-wrap: wrap; row-gap: 4px; }
   .ivs-run-kind > .ivs-dim { flex-basis: 100%; white-space: normal; word-break: keep-all; }
   .ivs-run-edit .ivs-run-store { min-width: 196px; }
+  /* 실적 수정 창 — 기본 표 최소 너비(1080px)가 창 안쪽(1060px)보다 넓어 옆으로 20px 밀리던 것을 풀어요 */
+  .ivs-run-edit .ivs-table { min-width: 0; }
+  .ivs-modal-xl.ivs-run-edit { max-width: 1240px; }
+  .ivs-run-edit .ivs-input.ivs-outnote-input { min-width: 170px; }
   .ivs-re-note { font-size: 11px; color: #D97706; white-space: nowrap; }
   .ivs-hol-list { max-height: 340px; }
   .ivs-hol-past td { opacity: 0.45; }
@@ -1795,6 +1799,18 @@
   .ivs-input.ivs-lotno-input { min-width: 30ch; }
   .ivs-input.ivs-qty-input { width: 100px; min-width: 100px; }
   .ivs-input.ivs-tag-input { width: 104px; min-width: 104px; }
+  .ivs-input.ivs-outnote-input { width: 100%; min-width: 100px; display: block; resize: none; overflow: hidden;
+    field-sizing: content; height: auto; line-height: 18px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+  /* 산출 표 — 비고 칸이 늘어난 만큼 칸 사이 여백을 줄여 1440 화면에서도 옆으로 넘치지 않게 */
+  .ivs-table.ivs-outtable th, .ivs-table.ivs-outtable td { padding-left: 5px; padding-right: 5px; }
+  .ivs-table.ivs-outtable th:first-child, .ivs-table.ivs-outtable td:first-child { padding-left: 10px; }
+  .ivs-table.ivs-outtable td.ivs-outkind-cell { width: 140px; min-width: 140px; max-width: 140px; }
+  .ivs-table.ivs-outtable .ivs-input.ivs-tag-input { width: 84px; min-width: 84px; }
+  .ivs-table.ivs-outtable .ivs-input.ivs-outnote-input { min-width: 90px; }
+  .ivs-table.ivs-outtable .ivs-input.ivs-qty-input { width: 96px; min-width: 96px; }
+  .ivs-table.ivs-outtable .ivs-input.ivs-lotno-input { min-width: 28ch; }
+  .ivs-select.ivs-outshift-sel { width: 64px; min-width: 64px; padding-left: 8px; padding-right: 2px; }
+  .ivs-select.ivs-outshift-sel.night { color: var(--accent); font-weight: 600; }
   .ivs-chip-btn { cursor: pointer; font: inherit; }
   .ivs-chip-btn:hover { border-color: var(--accent); color: var(--accent); }
   .ivs-lot-note { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -7561,7 +7577,9 @@ function runIoRows(runs, lots) {
     const c = categoryById[l.categoryId] || categoryById[x.categoryId] || (k ? categoryById[k.categoryId] : null);
     const vendor = l.vendor || x.vendor || run.vendor || (k && MIXED_KINDS.includes(x.kind) ? MIXED_VENDOR : "") || "-";
     const cat = (c && c.label) || x.name || (k && k.label) || x.code || "-";
-    return { vendor, cat, item: `${vendor}_${cat}` };
+    // 실적 교대와 다른 교대에 나온 산출 (예: 주간 투입 → 야간 배출)은 품목 옆에 표시해 따로 묶어요
+    const sh = isOut && x.shift && x.shift !== run.shift ? ` (${SHIFT_LABEL[x.shift] || x.shift} 배출)` : "";
+    return { vendor, cat, item: `${vendor}_${cat}${sh}` };
   };
   const group = (list, run, isOut) => {
     const m = new Map();
@@ -9567,7 +9585,7 @@ function InventorySystem() {
         lossQty: Math.max(0, (Number(l.qtyKg) || 0) - outQty), mixQty: 0, runId, process: proc.key,
       });
     };
-    const makeLot = ({ code, name, categoryId, lotNo, srcLot, qtyKg, stage, kind, vendor: v2, shipLoc: s2, storageId }) => {
+    const makeLot = ({ code, name, categoryId, lotNo, srcLot, qtyKg, stage, kind, vendor: v2, shipLoc: s2, storageId, note, outShift }) => {
       const lot = {
         id: `lot-${Date.now()}-${created.length}-${Math.random().toString(36).slice(2, 6)}`,
         code, name, categoryId, vendor: v2 != null ? v2 : vendor, shipLoc: s2 != null ? s2 : shipLoc,
@@ -9578,6 +9596,8 @@ function InventorySystem() {
         runId, process: proc.key,
         parentLotIds: inputLots.map((l) => l.id),
         parentLotNos: inputLots.map((l) => l.lotNo),
+        ...(note ? { note } : {}), // 산출 줄에 적은 비고 — 재고현황 비고로 보여요
+        prodShift: outShift || draft.shift || "day", // 배출 교대 (주간에 넣고 야간에 나온 톤백 등)
       };
       created.push({ ...lot, kind: kind || null });
       return lot;
@@ -9616,7 +9636,8 @@ function InventorySystem() {
       // 몇 개를 뽑았느냐에 따라 행이 여러 개 나옵니다.
       const rows = (draft.outRows || [])
         .map((o) => ({ k: outputKindByKey[o.kind], qty: Number(o.qty), typed: o.lotNo,
-                       vendor: o.vendor, srcTag: o.srcTag, loc: o.loc, srcLotId: o.srcLotId }))
+                       vendor: o.vendor, srcTag: o.srcTag, loc: o.loc, srcLotId: o.srcLotId, note: String(o.note || "").trim(),
+                       shift: o.shift || draft.shift || "day" }))
         .filter((r) => r.k && Number.isFinite(r.qty) && r.qty > 0);
       if (rows.length === 0) { showToast("산출량을 하나 이상 입력해주세요.", "error"); return; }
       // BM 줄은 넣은 품목에 따라 카테고리가 정해져요 (bmOutCatId — 블랙매스 / 셀 분말 / 혼합 분말).
@@ -9632,6 +9653,8 @@ function InventorySystem() {
           usedLotNos.add(reNo);
           const reLot = makeReinputLot(src, { id: `lot-${Date.now()}-${created.length}-${Math.random().toString(36).slice(2, 6)}`,
             lotNo: reNo, qtyKg: r.qty, stage: src.stage, date, runId, process: proc.key, storageId: r.loc });
+          if (r.note) reLot.note = r.note;
+          reLot.prodShift = r.shift;
           created.push({ ...reLot, kind: "re" });
           newLots.push(reLot);
           continue;
@@ -9657,7 +9680,7 @@ function InventorySystem() {
         const rvLoc = (master.vendors || []).find((v) => v.name === rv);
         newLots.push(makeLot({
           code: outCode, name: outName, categoryId: outCat ? outCat.id : r.k.categoryId,
-          lotNo, srcLot: srcTag, qtyKg: r.qty, stage: proc.to, kind: r.k.key, storageId: r.loc,
+          lotNo, srcLot: srcTag, qtyKg: r.qty, stage: proc.to, kind: r.k.key, storageId: r.loc, note: r.note, outShift: r.shift,
           vendor: mixed ? MIXED_VENDOR : (rv || vendor),
           shipLoc: mixed ? MIXED_VENDOR : (rv ? (rvLoc ? rvLoc.loc : shipLoc) : shipLoc),
         }));
@@ -9690,6 +9713,8 @@ function InventorySystem() {
       grossKg: inputKg,
       outputs: created.map((o) => ({
         kind: o.kind, lotId: o.id, lotNo: o.lotNo, code: o.code, name: o.name, stage: o.stage, qtyKg: o.qtyKg,
+        ...(o.note ? { note: o.note } : {}),
+        shift: o.prodShift || draft.shift || "day",
       })),
     };
     const nextRuns = [run, ...runs];
@@ -9787,7 +9812,9 @@ function InventorySystem() {
         if (usedNos.has(lotNo)) { showToast(`이미 쓰고 있는 Lot 번호예요 — ${lotNo}`, "error"); return false; }
         usedNos.delete(prev.lotNo); usedNos.add(lotNo);
       }
-      keep.push({ prev, qty, lotNo, storageId: o.storageId, locked });
+      // 비고는 잠긴 Lot(다음 공정에 넣었거나 출하)도 고칠 수 있어요 — 무게·번호는 건드리지 않으니까요
+      keep.push({ prev, qty, lotNo, storageId: o.storageId, locked, note: o.note != null ? String(o.note).trim() : null,
+        shift: o.shift || null });
     }
     // 처음부터 다시 지은 이름(실적 저장할 때와 같은 규칙)으로 새 줄을 만들어요.
     const vendor = run.vendor || base.vendor || "";
@@ -9811,6 +9838,8 @@ function InventorySystem() {
         const was = (run.inputs || []).find((i) => i.lotId === src.id);
         const reLot = makeReinputLot(src, { id: `lot-${Date.now()}-e${ni++}-${Math.random().toString(36).slice(2, 6)}`,
           lotNo, qtyKg: qty, stage: (was && was.stage) || src.stage, date, runId, process: proc.key, storageId: o.storageId });
+        if (String(o.note || "").trim()) reLot.note = String(o.note).trim();
+        reLot.prodShift = o.shift || ed.shift || run.shift || "day";
         newOutLots.push({ ...reLot, kind: "re" });
         continue;
       }
@@ -9824,6 +9853,8 @@ function InventorySystem() {
         lotNo, srcLot: mixed ? "" : srcTagOf(base, master), receivedDate: date, stage: proc.to, qtyKg: qty,
         storageId: o.storageId || "", waterKg: null, excludeKg: null, tolling: !!base.tolling, carriedOver: false,
         lastMove: date, origin: "production", runId, process: proc.key, kind: k.key,
+        ...(String(o.note || "").trim() ? { note: String(o.note).trim() } : {}),
+        prodShift: o.shift || ed.shift || run.shift || "day",
       });
     }
     if (proc.mode !== "move" && keep.length + newOutLots.length === 0) {
@@ -9854,6 +9885,8 @@ function InventorySystem() {
         const kp = keepById.get(l.id);
         if (kp) {
           const n = l.reinputOf ? { ...l } : { ...l, parentLotIds: parentIds, parentLotNos: parentNos };
+          if (kp.note != null) { if (kp.note) n.note = kp.note; else delete n.note; }
+          if (kp.shift) n.prodShift = kp.shift;
           if (!kp.locked) {
             n.qtyKg = kp.qty; n.lotNo = kp.lotNo;
             if (kp.storageId != null) n.storageId = kp.storageId;
@@ -9896,9 +9929,13 @@ function InventorySystem() {
       outputs: [
         ...(run.outputs || []).filter((o) => keepById.has(o.lotId)).map((o) => {
           const kp = keepById.get(o.lotId);
-          return kp.locked ? o : { ...o, qtyKg: kp.qty, lotNo: kp.lotNo };
+          const n = kp.locked ? { ...o } : { ...o, qtyKg: kp.qty, lotNo: kp.lotNo };
+          if (kp.note != null) { if (kp.note) n.note = kp.note; else delete n.note; }
+          if (kp.shift) n.shift = kp.shift;
+          return n;
         }),
-        ...newOutLots.map((l) => ({ kind: l.kind, lotId: l.id, lotNo: l.lotNo, code: l.code, name: l.name, stage: l.stage, qtyKg: l.qtyKg })),
+        ...newOutLots.map((l) => ({ kind: l.kind, lotId: l.id, lotNo: l.lotNo, code: l.code, name: l.name, stage: l.stage, qtyKg: l.qtyKg,
+          ...(l.note ? { note: l.note } : {}), shift: l.prodShift })),
       ],
       editedAt: new Date().toISOString(),
     };
@@ -14147,7 +14184,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   // Cu-chip · Al-chip은 섞어서 배출하니 거래처를 "혼합"으로 미리 잡아둡니다.
   const mkOutRow = (kind) => ({
     rid: `o${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
-    kind, qty: "", lotNo: "", srcTag: null, vendor: MIXED_KINDS.includes(kind) ? MIXED_VENDOR : "", loc: "", srcLotId: "",
+    kind, qty: "", lotNo: "", srcTag: null, vendor: MIXED_KINDS.includes(kind) ? MIXED_VENDOR : "", loc: "", srcLotId: "", note: "",
+    shift: null, // 배출 교대 — 비워두면 위에서 고른 교대(주간/야간)를 따라가요
   });
   const outRowsFor = (pk) => procOutputs(processByKey[pk] || FLOW_PROCESSES[0]).map((k) => mkOutRow(k.key));
   const [form, setForm] = useState(() => ({
@@ -14628,12 +14666,12 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
               변화값은 그 업체가 받아온 곳이에요 (투입 Lot 번호에서 따오고, 필요하면 고치세요).
             </div>
             <div className="ivs-table-wrap">
-              <table className="ivs-table">
+              <table className="ivs-table ivs-outtable">
                 <thead>
-                  <tr><th>산출 품목</th><th className="ivs-right">회수량 (Kg)</th><th>변화값</th><th>생산 Lot 번호</th><th>거래처</th>
-                    <th>보관장소</th><th className="ivs-right">회수율</th><th className="ivs-th-actions"></th></tr>
+                  <tr><th>산출 품목</th><th className="ivs-right">회수량 (Kg)</th><th title="이 톤백이 나온 교대 — 기본은 위 교대">배출 교대</th><th>변화값</th><th>생산 Lot 번호</th><th>거래처</th>
+                    <th>보관장소</th><th>비고</th><th className="ivs-right">회수율</th><th className="ivs-th-actions"></th></tr>
                 </thead>
-                <tbody>
+                <tbody onKeyDown=${gridArrowNav}>
                   ${(form.outRows || []).map((o, i) => {
                     const k = outputKindByKey[o.kind];
                     if (!k) return null;
@@ -14654,8 +14692,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             </span>
                           ` : first ? html`
                             <span className="ivs-badge-dot" style=${{ background: k.color }} />
-                            ${" "}${k.label}
-                            <span className="ivs-dim"> → ${outNameOf(k)}</span>
+                            ${" "}${nbHyphen(k.label)}
+                            <span className="ivs-dim"> → ${nbHyphen(outNameOf(k))}</span>
                             <span className="ivs-dim ivs-mono"> ${outCodeOf(k)}</span>
                           ` : html`
                             <span className="ivs-outrow-tick">↳</span>
@@ -14665,6 +14703,13 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         <td className="ivs-right">
                           <input type="number" className="ivs-input ivs-input-cell ivs-qty-input" value=${o.qty}
                             onChange=${(e) => setOutRow(o.rid, { qty: e.target.value })} />
+                        </td>
+                        <td>
+                          <select className=${`ivs-select ivs-outshift-sel ${(o.shift || form.shift) === "night" ? "night" : ""}`}
+                            value=${o.shift || form.shift} title="배출 교대 — 고르지 않으면 위 교대를 따라가요"
+                            onChange=${(e) => setOutRow(o.rid, { shift: e.target.value })}>
+                            <option value="day">주간</option><option value="night">야간</option>
+                          </select>
                         </td>
                         <td>
                           ${isRe || isMixedCat(outCatIdOf(k)) || o.vendor === MIXED_VENDOR ? html`
@@ -14693,6 +14738,12 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         <td>
                           <${StorageSelect} className="ivs-select ivs-input-cell" value=${o.loc} onChange=${(id) => setOutRow(o.rid, { loc: id })} />
                         </td>
+                        <td>
+                          <textarea className="ivs-input ivs-input-cell ivs-outnote-input" rows=${1} value=${o.note || ""} placeholder="비고"
+                            title="이 생산 Lot의 비고 — 재고현황 비고에도 그대로 들어가요"
+                            onKeyDown=${noteNoEnter}
+                            onChange=${(e) => setOutRow(o.rid, { note: e.target.value.replace(/\s*\n\s*/g, " ") })} />
+                        </td>
                         <td className="ivs-mono ivs-right">${r == null ? "-" : `${r.toFixed(1)}%`}</td>
                         <td className="ivs-outrow-btns">
                           ${isRe ? null : html`<button type="button" className="ivs-icon-btn" title=${`${k.label} 줄 추가`}
@@ -14703,7 +14754,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         </td>
                       </tr>
                       ${isRe && chosen.length > 1 ? html`
-                        <tr className="ivs-re-subrow"><td colSpan=${8}>
+                        <tr className="ivs-re-subrow"><td colSpan=${10}>
                           <span className="ivs-re-pick">
                             <span className="ivs-dim">다시 넣을 원래 Lot</span>
                             ${chosen.map((l) => html`<button type="button" key=${l.id}
@@ -14718,7 +14769,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                   <tfoot><tr className="ivs-tablefoot">
                     <td>합계 · 생산 Lot ${(form.outRows || []).filter((o) => o.kind !== "re" && Number(o.qty) > 0).length}건</td>
                     <td className="ivs-mono ivs-right">${fmtKg(outSum)}</td>
-                    <td colSpan=${4} className="ivs-dim">${reSum > 0 ? `재투입 ${fmtKg(reSum)}은 산출 · 회수율에서 빼고 대기 단계로 돌려보내요` : ""}</td>
+                    <td colSpan=${6} className="ivs-dim">${reSum > 0 ? `재투입 ${fmtKg(reSum)}은 산출 · 회수율에서 빼고 대기 단계로 돌려보내요` : ""}</td>
                     <td className="ivs-mono ivs-right">${netIn > 0 ? `${((outSum / netIn) * 100).toFixed(1)}%` : "-"}</td>
                     <td></td>
                   </tr></tfoot>` : null}
@@ -14935,7 +14986,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         </td>
                         <td className="ivs-mono">
                           ${outs.length === 0 ? html`<span className="ivs-dim">-</span>`
-                            : outs.map((o) => (isReOut(o) ? `${o.lotNo} (재투입)` : o.lotNo)).join(", ")}
+                            : outs.map((o) => `${o.lotNo}${isReOut(o) ? " (재투입)" : ""}${o.shift && o.shift !== r.shift ? ` (${SHIFT_LABEL[o.shift]} 배출)` : ""}`).join(", ")}
                         </td>
                         ${OUTPUT_KINDS.map((k) => html`<td key=${k.key} className="ivs-mono ivs-right">${get(k.key) ? fmtKg(get(k.key)) : "-"}</td>`)}
                         <td className="ivs-mono ivs-right"><b>${r.inputKg > 0 && outKg > 0 ? `${((outKg / r.inputKg) * 100).toFixed(1)}%` : "-"}</b></td>
@@ -14979,6 +15030,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                                       <span className="ivs-lotchip" key=${o.lotId}>
                                         <span className="ivs-badge-dot" style=${{ background: k ? k.color : getStage(o.stage).color }} />
                                         <b>${o.lotNo}</b> ${o.name || (k ? k.label : o.code)} · ${fmtKg(o.qtyKg)}
+                                        ${o.shift && o.shift !== r.shift ? html`<span className=${`ivs-cal-tag ${o.shift}`}>${SHIFT_LABEL[o.shift]} 배출</span>` : null}
                                       </span>`;
                                   })}
                                 </div>
@@ -15037,6 +15089,9 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
     const lot = lotById.get(o.lotId);
     return { rid: o.lotId, lotId: o.lotId, kind: o.kind, name: o.name, code: o.code, qty: String(o.qtyKg ?? ""),
       lotNo: o.lotNo, origNo: o.lotNo, storageId: lot ? (lot.storageId || "") : "", remove: false,
+      note: lot ? (lot.note || "") : (o.note || ""),
+      // 실적 교대와 다를 때만 따로 들고, 같으면 위 교대를 따라가요 (교대를 바꾸면 같이 바뀌게)
+      shift: (() => { const v = o.shift || (lot && lot.prodShift) || ""; return v && v !== (run.shift || "day") ? v : null; })(),
       locked: runLotLocked(lot, o, run.id) };
   }));
   const [pickOpen, setPickOpen] = useState(false);
@@ -15100,7 +15155,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   };
   const setRow = (rid, patch) => setRows((rs) => rs.map((r) => (r.rid === rid ? { ...r, ...patch } : r)));
   const addRow = () => setRows((rs) => [...rs, { rid: `n${Date.now()}${Math.random().toString(36).slice(2, 5)}`,
-    kind: (kinds[0] || {}).key, qty: "", lotNo: "", srcLotId: inputIds[0] || "", storageId: (rs.find((r) => r.storageId) || {}).storageId || "" }]);
+    kind: (kinds[0] || {}).key, qty: "", lotNo: "", srcLotId: inputIds[0] || "", storageId: (rs.find((r) => r.storageId) || {}).storageId || "", note: "", shift: null }]);
   const dropRow = (rid) => setRows((rs) => rs.filter((r) => r.rid !== rid));
 
   const submit = async () => {
@@ -15109,8 +15164,8 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
     const ok = await onSave(run.id, {
       date, shift, crew, workers, note, inputIds,
       outputs: rows.filter((r) => r.lotId || Number(r.qty) > 0).map((r) => (r.lotId
-        ? { lotId: r.lotId, qty: r.qty, lotNo: r.lotNo, storageId: r.storageId, remove: r.remove }
-        : { kind: r.kind, qty: r.qty, lotNo: String(r.lotNo || "").trim() || preview[r.rid] || "", storageId: r.storageId,
+        ? { lotId: r.lotId, qty: r.qty, lotNo: r.lotNo, storageId: r.storageId, remove: r.remove, note: r.note, shift: r.shift || shift }
+        : { kind: r.kind, qty: r.qty, lotNo: String(r.lotNo || "").trim() || preview[r.rid] || "", storageId: r.storageId, note: r.note, shift: r.shift || shift,
             srcLotId: r.kind === "re" ? (srcOf(r) || {}).id : undefined })),
     });
     setSaving(false);
@@ -15197,8 +15252,8 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
             </div>
             <div className="ivs-table-wrap">
               <table className="ivs-table">
-                <thead><tr><th className="ivs-run-kind-th">산출 품목</th><th className="ivs-right">회수량 (Kg)</th><th>생산 Lot 번호</th><th>보관장소</th><th>구분</th><th className="ivs-th-actions"></th></tr></thead>
-                <tbody>
+                <thead><tr><th className="ivs-run-kind-th">산출 품목</th><th className="ivs-right">회수량 (Kg)</th><th>배출 교대</th><th>생산 Lot 번호</th><th>보관장소</th><th>비고</th><th>구분</th><th className="ivs-th-actions"></th></tr></thead>
+                <tbody onKeyDown=${gridArrowNav}>
                   ${rows.map((r) => {
                     const kn = kindName(r);
                     const off = r.locked || r.remove;
@@ -15227,6 +15282,13 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
                             onChange=${(e) => setRow(r.rid, { qty: e.target.value })} />
                         </td>
                         <td>
+                          <select className=${`ivs-select ivs-outshift-sel ${(r.shift || shift) === "night" ? "night" : ""}`} value=${r.shift || shift}
+                            disabled=${r.remove} title="배출 교대 — 잠긴 Lot도 고칠 수 있어요"
+                            onChange=${(e) => setRow(r.rid, { shift: e.target.value })}>
+                            <option value="day">주간</option><option value="night">야간</option>
+                          </select>
+                        </td>
+                        <td>
                           <input className="ivs-input ivs-input-cell ivs-mono ivs-lotno-input" value=${r.lotNo} disabled=${off}
                             placeholder=${preview[r.rid] || "비우면 자동"}
                             title="누르면 자동 번호가 채워져요 — 바꿀 부분만 고치세요"
@@ -15236,6 +15298,12 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
                         <td>
                           ${off ? html`<span className="ivs-dim" title=${storageName(r.storageId)}>${storageCode(r.storageId) || "-"}</span>` : html`
                             <${StorageSelect} className="ivs-select ivs-input-cell ivs-run-store" value=${r.storageId} onChange=${(id) => setRow(r.rid, { storageId: id })} />`}
+                        </td>
+                        <td>
+                          <textarea className="ivs-input ivs-input-cell ivs-outnote-input" rows=${1} value=${r.note || ""} disabled=${r.remove}
+                            placeholder="비고" title="잠긴 Lot도 비고는 고칠 수 있어요"
+                            onKeyDown=${noteNoEnter}
+                            onChange=${(e) => setRow(r.rid, { note: e.target.value.replace(/\s*\n\s*/g, " ") })} />
                         </td>
                         <td>${!r.lotId ? html`<span className="ivs-run-new">추가</span>`
                           : r.remove ? html`<span className="ivs-run-del">삭제</span>`
@@ -15317,6 +15385,46 @@ function MismatchConfirmModal({ proc, lots, onCancel, onConfirm }) {
 }
 
 // 이전 lot 조회 — 공정 탭을 누르면 그 공정의 대기 Lot으로 바뀌어요 (창은 닫히지 않아요).
+// "Cu-chip"처럼 하이픈이 든 이름이 좁은 칸에서 "Cu-/chip"으로 끊기지 않게 줄바꿈 없는 하이픈으로 바꿔 보여줘요 (화면 표시만)
+const nbHyphen = (t) => String(t == null ? "" : t).replace(/-/g, "\u2011");
+
+// 산출 표 방향키 이동 — 칸에서 ↓/↑를 누르면 아래/위 줄의 같은 칸으로 옮겨가요 (엑셀처럼).
+// 숫자 칸은 방향키로 값이 바뀌지 않게 막고, 비고처럼 여러 줄로 늘어나는 칸은 글자 끝(↓)·처음(↑)에서만 옮겨가요.
+// 선택 상자(교대 · 거래처 · 보관장소)는 방향키가 원래 항목을 고르는 키라 그대로 둬요.
+function gridArrowNav(e) {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const t = e.target;
+  if (!t || t.tagName === "SELECT") return;
+  if (t.tagName !== "INPUT" && t.tagName !== "TEXTAREA") return;
+  if (t.tagName === "INPUT" && (t.type === "checkbox" || t.type === "radio")) return;
+  const down = e.key === "ArrowDown";
+  if (t.tagName === "TEXTAREA") {
+    const v = t.value || "";
+    if (down && t.selectionEnd < v.length) return;
+    if (!down && t.selectionStart > 0) return;
+  }
+  const td = t.closest("td"), tr = td && td.closest("tr");
+  if (!tr) return;
+  const col = Array.prototype.indexOf.call(tr.children, td);
+  let row = down ? tr.nextElementSibling : tr.previousElementSibling;
+  while (row) {
+    const cell = row.children.length === tr.children.length ? row.children[col] : null;
+    const f = cell && cell.querySelector("input:not([disabled]):not([type=checkbox]), textarea:not([disabled])");
+    if (f) {
+      e.preventDefault();
+      f.focus();
+      if (typeof f.select === "function" && f.tagName === "INPUT") { try { f.select(); } catch (_) {} }
+      return;
+    }
+    row = down ? row.nextElementSibling : row.previousElementSibling;
+  }
+  if (t.type === "number") e.preventDefault(); // 맨 끝 줄에서도 숫자가 1씩 바뀌지 않게
+}
+
+// 산출 줄 비고 — 한 줄 메모라 Enter로 줄을 나누지 않아요 (길면 칸 안에서 저절로 줄이 바뀌어 다 보여요)
+const noteNoEnter = (e) => { if (e.key === "Enter") e.preventDefault(); };
+
 // 이전 lot 조회 정렬 — 창을 닫았다 다시 열어도 마지막에 고른 정렬을 그대로 써요 (새로고침하면 입고일 최신순).
 let lotPickSortMem = { key: "receivedDate", dir: "desc" };
 const LOT_PICK_SORT = {

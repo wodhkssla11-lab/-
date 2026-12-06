@@ -7363,6 +7363,16 @@ function printDocument(title, bodyHtml, hfOpt) {
   table.io10 th, table.io10 td { padding: 1.2mm 1mm; }
   table.io10 td.proc { word-break: keep-all; }
   table.io10 td.it { word-break: keep-all; overflow-wrap: anywhere; font-size: 7.5pt; } /* "블랙매/스"처럼 낱말 중간에서 끊기지 않게 */
+  /* 업체 칸 — 업체명은 줄을 바꾸지 않아요 (칸 너비는 가장 긴 업체명에 맞춰 정해요) */
+  table.t td.vd { white-space: nowrap; font-size: 7.5pt; }
+  table.run.dly th, table.run.dly td { padding-left: 1.3mm; padding-right: 1.3mm; }
+  table.run.dly td.vd { font-size: 7pt; }
+  table.run.dly .lot { font-size: 7pt; }
+  table.run.dly th { font-size: 8pt; }
+  table.run.dly td.stg { font-size: 7.5pt; word-break: keep-all; overflow-wrap: anywhere; } /* "출하완/료"처럼 끊기지 않게 */
+  /* 월간 제조일보의 생산실적 상세는 칸이 많아 A4 가로로 찍어요 (앞의 요약은 세로 그대로) */
+  @page iowide { size: A4 landscape; }
+  .io-wide { page: iowide; }
   table.t th.nt, table.t td.nt { border-left: 2px solid #9CA3AF; }
   table.t td.nt { font-size: 7.5pt; color: #374151; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
   .cnt { display: inline-block; padding: 0 1.3mm; border-radius: 1mm; background: #EEF2FA; color: #1B348F; font-size: 7.5pt; font-weight: 700; }
@@ -7572,8 +7582,42 @@ const lotCell = (g) => `<span class="mono">${g.nos.map(esc).join("<br>")}</span>
 // 실적 한 건을 "투입 업체·품목 묶음"과 "배출 업체·품목 묶음"으로 나눠 나란히 적어요.
 // 품목 칸은 "거래처_카테고리" (예: 에코프로_전기차셀) — 엑셀에서 걸러 보기 좋게 한 칸에 둡니다.
 // 단계만 옮기는 공정(전기방전 · 해체)은 따로 나오는 Lot이 없어서, 넣은 Lot이 그대로 배출로 적혀요.
-// 월간 제조일보 · 생산실적 상세 인쇄 열 너비 (%) — 날짜 · 공정 · 투입업체 · 투입품목 · 투입 Lot · 투입중량 | 배출업체 · 배출품명 · 생산 Lot · 배출중량 · 비고
-const IO_PRINT_COLS = [5, 7.5, 7.5, 8, 15.5, 8, 8, 8, 15.5, 8, 9];
+// 인쇄 글자 너비 어림 (px) — 한글은 한 글자 1em, 영문 · 숫자는 그보다 좁게. 업체 칸을 한 줄에 맞추는 데 써요.
+function printTextW(str, pt) {
+  const em = pt * 96 / 72;
+  let w = 0;
+  for (const ch of String(str || "")) {
+    if (/[\u3131-\uD79D\u4E00-\u9FFF]/.test(ch)) w += 1;
+    else if (/[A-Z0-9]/.test(ch)) w += 0.66;
+    else if (/[a-z]/.test(ch)) w += 0.56;
+    else w += 0.4;
+  }
+  return w * em;
+}
+// 업체 칸 너비 (px) — 가장 긴 업체명이 한 줄로 들어가게 (글자 크기 pt, 칸 안쪽 여백 포함)
+const vendorColPx = (names, pad, min, max, pt = 7.5) =>
+  Math.round(Math.min(max, Math.max(min, ...names.map((n) => printTextW(n, pt) * 1.06 + pad + 2))));
+// 일일 제조일보 생산실적 — A4 세로(186mm ≈ 703px): 공정 · 거래처 · 품목·Lot · 중량 | 공정 · 거래처 · 품목·Lot · 중량 · 비고
+function dailyRunCols(vendorNames) {
+  const W = 703;
+  // 업체명 · Lot 번호는 7pt — 세로 한 장에 업체명 한 줄 + Lot 번호 한 줄 + 비고 칸이 같이 들어가게
+  const V = vendorColPx(vendorNames, 10, 72, 130, 7); // 72px 아래로는 머리글 "투입 거래처"가 넘쳐요
+  const proc = 60, kgw = 56, itemMin = 110;
+  let note = 64;
+  let item = (W - 2 * (proc + V + kgw) - note) / 2;
+  if (item < itemMin) { note = Math.max(46, note - (itemMin - item) * 2); item = (W - 2 * (proc + V + kgw) - note) / 2; }
+  const all = [proc, V, item, kgw, proc, V, item, kgw, note], sum = all.reduce((a, b) => a + b, 0);
+  return all.map((px) => Math.round((px / sum) * 10000) / 100);
+}
+// 월간 제조일보 · 생산실적 상세 — A4 가로(273mm ≈ 1031px)에 날짜 · 공정 · 투입업체 · 투입품목 · 투입 Lot · 투입중량 | 배출업체 · 배출품명 · 생산 Lot · 배출중량 · 비고
+function ioPrintCols(rows) {
+  const W = 1031;
+  const V = vendorColPx(rows.flatMap((r) => [r.inVendor, r.outVendor]), 8, 60, 170);
+  const fixed = [40, 62, V, 72, 118, 58, V, 80, 118, 58];
+  const note = Math.max(120, W - fixed.reduce((a, b) => a + b, 0));
+  const all = [...fixed, note], sum = all.reduce((a, b) => a + b, 0);
+  return all.map((px) => Math.round((px / sum) * 10000) / 100);
+}
 function runIoRows(runs, lots) {
   const byId = new Map((lots || []).map((l) => [l.id, l]));
   const sideOf = (x, run, isOut) => {
@@ -8199,10 +8243,13 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
     const m = catOf(x);
     return [x.stage, m.vendor, m.cat, lotSeqOf(x.lotNo).prefix].join("|");
   }, (x) => x.lotNo, (x) => x.qtyKg);
+  const vendorNames = []; // 업체 칸 너비를 정하려고 모아요
   const side = (g) => {
-    if (!g) return [["", ""], ["", ""], ["", ""], ["", "n"]];
+    if (!g) return [["", "stg"], ["", "vd"], ["", ""], ["", "n"]];
     const m = catOf(g.first);
-    return [[esc(getStage(g.first.stage).label), ""], [esc(m.vendor || "-"), ""],
+    vendorNames.push(m.vendor || "-");
+    // 단계 이름은 "전기방전·완료", "열분해·대기"처럼 뒷말 앞에서만 줄을 바꿔요 (낱말 중간에서 끊기지 않게)
+    return [[esc(getStage(g.first.stage).label).replace(/(완료|대기|입고)$/, "<wbr>$1"), "stg"], [esc(m.vendor || "-"), "vd"],
       [`${esc(m.cat)}${g.count > 1 ? ` <span class="cnt">${g.count}개</span>` : ""}<span class="lot">${g.nos.map(esc).join("<br>")}</span>`, ""],
       [kg(g.kg), "n"]];
   };
@@ -8230,7 +8277,7 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
   const outAll = dayRuns.reduce((a, r) => a + ((r.outputs || []).length > 0
     ? runOutKg(r) : (Number(r.inputKg) || 0)), 0);
   const runRows = dayRuns.length === 0 ? `<div class="empty">이 날 등록된 생산실적이 없습니다.</div>`
-    : `<table class="t run"><colgroup>${[9, 11, 17, 8.5, 9, 11, 17, 8.5, 9].map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
+    : `<table class="t run dly"><colgroup>${dailyRunCols(vendorNames).map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
       + `<th class="in">투입 공정</th><th class="in">투입 거래처</th><th class="in">투입 품목 · Lot</th><th class="in n">투입 중량<br>(Kg)</th>`
       + `<th class="out io">배출 공정</th><th class="out">배출 거래처</th><th class="out">배출 품목 · Lot</th><th class="out n">배출 중량<br>(Kg)</th><th class="nt">비고</th>`
       + `</tr></thead><tbody>${runBody}</tbody>`
@@ -8369,12 +8416,12 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
   // Lot 번호는 "-" 자리에서만 줄을 바꿔요 (숫자 중간에서 끊기지 않게)
   const lotHtml = (list) => (list || []).map((x) => esc(x).replace(/-/g, "-<wbr>")).join("<br>");
   const ioT = io.length === 0 ? `<div class="empty">이 달에 등록된 생산실적이 없습니다.</div>`
-    : `<table class="t run io10"><colgroup>${IO_PRINT_COLS.map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
+    : `<table class="t run io10"><colgroup>${ioPrintCols(io).map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
       + `<th class="in">날짜</th><th class="in">공정</th><th class="in">투입업체</th><th class="in">투입품목</th><th class="in">투입 Lot</th><th class="in n">투입중량<br>(Kg)</th>`
       + `<th class="out io">배출업체</th><th class="out">배출품명</th><th class="out">생산 Lot</th><th class="out n">배출중량<br>(Kg)</th><th class="nt">비고</th></tr></thead><tbody>`
       + io.map((r) => `<tr${r.first ? ' class="first"' : ""}><td>${r.first ? mmdd(r.date) : ""}</td><td class="proc">${r.first ? esc(r.process) : ""}</td>`
-        + `<td>${esc(r.inVendor)}</td><td class="it">${esc(nbHyphen(r.inCat || r.inItem))}</td><td class="lotc">${lotHtml(r.inLots)}</td><td class="n">${r.inKg == null ? "" : kg(r.inKg)}</td>`
-        + `<td class="io">${esc(r.outVendor)}</td><td class="it">${esc(nbHyphen(r.outCat || r.outItem))}</td><td class="lotc">${lotHtml(r.outLots)}</td><td class="n">${r.outKg == null ? "" : kg(r.outKg)}</td>`
+        + `<td class="vd">${esc(r.inVendor)}</td><td class="it">${esc(nbHyphen(r.inCat || r.inItem))}</td><td class="lotc">${lotHtml(r.inLots)}</td><td class="n">${r.inKg == null ? "" : kg(r.inKg)}</td>`
+        + `<td class="io vd">${esc(r.outVendor)}</td><td class="it">${esc(nbHyphen(r.outCat || r.outItem))}</td><td class="lotc">${lotHtml(r.outLots)}</td><td class="n">${r.outKg == null ? "" : kg(r.outKg)}</td>`
         + `<td class="nt">${esc(r.note || "")}</td></tr>`).join("")
       + `</tbody><tfoot><tr><td colspan="5">합계 ${mRuns.length}건</td><td class="n">${kg(io.reduce((a, r) => a + (r.inKg || 0), 0))}</td>`
       + `<td class="io" colspan="3"></td><td class="n">${kg(io.reduce((a, r) => a + (r.outKg || 0), 0))}</td><td class="nt"></td></tr></tfoot></table>`;
@@ -8397,7 +8444,7 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
 <div class="sec"><h2>업체 · 품목별 회수율 (파쇄 · 열분해)</h2>${vcT}
   <p class="foot">회수율 = 배출 ÷ 투입 (파쇄 · 열분해 실적만) · 여러 업체를 섞어 넣은 실적은 투입 중량 비율로 나눔 · 응축액 ${kg(tot.cd)}Kg은 열분해 투입 대비 ${pct(tr.cd)}</p></div>
 <div class="sec"><h2>비가동 (대분류별)</h2>${dtT}</div>
-<h2>생산실적 상세 (${mRuns.length}건)</h2>${ioT}`;
+<section class="io-wide"><h2>생산실적 상세 (${mRuns.length}건)</h2>${ioT}</section>`;
 }
 
 // ---------- 제조일보 엑셀 (일일 · 월간) ----------

@@ -271,6 +271,11 @@
   .ivs-search-row { display: flex; gap: 8px; align-items: center; margin-bottom: 11px; }
   .ivs-search-row .ivs-search { flex: 1; min-width: 0; margin-bottom: 0; }
   .ivs-search-row > .ivs-btn { flex: none; }
+  .ivs-shiplist-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .ivs-shiplist-bar .ivs-btn.on { border-color: var(--accent); color: var(--accent); }
+  .ivs-shiplist-sum { font-size: 13px; color: var(--text-dim); margin-bottom: 10px; }
+  .ivs-shiplist-sum b { color: var(--text); }
+  .ivs-table td.ivs-shiplist-note { white-space: normal; min-width: 140px; word-break: keep-all; overflow-wrap: anywhere; }
   @media (max-width: 640px) { .ivs-search-row { flex-wrap: wrap; } .ivs-search-row .ivs-search { flex-basis: 100%; } }
   .ivs-search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
   .ivs-search-input.ivs-search-input { width: 100%; padding-left: 36px; }
@@ -7372,6 +7377,14 @@ function printDocument(title, bodyHtml, hfOpt) {
   table.io10 td.it { word-break: keep-all; overflow-wrap: anywhere; font-size: 7.5pt; } /* "블랙매/스"처럼 낱말 중간에서 끊기지 않게 */
   /* 업체 칸 — 업체명은 줄을 바꾸지 않아요 (칸 너비는 가장 긴 업체명에 맞춰 정해요) */
   table.t td.vd { white-space: nowrap; font-size: 7.5pt; }
+  /* 출하 리스트 */
+  table.ship { table-layout: fixed; font-size: 8.5pt; }
+  table.ship th, table.ship td { padding-left: 1.2mm; padding-right: 1.2mm; }
+  table.ship td.lotc1, table.ship td.cd { font-family: "Consolas", "D2Coding", monospace; font-size: 7.5pt; white-space: nowrap; }
+  table.ship td.it { font-size: 8pt; word-break: keep-all; overflow-wrap: anywhere; }
+  table.ship tr.subt td { background: #F5F7FB; font-weight: 600; color: #374151; font-size: 8pt; }
+  .halves { display: flex; gap: 6mm; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
+  .halves .half { flex: 1; min-width: 0; }
   table.run.dly th, table.run.dly td { padding-left: 1.3mm; padding-right: 1.3mm; }
   table.run.dly td.vd { font-size: 7pt; }
   table.run.dly .lot { font-size: 7pt; }
@@ -8484,6 +8497,106 @@ function ioSheet(name, title, sub, rows) {
     widths: [11, 14, 18, inCatW, lotW("inLots"), 13, 18, outCatW, lotW("outLots"), 13, noteW], freezeRow: 4,
     autoFilter: data.length ? `A4:K${4 + data.length}` : null, merges: ["A1:K1", "A2:K2"] };
 }
+// ---------- 출하 리스트 (재고현황 → 출하 리스트) ----------
+// 출하완료 Lot을 출하일 기준으로 모아 인쇄 · PDF · 엑셀로 내보내요. 날짜별 소계와 품목 · 거래처별 합계를 같이 붙여요.
+// items = [{ lot, date }] (date = 출하일), 정렬: 출하일 → 거래처 → Lot 번호
+function shipListGroups(items) {
+  const byDate = new Map();
+  items.forEach((x) => { const g = byDate.get(x.date) || []; g.push(x); byDate.set(x.date, g); });
+  return Array.from(byDate.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+}
+function shipListTotals(items, keyOf) {
+  const m = new Map();
+  items.forEach((x) => { const k = keyOf(x.lot) || "-"; const g = m.get(k) || { key: k, n: 0, kg: 0 }; g.n += 1; g.kg += Number(x.lot.qtyKg) || 0; m.set(k, g); });
+  return Array.from(m.values()).sort((a, b) => b.kg - a.kg);
+}
+const shipCatOf = (l) => (categoryById[l.categoryId] || {}).label || l.name || l.code || "-";
+function shipListHtml({ items, from, to, filterText, settings }) {
+  const kg = (v) => `${Math.round(Number(v) || 0).toLocaleString("ko-KR")}`;
+  const total = items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
+  const groups = shipListGroups(items);
+  // 열: No · 출하일 · Lot 번호 · 품목코드 · 품목명 · 거래처 · 출고지 · 중량 · 비고 (A4 세로 703px)
+  // 거래처 · 출고지 · Lot 번호 · 품목코드 · 품목명은 실제 글자 길이에 맞춰 넓혀요 — 줄이 바뀌거나 낱말이 끊기지 않게. 남는 폭은 비고로.
+  const V = vendorColPx(items.flatMap((x) => [x.lot.vendor || "-", x.lot.shipLoc || "-"]), 8, 56, 150);
+  const monoW = (key, min, max) => Math.round(Math.min(max, Math.max(min, ...items.map((x) => String(x.lot[key] || "").length * 7.5 * 96 / 72 * 0.6 + 12))));
+  const itemW = Math.round(Math.min(150, Math.max(64, ...items.map((x) => printTextW(x.lot.name || shipCatOf(x.lot), 8) * 1.06 + 12))));
+  const fixed = [26, 42, monoW("lotNo", 70, 150), monoW("code", 54, 100), itemW, V, V, 62];
+  const note = Math.max(60, 703 - fixed.reduce((a, b) => a + b, 0));
+  const cols = [...fixed, note], csum = cols.reduce((a, b) => a + b, 0);
+  let no = 0;
+  const body = groups.map(([d, list]) => {
+    const rows = list.map((x, i) => {
+      const l = x.lot; no += 1;
+      return `<tr><td class="c">${no}</td><td class="c">${i === 0 ? esc(mmdd(d)) : ""}</td><td class="lotc1">${esc(l.lotNo || "")}</td>`
+        + `<td class="cd">${esc(l.code || "")}</td><td class="it">${esc(nbHyphen(l.name || shipCatOf(l)))}</td>`
+        + `<td class="vd">${esc(l.vendor || "-")}</td><td class="vd">${esc(l.shipLoc || "-")}</td>`
+        + `<td class="n">${kg(l.qtyKg)}</td><td class="nt">${esc(l.note || "")}</td></tr>`;
+    }).join("");
+    const sub = list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
+    return rows + (groups.length > 1
+      ? `<tr class="subt"><td colspan="7">${esc(mmdd(d))} 소계 · ${list.length}건</td><td class="n">${kg(sub)}</td><td class="nt"></td></tr>` : "");
+  }).join("");
+  const mainT = items.length === 0 ? `<div class="empty">이 기간에 출하된 Lot이 없습니다.</div>`
+    : `<table class="t ship"><colgroup>${cols.map((w) => `<col style="width:${Math.round((w / csum) * 10000) / 100}%">`).join("")}</colgroup>`
+      + `<thead><tr><th class="c">No</th><th class="c">출하일</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>출고지</th><th class="n">중량(Kg)</th><th>비고</th></tr></thead>`
+      + `<tbody>${body}</tbody><tfoot><tr><td colspan="7">합계 ${items.length}건</td><td class="n">${kg(total)}</td><td class="nt"></td></tr></tfoot></table>`;
+  const sumT = (title, list) => `<div class="half"><h2>${title}</h2><table class="t"><thead><tr><th>${title.replace("별 합계", "")}</th><th class="n">건수</th><th class="n">중량(Kg)</th><th class="n">비중</th></tr></thead>`
+    + `<tbody>${list.map((g) => `<tr><td>${esc(g.key)}</td><td class="n">${g.n}</td><td class="n">${kg(g.kg)}</td><td class="n">${total > 0 ? ((g.kg / total) * 100).toFixed(1) : "0.0"}%</td></tr>`).join("")}</tbody>`
+    + `<tfoot><tr><td>합계</td><td class="n">${items.length}</td><td class="n">${kg(total)}</td><td class="n">100%</td></tr></tfoot></table></div>`;
+  const period = from === to ? from : `${from} ~ ${to}`;
+  return `
+<div class="head">
+  <div>
+    <h1>출하 리스트</h1>
+    <p class="sub">${esc(settings && settings.title || "리사이클링팀")} · 출하일 ${esc(period)}${filterText ? ` · ${esc(filterText)}` : ""}</p>
+  </div>
+  <table class="sign"><tr><td class="h">작성</td><td class="h">검토</td><td class="h">승인</td></tr><tr><td></td><td></td><td></td></tr></table>
+</div>
+<div class="kpis">
+  <div class="kpi"><span>출하 Lot</span><b>${items.length}건</b></div>
+  <div class="kpi"><span>출하 중량</span><b>${(total / 1000).toFixed(2)} 톤</b></div>
+  <div class="kpi"><span>출하일 수</span><b>${groups.length}일</b></div>
+  <div class="kpi"><span>거래처</span><b>${new Set(items.map((x) => x.lot.vendor || "-")).size}곳</b></div>
+</div>
+<h2>출하 내역 (${items.length}건)</h2>${mainT}
+${items.length ? `<div class="halves">${sumT("품목별 합계", shipListTotals(items, shipCatOf))}${sumT("거래처별 합계", shipListTotals(items, (l) => l.vendor || "-"))}</div>` : ""}`;
+}
+function shipListSheet({ items, from, to, filterText, settings }) {
+  const H = (v, st) => ({ v, s: st });
+  const head = ["No", "출하일", "Lot 번호", "품목코드", "품목명", "카테고리", "거래처", "출고지", "중량(Kg)", "비고"];
+  const groups = shipListGroups(items);
+  const data = []; const plain = []; let no = 0;
+  groups.forEach(([d, list]) => {
+    list.forEach((x) => {
+      const l = x.lot; no += 1;
+      const r = [no, d, l.lotNo || "", l.code || "", l.name || "", shipCatOf(l), l.vendor || "", l.shipLoc || "", Math.round((Number(l.qtyKg) || 0) * 10) / 10, l.note || ""];
+      plain.push(r);
+      data.push(r.map((v, i) => H(v, i === 8 ? "num" : i <= 1 ? "txtC" : "txt")));
+    });
+    if (groups.length > 1) {
+      const sub = Math.round(list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0) * 10) / 10;
+      data.push([H(`${d} 소계 · ${list.length}건`, "grpTxt"), ...Array(7).fill(0).map(() => H("", "grpTxt")), H(sub, "sumNum"), H("", "grpTxt")]);
+    }
+  });
+  const total = Math.round(items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0) * 10) / 10;
+  const foot = [H(`합계 ${items.length}건`, "totTxt"), ...Array(7).fill(0).map(() => H("", "totTxt")), H(total, "totNum"), H("", "totTxt")];
+  const period = from === to ? from : `${from} ~ ${to}`;
+  const sub = `${(settings && settings.title) || "리사이클링팀"} · 출하일 ${period}${filterText ? ` · ${filterText}` : ""} · ${items.length}건 · ${total.toLocaleString("ko-KR")} kg`;
+  const merges = ["A1:J1", "A2:J2"];
+  let rIdx = 5; groups.forEach(([, list]) => { rIdx += list.length; if (groups.length > 1) { merges.push(`A${rIdx}:H${rIdx}`); rIdx += 1; } });
+  merges.push(`A${rIdx}:H${rIdx}`);
+  const sheet1 = { name: "출하 리스트", rows: [[H("출하 리스트", "title")], [H(sub, "note")], [], head.map((h) => H(h, "hdrNavy")), ...data, foot],
+    widths: xlAutoWidths(head, plain, { filter: true, wide: ["비고"] }), freezeRow: 4,
+    autoFilter: plain.length ? `A4:J${4 + data.length}` : null, merges };
+  const sumRows = (list) => list.map((g) => [H(g.key, "txt"), H(g.n, "num"), H(Math.round(g.kg * 10) / 10, "num"), H(total > 0 ? Math.round((g.kg / total) * 1000) / 1000 : 0, "pct")]);
+  const cat = shipListTotals(items, shipCatOf), ven = shipListTotals(items, (l) => l.vendor || "-");
+  const sh = ["구분", "건수", "중량(Kg)", "비중"].map((h) => H(h, "hdrNavy"));
+  const tot = [H("합계", "totTxt"), H(items.length, "totNum"), H(total, "totNum"), H(items.length ? 1 : 0, "totPct")];
+  const sheet2 = { name: "품목·거래처 합계", widths: [26, 9, 14, 9],
+    rows: [[H(`출하 합계 — ${period}`, "title")], [H(sub, "note")], [], [H("▶ 품목별", "grpTxt")], sh, ...sumRows(cat), tot, [], [H("▶ 거래처별", "grpTxt")], sh, ...sumRows(ven), tot],
+    merges: ["A1:D1", "A2:D2"] };
+  return [sheet1, sheet2];
+}
 function dailyReportXlsx({ date, runs, lots, settings }) {
   const rs = (runs || []).filter((r) => r.date === date);
   const { recs } = recoveryRecords(rs, lots);
@@ -9347,6 +9460,7 @@ function InventorySystem() {
   const [formModal, setFormModal] = useState(null); // { mode: 'add'|'edit', values }
   const [moveModal, setMoveModal] = useState(null); // lot
   const [bulkShipOpen, setBulkShipOpen] = useState(false); // 고른 로트를 한 번에 출하완료
+  const [shipListOpen, setShipListOpen] = useState(false); // 출하 리스트 (인쇄 · PDF · 엑셀)
   const [importOpen, setImportOpen] = useState(false); // 파일로 입고 Lot 한 번에 추가
   const [scanOpen, setScanOpen] = useState(false); // QR 리더기로 찍어서 즉시 입고
   const [deleteTarget, setDeleteTarget] = useState(null); // lot | 'bulk'
@@ -10629,6 +10743,8 @@ function InventorySystem() {
                 onChange=${(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
               />
             </div>
+            <button className="ivs-btn" onClick=${() => setShipListOpen(true)} title="출하일 기간으로 출하한 Lot을 모아 인쇄 · PDF · 엑셀로 내보내요">
+              <${Icon} name="truck" size=${13} /> 출하 리스트</button>
             <button className="ivs-btn" onClick=${exportCsv}><${Download} size=${13} /> 엑셀로 내보내기</button>
           </div>
           <div className="ivs-filter-row">
@@ -10934,6 +11050,10 @@ function InventorySystem() {
 
       ${importOpen ? html`
         <${ImportLotsModal} lots=${lots} master=${master} onCancel=${() => setImportOpen(false)} onConfirm=${handleImportLots} />
+      ` : null}
+      ${shipListOpen ? html`
+        <${ShipListModal} settings=${settings} onClose=${() => setShipListOpen(false)}
+          items=${lots.filter((l) => l.stage === "shipped").map((l) => ({ lot: l, date: shipDateOf(l) }))} />
       ` : null}
       ${bulkShipOpen ? html`
         <${BulkShipModal} lots=${selectedLots}
@@ -11986,6 +12106,91 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
 }
 
 // 고른 Lot을 한 번에 출하완료로 — 표에서 체크한 뒤 "출하완료"를 누르면 여기로 와요.
+// 출하 리스트 — 출하일 기간 · 거래처 · 품목으로 골라 보고, 인쇄 · PDF · 엑셀로 내보내요.
+function ShipListModal({ items, settings, onClose }) {
+  const today = localDateStr();
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const [from, setFrom] = useState(monthStart);
+  const [to, setTo] = useState(today);
+  const [vendor, setVendor] = useState("all");
+  const [cat, setCat] = useState("all");
+  const lastMonth = (() => { const d = new Date(`${monthStart}T00:00:00`); d.setDate(0); const e = localDateStr(d); return [`${e.slice(0, 7)}-01`, e]; })();
+  const presets = [["오늘", today, today], ["이번 달", monthStart, today], ["지난 달", lastMonth[0], lastMonth[1]]];
+  const lo = from && to && from > to ? to : from, hi = from && to && from > to ? from : to;
+  const inRange = useMemo(() => items.filter((x) => x.date && (!lo || x.date >= lo) && (!hi || x.date <= hi)), [items, lo, hi]);
+  const vendors = useMemo(() => Array.from(new Set(inRange.map((x) => x.lot.vendor || "-"))).sort((a, b) => a.localeCompare(b, "ko")), [inRange]);
+  const cats = useMemo(() => Array.from(new Set(inRange.map((x) => shipCatOf(x.lot)))).sort((a, b) => a.localeCompare(b, "ko")), [inRange]);
+  const list = useMemo(() => inRange
+    .filter((x) => (vendor === "all" || (x.lot.vendor || "-") === vendor) && (cat === "all" || shipCatOf(x.lot) === cat))
+    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1)
+      : String(a.lot.vendor || "").localeCompare(String(b.lot.vendor || ""), "ko") || String(a.lot.lotNo || "").localeCompare(String(b.lot.lotNo || ""), "en", { numeric: true }))),
+  [inRange, vendor, cat]);
+  const totalKg = list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
+  const filterText = [vendor !== "all" ? `거래처 ${vendor}` : "", cat !== "all" ? `품목 ${cat}` : ""].filter(Boolean).join(" · ");
+  const period = lo === hi ? lo : `${lo} ~ ${hi}`;
+  const args = { items: list, from: lo, to: hi, filterText, settings };
+  const doPrint = () => printDocument(`출하 리스트 ${period}`, shipListHtml(args),
+    { hf: printHF(settings), vars: { 문서: "출하 리스트", 날짜: period, 출력: nowStamp(), 담당: settings.manager || "" } });
+  const doExcel = () => downloadXlsxBook(`출하리스트_${lo}${lo === hi ? "" : `_${hi}`}.xlsx`, shipListSheet(args));
+  return html`
+    <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
+      <div className="ivs-modal ivs-modal-xl ivs-shiplist" onClick=${(e) => e.stopPropagation()}>
+        <div className="ivs-modal-head">
+          <h3><${Icon} name="truck" size=${16} /> 출하 리스트</h3>
+          <button className="ivs-icon-btn" onClick=${onClose}><${X} size=${16} /></button>
+        </div>
+        <div className="ivs-modal-body">
+          <div className="ivs-shiplist-bar">
+            <div className="ivs-daterange">
+              <input type="date" className="ivs-input" value=${from} onChange=${(e) => setFrom(e.target.value)} title="출하일 시작" />
+              <span className="ivs-tilde">~</span>
+              <input type="date" className="ivs-input" value=${to} onChange=${(e) => setTo(e.target.value)} title="출하일 끝" />
+            </div>
+            ${presets.map(([t, a, b]) => html`<button key=${t} type="button" className=${`ivs-btn ivs-btn-sm ${from === a && to === b ? "on" : ""}`}
+              onClick=${() => { setFrom(a); setTo(b); }}>${t}</button>`)}
+            <select className="ivs-select" value=${vendor} onChange=${(e) => setVendor(e.target.value)} title="거래처">
+              <option value="all">전체 거래처</option>
+              ${vendors.map((v) => html`<option key=${v} value=${v}>${v}</option>`)}
+            </select>
+            <select className="ivs-select" value=${cat} onChange=${(e) => setCat(e.target.value)} title="품목 (카테고리)">
+              <option value="all">전체 품목</option>
+              ${cats.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+            </select>
+          </div>
+          <div className="ivs-shiplist-sum">
+            출하일 <b>${period || "-"}</b> · <b>${list.length}</b>건 · <b>${fmtKg(totalKg)}</b>
+            ${filterText ? html` · <span className="ivs-dim">${filterText}</span>` : null}
+          </div>
+          <div className="ivs-table-wrap" style=${{ maxHeight: "max(260px, calc(88vh - 330px))" }}>
+            <table className="ivs-table" style=${{ minWidth: 0 }}>
+              <thead><tr><th>출하일</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>출고지</th><th className="ivs-right">중량(Kg)</th><th>비고</th></tr></thead>
+              <tbody>
+                ${list.length === 0 ? html`<tr><td colSpan=${8} className="ivs-empty">이 기간에 출하된 Lot이 없어요. 기간을 바꿔 보세요.</td></tr>`
+                  : list.map((x) => html`<tr key=${x.lot.id}>
+                    <td className="ivs-mono">${x.date}</td>
+                    <td className="ivs-mono">${x.lot.lotNo}</td>
+                    <td className="ivs-mono">${x.lot.code}</td>
+                    <td>${x.lot.name}</td>
+                    <td>${x.lot.vendor || "-"}</td>
+                    <td>${x.lot.shipLoc || "-"}</td>
+                    <td className="ivs-mono ivs-right">${fmtKg(x.lot.qtyKg)}</td>
+                    <td className="ivs-shiplist-note" title=${x.lot.note || ""}>${x.lot.note || ""}</td>
+                  </tr>`)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="ivs-modal-foot">
+          <span className="ivs-section-hint" style=${{ marginRight: "auto" }}>출하일은 출하 처리할 때 넣은 날짜예요 · 인쇄 창에서 "PDF로 저장"을 고르면 PDF가 돼요</span>
+          <button className="ivs-btn" onClick=${onClose}>닫기</button>
+          <button className="ivs-btn" disabled=${list.length === 0} onClick=${doExcel}><${Download} size=${14} /> 엑셀</button>
+          <button className="ivs-btn ivs-btn-primary" disabled=${list.length === 0} onClick=${doPrint}><${Printer} size=${14} /> 인쇄 / PDF</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function BulkShipModal({ lots, onCancel, onConfirm }) {
   const [date, setDate] = useState(() => localDateStr());
   const targets = lots.filter((l) => l.stage === "usable");

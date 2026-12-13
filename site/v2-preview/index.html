@@ -801,7 +801,13 @@
   .ivs-dach-lines path { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
   .ivs-dach-lines path.act { stroke: #F59E0B; }
   .ivs-dach-lines path.plan { stroke: var(--text-faint); stroke-dasharray: 5 4; }
+  .ivs-dt-span { display: flex; align-items: center; gap: 6px; }
+  .ivs-dt-span input { flex: 1 1 0; min-width: 0; text-align: center; }
+  .ivs-input.ivs-input-bad { border-color: #E5484D; }
+  .ivs-dt-span span { color: var(--text-faint); }
+  .ivs-dt-spantxt { font-size: 11px; color: var(--text-faint); font-weight: 400; white-space: nowrap; }
   .ivs-dach-scroll { overflow-x: auto; }
+  .ivs-keep { word-break: keep-all; }
   .ivs-dach-row { display: flex; gap: 6px; align-items: stretch; }
   .ivs-dach-row > .ivs-dach-plot, .ivs-dach-row > .ivs-dach-days, .ivs-dach-row > .ivs-dach-vals { flex: 1 1 0; min-width: 0; }
   .ivs-dach-rh { flex: 0 0 58px; font-size: 11px; color: var(--text-dim); text-align: right; white-space: nowrap; align-self: center; }
@@ -814,6 +820,11 @@
   .ivs-dach-vrow.act .ivs-dach-vals span, .ivs-dach-vrow.cumAct .ivs-dach-vals span { color: var(--text); font-weight: 600; }
   .ivs-dach-vals span.up { color: #22A06B !important; } .ivs-dach-vals span.down { color: #E5484D !important; }
   .ivs-dach-vals span.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 3px; }
+  .ivs-dach-cum { flex: 0 0 56px; align-self: center; text-align: right; font-size: 12px; font-weight: 700; color: var(--text);
+    font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 6px; border-left: 1px solid var(--border-strong); }
+  .ivs-dach-cum.blank { align-self: stretch; border-left-color: transparent; }
+  .ivs-dach-cum.head { font-size: 11px; font-weight: 600; color: var(--text-dim); margin-top: 4px; }
+  .ivs-dach-cum.up { color: #22A06B; } .ivs-dach-cum.down { color: #E5484D; }
   .ivs-dach-days { display: flex; gap: 2px; margin-top: 4px; }
   .ivs-dach-days span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
   .ivs-dach-days span.sun { color: #E5484D; } .ivs-dach-days span.sat { color: #3B82F6; }
@@ -13179,6 +13190,25 @@ function UtilTrend({ rows, target }) {
 }
 
 // ---------- 비가동 현황 ----------
+// "15:00" ~ "16:00" → 60분. 종료가 시작보다 이르면 자정을 넘긴 것 (23:30 ~ 00:30 → 60). 같으면 0 → 등록 안 됨.
+// 24시간 글자로 받아요 — "15:00", "1500", "9:30", "930", "9" 모두 됩니다 (칸을 벗어나면 15:00 꼴로 맞춰요).
+const hmMin = (t) => {
+  const v = String(t || "").trim();
+  let m = /^(\d{1,2})[:.]?(\d{2})$/.exec(v);
+  if (!m) { const h = /^(\d{1,2})$/.exec(v); if (h) m = [v, h[1], "00"]; }
+  if (!m) return null;
+  const hh = Number(m[1]), mm = Number(m[2]);
+  if (hh > 24 || mm > 59 || (hh === 24 && mm > 0)) return null;
+  return hh * 60 + mm;
+};
+const hmFmt = (t) => { const v = hmMin(t); return v == null ? String(t || "").trim() : `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`; };
+function spanMin(from, to) {
+  const a = hmMin(from), b = hmMin(to);
+  if (a == null || b == null) return null;
+  return b >= a ? b - a : b + 1440 - a;
+}
+const spanCrossesMidnight = (from, to) => { const a = hmMin(from), b = hmMin(to); return a != null && b != null && b < a; };
+
 function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocusEq }) {
   const p = usePeriod("month");
   const today = localDateStr();
@@ -13187,7 +13217,7 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
   const [form, setForm] = useState(() => ({
     date: today, shift: "day", eqId: focusEq || EQUIPMENT[0].id, device: "",
     major: DT_BY_CODE[firstCode].major, minor: DT_BY_CODE[firstCode].minor, code: firstCode,
-    min: "", note: "",
+    min: "", note: "", from: "", to: "",
   }));
   const [tab, setTab] = useState("major"); // 파레토를 어느 단계로 볼지
   const eqFilter = focusEq || "";
@@ -13250,13 +13280,18 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
   // 이 코드가 주로 생기는 설비에 지금 고른 설비가 들어 있는지 — 다르면 한 번 더 보라고 알려줘요.
   const eqMatch = !picked || eqsHas(picked.eqs, form.eqId);
 
-  const minNum = Number(form.min);
+  // 정지 시작 · 종료를 둘 다 적으면 정지시간(분)을 저절로 계산해요. 종료가 시작보다 이르면 자정을 넘긴 것으로 봐요
+  // (야간 23:30 ~ 00:30 → 60분). 시각을 모르면 시작 · 종료를 비우고 분을 직접 적어도 돼요.
+  const autoMin = spanMin(form.from, form.to);
+  const timed = autoMin != null;
+  const minNum = timed ? autoMin : Number(form.min);
   const canSubmit = canEdit && form.date && form.eqId && picked && Number.isFinite(minNum) && minNum > 0;
   const submit = () => {
     if (!canSubmit) return;
     onSave({ date: form.date, shift: form.shift, eqId: form.eqId, eqv: EQ_VER, device: form.device || "", code: picked.code,
-      major: picked.major, minor: picked.minor, detail: picked.name, min: minNum, note: form.note });
-    setForm((f) => ({ ...f, min: "", note: "" }));
+      major: picked.major, minor: picked.minor, detail: picked.name, min: minNum, note: form.note,
+      ...(timed ? { from: hmFmt(form.from), to: hmFmt(form.to) } : {}) });
+    setForm((f) => ({ ...f, min: "", note: "", from: "", to: "" }));
   };
 
   return html`
@@ -13320,7 +13355,23 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
                 ${(eqPicked ? eqPicked.devices || [] : []).map((d) => html`<option key=${d} value=${devTag(d)}>${d}</option>`)}
               </select>
             <//>
-            <${Field} label="정지시간 (분)"><input type="number" value=${form.min} onChange=${setF("min")} placeholder="예: 45" /><//>
+            <${Field} label="정지 시작 ~ 종료">
+              <div className="ivs-dt-span">
+                <input className=${`ivs-input ivs-mono ${form.from && hmMin(form.from) == null ? "ivs-input-bad" : ""}`} inputMode="numeric" maxLength="5"
+                  value=${form.from} onChange=${setF("from")} onBlur=${() => setForm((f) => ({ ...f, from: hmFmt(f.from) }))}
+                  placeholder="15:00" aria-label="정지 시작" />
+                <span>~</span>
+                <input className=${`ivs-input ivs-mono ${form.to && hmMin(form.to) == null ? "ivs-input-bad" : ""}`} inputMode="numeric" maxLength="5"
+                  value=${form.to} onChange=${setF("to")} onBlur=${() => setForm((f) => ({ ...f, to: hmFmt(f.to) }))}
+                  placeholder="16:00" aria-label="정지 종료" />
+              </div>
+            <//>
+            <${Field} label=${timed ? "정지시간 (자동 계산)" : "정지시간 (분)"}>
+              ${timed ? html`<input className="ivs-input-auto" readOnly tabIndex=${-1}
+                  value=${autoMin === 0 ? "0분 — 시작과 종료가 같아요" : `${autoMin}분${autoMin >= 60 ? ` (${fmtMin(autoMin)})` : ""}${spanCrossesMidnight(form.from, form.to) ? " · 자정 넘김" : ""}`} />`
+                : html`<input type="number" value=${form.min} onChange=${setF("min")}
+                  placeholder=${form.from || form.to ? "시작 · 종료를 둘 다 적으면 자동" : "예: 45 (시각을 모를 때)"} />`}
+            <//>
             <${Field} label="대분류">
               <select value=${form.major} onChange=${setF("major")}>
                 ${DT_TREE.map((t) => html`<option key=${t.major} value=${t.major}>${t.code} · ${t.major}</option>`)}
@@ -13431,16 +13482,16 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">비가동 이력 (${rows.length}건)${eqFilter ? ` · ${eqName(eqFilter)}` : ""}</h2>
           <button className="ivs-btn ivs-btn-sm" disabled=${rows.length === 0} onClick=${() => {
-            const out = [["일자", "교대", "설비코드", "설비", "기기번호", "비가동코드", "대분류", "소분류", "상세", "계획/비계획", "가동률 반영", "정지시간(분)", "비고 (설비, 현상 · 조치 내용)"]];
+            const out = [["일자", "교대", "설비코드", "설비", "기기번호", "비가동코드", "대분류", "소분류", "상세", "계획/비계획", "가동률 반영", "정지 시작", "정지 종료", "정지시간(분)", "비고 (설비, 현상 · 조치 내용)"]];
             [...rows].sort((a, b) => a.date.localeCompare(b.date))
               .forEach((r) => {
                 const d = DT_BY_CODE[r.code] || {};
                 out.push([r.date, r.shift === "night" ? "야간" : "주간", r.eqId, eqName(r.eqId), r.device || "", r.code || "",
-                  r.major, r.minor, r.detail, d.plan || "", DT_RULE_LABEL[dtRuleOf(r)] || "", Number(r.min) || 0, r.note || ""]);
+                  r.major, r.minor, r.detail, d.plan || "", DT_RULE_LABEL[dtRuleOf(r)] || "", r.from || "", r.to || "", Number(r.min) || 0, r.note || ""]);
               });
-            out.push(["합계", "", "", "", "", "", "", "", "", "", "", totMin, ""]);
+            out.push(["합계", "", "", "", "", "", "", "", "", "", "", "", "", totMin, ""]);
             downloadXlsx(`비가동_${eqFilter ? `${eqFilter}_` : ""}${p.from}_${p.to}.xlsx`, "비가동", out,
-              [12, 8, 9, 22, 11, 11, 12, 16, 22, 10, 12, 12, 30]);
+              [12, 8, 9, 22, 11, 11, 12, 16, 22, 10, 12, 9, 9, 12, 30]);
           }}><${Icon} name="download" size=${13} /> 엑셀 내려받기</button>
         </div>
         <div className="ivs-table-wrap">
@@ -13462,7 +13513,7 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
                     <td><span className="ivs-chip" style=${{ color: dtMajorColor(r.major), borderColor: dtMajorColor(r.major) }}>${r.major}</span></td>
                     <td className="ivs-dim">${r.minor}</td>
                     <td>${r.detail}</td>
-                    <td className="ivs-mono ivs-right"><b>${fmtMin(r.min)}</b></td>
+                    <td className="ivs-mono ivs-right"><b>${fmtMin(r.min)}</b>${r.from && r.to ? html`<div className="ivs-dt-spantxt">${r.from}~${r.to}</div>` : null}</td>
                     <td className="ivs-dim">${r.note || "-"}</td>
                     ${canEdit ? html`<td><button className="ivs-icon-btn" title="이 기록 삭제" onClick=${() => onDelete(r.id)}><${Icon} name="trash-2" size=${14} /></button></td>` : null}
                   </tr>`)}
@@ -19517,7 +19568,7 @@ function DailyAchieveChart({ days, selected }) {
         <span>달성율 <b>${ach == null ? "-" : `${ach.toFixed(1)}%`}</b></span>
         <span className=${gap >= 0 ? "ivs-dach-up" : "ivs-dach-down"}>계획 대비 <b>${gap >= 0 ? "+" : "−"}${fmtTon(Math.abs(gap))}</b> 톤</span>
       </div>
-      <div className="ivs-dach-scroll"><div className="ivs-dach-inner" style=${{ minWidth: `${64 + n * 30}px` }}>
+      <div className="ivs-dach-scroll"><div className="ivs-dach-inner" style=${{ minWidth: `${64 + 62 + n * 30}px` }}>
       <div className="ivs-dach-row"><span className="ivs-dach-rh"></span>
       <div className="ivs-dach-plot">
         <div className="ivs-dach-cols">
@@ -19534,22 +19585,22 @@ function DailyAchieveChart({ days, selected }) {
           <path d=${path("cumPlan")} className="plan" vector-effect="non-scaling-stroke" />
           <path d=${path("cumAct")} className="act" vector-effect="non-scaling-stroke" />
         </svg>
-      </div></div>
+      </div><span className="ivs-dach-cum blank"></span></div>
       <div className="ivs-dach-row"><span className="ivs-dach-rh">일</span>
       <div className="ivs-dach-days">
         ${days.map((d) => html`<span key=${d.date} className=${`${dow(d.date) === 0 ? "sun" : dow(d.date) === 6 ? "sat" : ""} ${d.date === selected ? "sel" : ""}`}>${Number(d.date.slice(8))}</span>`)}
-      </div></div>
+      </div><span className="ivs-dach-cum head">누계</span></div>
       <div className="ivs-dach-tbl">
-        ${[["plan", "계획", false], ["act", "실적", false], ["cumPlan", "누계 계획", true], ["cumAct", "누계 실적", true]].map(([k, lab, cum]) => html`
+        ${[["plan", "계획", "cumPlan"], ["act", "실적", "cumAct"]].map(([k, lab, ck]) => html`
           <div key=${k} className=${`ivs-dach-row ivs-dach-vrow ${k}`}><span className="ivs-dach-rh">${lab}</span>
             <div className="ivs-dach-vals">
               ${days.map((d) => {
                 const v = d[k];
-                const ref = k === "act" ? d.plan : k === "cumAct" ? d.cumPlan : null;
-                const tone = ref != null && v > 0 ? (v >= ref ? "up" : "down") : "";
-                return html`<span key=${d.date} className=${`${tone} ${d.date === selected ? "sel" : ""}`}>${dachNum(v, cum)}</span>`;
+                const tone = k === "act" && v > 0 ? (v >= d.plan ? "up" : "down") : "";
+                return html`<span key=${d.date} className=${`${tone} ${d.date === selected ? "sel" : ""}`}>${dachNum(v, false)}</span>`;
               })}
             </div>
+            <span className=${`ivs-dach-cum ${k === "act" && last.cumAct > 0 ? (last.cumAct >= last.cumPlan ? "up" : "down") : ""}`}>${last[ck] ? fmtTon(last[ck]) : "–"}</span>
           </div>`)}
       </div>
       </div></div>
@@ -19558,7 +19609,7 @@ function DailyAchieveChart({ days, selected }) {
         <span className="ivs-legend-row"><i className="ivs-legend-swatch" style=${{ background: "var(--dach-plan)" }}></i>하루 계획</span>
         <span className="ivs-legend-row"><i className="ivs-dach-ln act"></i>누계 실적</span>
         <span className="ivs-legend-row"><i className="ivs-dach-ln plan"></i>누계 계획</span>
-        <span className="ivs-section-hint">단위 톤 · 실적이 계획 이상이면 초록, 못 미치면 빨강</span>
+        <span className="ivs-section-hint ivs-keep">단위 톤 · 실적이 계획 이상이면 초록, 미달이면 빨강 · 오른쪽 끝은 누계</span>
       </div>
     </div>`;
 }

@@ -2117,6 +2117,13 @@
   .ivs-sv-cmpbar em.act { color: #1D33A8; font-weight: 700; }
   .ivs-sv-cmpgl { text-align: center; font-size: 11.5px; color: #5C667E; margin-top: 6px; white-space: nowrap; }
   .ivs-sv-cmpgroup.cur .ivs-sv-cmpgl { color: #1D33A8; font-weight: 700; }
+  .ivs-sv-cmpgl small { display: block; font-size: 9.5px; font-weight: 400; color: #9AA0A6; letter-spacing: -.02em; }
+  .ivs-sv-cmpgroup.cur .ivs-sv-cmpgl small { color: #1D33A8; }
+  .ivs-sv-cmpgroups.many { gap: 4px; }
+  .ivs-sv-cmpgroups.many .ivs-sv-cmpgroup.cur .ivs-sv-cmpbars { background: #EEF2FB; border-radius: 4px 4px 0 0; }
+  .ivs-sv-cmpgroups.many .ivs-sv-cmpbars { gap: 3px; padding-top: 18px; }
+  .ivs-sv-cmpgroups.many .ivs-sv-cmpbar { width: 20px; }
+  .ivs-sv-cmpgroups.many .ivs-sv-cmpbar em { font-size: 9.5px; letter-spacing: -.03em; white-space: nowrap; }
   @media (max-width: 980px) { .ivs-sv-cmp { grid-template-columns: 1fr; } }
   .ivs-weekseg .ivs-seg-btn { padding-left: 10px; padding-right: 10px; }
 
@@ -9689,21 +9696,25 @@ function bodyCompare(v, s) {
   out += ppRect(gx + gw - 92, gy + 15, 10, 10, PT.blue);
   out += ppText(gx + gw - 78, gy + 10, 60, 20, [{ t: "실적", size: 9, color: PT.dim }]);
   const groups = ch.groups || [];
+  const many = groups.length > 3;          // 주차별(4 ~ 5묶음)이면 막대를 좁혀요
+  const hasSub = groups.some((g) => g.sub);
   const maxV = Math.max(1e-6, ...groups.flatMap((g) => g.bars.map((b) => Number(b.v) || 0)));
-  const plotTop = gy + 56, plotBot = gy + gh - 34, plotH = plotBot - plotTop;
+  const plotTop = gy + 56, plotBot = gy + gh - (hasSub ? 46 : 34), plotH = plotBot - plotTop;
   const gwid = (gw - 32) / Math.max(1, groups.length);
   out += ppRect(gx + 16, plotBot, gw - 32, 1, PT.line);
   groups.forEach((g, gi) => {
     const cx = gx + 16 + gwid * gi + gwid / 2;
-    const bw = 34, gap = 8, tot = g.bars.length * bw + (g.bars.length - 1) * gap;
+    if (g.cur && many) out += ppRect(cx - gwid / 2 + 3, plotTop - 22, gwid - 6, plotBot - plotTop + 22, PT.blueSoft);
+    const bw = many ? 24 : 34, gap = many ? 4 : 8, tot = g.bars.length * bw + (g.bars.length - 1) * gap;
     g.bars.forEach((b, bi) => {
       const val = Number(b.v) || 0;
       const h = Math.max(1.5, (val / maxV) * plotH);
       const x = cx - tot / 2 + bi * (bw + gap);
       out += ppRect(x, plotBot - h, bw, h, b.k === "실적" ? PT.blue : PT.navySoft);
-      out += ppText(x - 14, plotBot - h - 18, bw + 28, 16, [{ t: (val / 1000).toFixed(1), size: 9, bold: b.k === "실적", color: b.k === "실적" ? PT.blue : PT.dim, align: "ctr" }]);
+      out += ppText(x - 14, plotBot - h - 18, bw + 28, 16, [{ t: (val / 1000).toFixed(1), size: many ? 8 : 9, bold: b.k === "실적", color: b.k === "실적" ? PT.blue : PT.dim, align: "ctr" }]);
     });
-    out += ppText(cx - gwid / 2, plotBot + 6, gwid, 22, [{ t: g.label, size: 10, bold: !!g.cur, color: g.cur ? PT.blue : PT.dim, align: "ctr" }]);
+    out += ppText(cx - gwid / 2, plotBot + 4, gwid, 20, [{ t: g.label, size: 10, bold: !!g.cur, color: g.cur ? PT.blue : PT.dim, align: "ctr" }]);
+    if (g.sub) out += ppText(cx - gwid / 2, plotBot + 22, gwid, 16, [{ t: g.sub, size: 7.5, color: g.cur ? PT.blue : PT.faint, align: "ctr" }]);
   });
   // 핵심 시사점
   if (s.points && s.points.length) {
@@ -13693,6 +13704,20 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
     { label: "비가동", cells: [prev.dtMin > 0 ? fmtMin(prev.dtMin) : "-", "-", tot.dtMin > 0 ? fmtMin(tot.dtMin) : "-", "-", "-"] },
     { label: "조업일", cells: [`${prev.actDays}일`, `${tot.opDays}일`, `${tot.actDays}일`, "", `${nextRoll.opDays}일`] },
   ];
+  // 오른쪽 막대 — 주간 보고는 어느 주차를 골라도 그 달 1 ~ 5주차를 한꺼번에 보여주고, 고른 주차만 진하게 표시해요.
+  // 아직 시작하지 않은 주차는 계획 막대만 둡니다. 월간 보고는 지난 달 · 이번 달 · 다음 달 그대로.
+  const todayStr = localDateStr();
+  const cmpChart = !isMonth && cx.weeks && cx.weeks.length
+    ? { title: `투입량 (톤) · ${Number(cx.weeks[0].to.slice(5, 7))}월 주차별`, groups: cx.weeks.map((w) => {
+        const r = w.from === from && w.to === to ? tot : rollupDays(recordsFor(w.from, w.to, mes, runs, downs));
+        return { label: `${w.n}주차`, sub: `${mmdd(w.from)}~${mmdd(w.to)}`, cur: w.from === from,
+          bars: w.from > todayStr ? [{ k: "계획", v: r.planKg }] : [{ k: "계획", v: r.planKg }, { k: "실적", v: r.inputKg }] };
+      }) }
+    : { title: "투입량 (톤)", groups: [
+        { label: cx.prev ? cx.prev.label : `지난 ${W}`, bars: [{ k: "계획", v: prev.planKg }, { k: "실적", v: prev.inputKg }] },
+        { label: label, cur: true, bars: [{ k: "계획", v: tot.planKg }, { k: "실적", v: tot.inputKg }] },
+        { label: cx.next ? cx.next.label : `다음 ${W}`, bars: [{ k: "계획", v: nextRoll.planKg }] },
+      ] };
   const points = [];
   points.push({ label: "생산", color: okAch ? PT.green : PT.blue,
     text: noPlan ? `계획 미수립 · 투입 ${fmtTon(tot.inputKg)}톤`
@@ -13712,11 +13737,7 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
       cols: [`지난 ${W} 실적`, `이번 ${W} 계획`, `이번 ${W} 실적`, "계획 대비", `다음 ${W} 계획`],
       colsSub: [cx.prev ? cx.prev.label : "", label, label, "", cx.next ? cx.next.label : ""],
       rows: cmpRows,
-      chart: { title: "투입량 (톤)", groups: [
-        { label: cx.prev ? cx.prev.label : `지난 ${W}`, bars: [{ k: "계획", v: prev.planKg }, { k: "실적", v: prev.inputKg }] },
-        { label: label, cur: true, bars: [{ k: "계획", v: tot.planKg }, { k: "실적", v: tot.inputKg }] },
-        { label: cx.next ? cx.next.label : `다음 ${W}`, bars: [{ k: "계획", v: nextRoll.planKg }] },
-      ] } },
+      chart: cmpChart },
     banner: noPlan && tot.inputKg === 0 ? null : (okAch && okUtil)
       ? { kind: "insight", label: "결론", text: `목표 달성 · 다음 ${W} ${fmtTon(nextRoll.planKg)}톤 계획 대비 원료 입고 일정 사전 확정` }
       : { kind: "action", label: "요청사항", text: byMajor[0]
@@ -14055,7 +14076,7 @@ function ReportTab({ mes, runs, downs, lots, settings, stockSrc }) {
     return { from: week.from, to: week.to, label: week.label, prev: pw, next: nw };
   }, [kind, ym, weeks, week]);
   const rep = useMemo(() => buildReport(kind, per.from, per.to, mes, runs, downs, lots, settings, stockSrc,
-    { label: per.label, prev: per.prev, next: per.next }),
+    { label: per.label, prev: per.prev, next: per.next, weeks: kind === "week" ? weeks : null }),
     [kind, per, mes, runs, downs, lots, settings, stockSrc]);
   const [busy, setBusy] = useState(false);
 
@@ -14182,7 +14203,7 @@ function SlideVisual({ v }) {
       <div className="ivs-sv-cmpchart">
         <div className="ivs-sv-cmpchart-h"><span>■ ${(v.chart && v.chart.title) || "투입량 (톤)"}</span>
           <span className="ivs-sv-cmpleg"><i className="plan"></i>계획 <i className="act"></i>실적</span></div>
-        <div className="ivs-sv-cmpgroups">
+        <div className=${`ivs-sv-cmpgroups ${groups.length > 3 ? "many" : ""}`}>
           ${groups.map((g, gi) => html`<div className=${`ivs-sv-cmpgroup ${g.cur ? "cur" : ""}`} key=${gi}>
             <div className="ivs-sv-cmpbars">
               ${g.bars.map((b, bi) => html`<div className="ivs-sv-cmpbar" key=${bi}>
@@ -14190,7 +14211,7 @@ function SlideVisual({ v }) {
                 <i className=${b.k === "실적" ? "act" : "plan"} style=${{ height: `${Math.max(1, ((Number(b.v) || 0) / maxV) * 100)}%` }}></i>
               </div>`)}
             </div>
-            <div className="ivs-sv-cmpgl">${g.label}</div>
+            <div className="ivs-sv-cmpgl">${g.label}${g.sub ? html`<small>${g.sub}</small>` : null}</div>
           </div>`)}
         </div>
       </div>

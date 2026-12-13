@@ -513,6 +513,7 @@
   .ivs-field > input:focus, .ivs-field > select:focus {
     outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   .ivs-input-auto { background: var(--surface-3); color: var(--text-dim); cursor: default; }
+  .ivs-select.ivs-select-manual { border-color: #F59E0B; box-shadow: 0 0 0 1px color-mix(in srgb, #F59E0B 45%, transparent); }
   .ivs-settings-divider { height: 1px; background: var(--border); margin: 3px 0; }
 
   /* 이동 흐름: 현재 단계 → 고른 단계 */
@@ -1438,7 +1439,7 @@
   .ivs-hs-dim td { opacity: 0.6; }
   .ivs-hs-foot { margin-right: auto; align-self: center; font-size: 11.5px; }
   .ivs-run-acts { display: inline-flex; gap: 2px; white-space: nowrap; }
-  .ivs-run-edit-head { display: grid; grid-template-columns: 160px 110px 90px 90px minmax(0, 1fr); gap: 12px; align-items: end; }
+  .ivs-run-edit-head { display: grid; grid-template-columns: 160px 110px 150px 90px minmax(0, 1fr); gap: 12px; align-items: end; }
   .ivs-run-edit-crew { height: 36px; display: flex; align-items: center; }
   .ivs-run-edit-warn { margin-top: 8px; color: var(--warn, #C98A12); }
   .ivs-run-new, .ivs-run-lock, .ivs-run-del { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 3px; white-space: nowrap; }
@@ -11560,6 +11561,21 @@ function Field({ label, children }) {
   return html`<label className="ivs-field"><span>${label}</span>${children}</label>`;
 }
 
+// 담당 교대조 고르기 — 교대표(12일 주기)대로 그날 그 교대 차례인 조가 먼저 골라져 있고,
+// 대근 · 특근 · 조 교체로 실제 들어간 조가 다르면 바꿀 수 있어요. 바꾼 값은 노란 테두리로 보여요.
+//   value: 직접 고른 조 (없으면 null = 교대표 따름) · auto: 교대표상 조
+function CrewSelect({ value, auto, mes, onChange, className = "ivs-select ivs-select-full" }) {
+  const n = (c) => (((mes && mes.crewMembers) || {})[c] || []).length;
+  const cur = value || auto || "";
+  const manual = !!value && value !== auto;
+  return html`<select className=${`${className}${manual ? " ivs-select-manual" : ""}`} value=${cur}
+    title=${auto ? `교대표로는 ${auto}조 차례예요${manual ? ` · 지금은 ${value}조로 바꿔 적어요` : ""}` : "교대표에 이 교대 차례인 조가 없어요"}
+    onChange=${(e) => onChange(e.target.value && e.target.value !== auto ? e.target.value : null)}>
+    ${!auto && !value ? html`<option value="">-</option>` : null}
+    ${CREWS.map((c) => html`<option key=${c} value=${c}>${c}조${c === auto ? " · 교대표" : ""}${n(c) ? ` · ${n(c)}명` : ""}</option>`)}
+  </select>`;
+}
+
 // 보관장소 고르기 — 기준정보의 보관장소 목록이에요. 지운 장소를 가리키는 Lot이면 그 사실도 보여줘요.
 function StorageSelect({ value, onChange, emptyLabel = "지정 안 함", className = "ivs-select ivs-select-full" }) {
   return html`<select className=${className} value=${value || ""} onChange=${(e) => onChange(e.target.value)}>
@@ -14852,7 +14868,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   });
   const outRowsFor = (pk) => procOutputs(processByKey[pk] || FLOW_PROCESSES[0]).map((k) => mkOutRow(k.key));
   const [form, setForm] = useState(() => ({
-    date: today, shift: "day", process: "crush", workers: "", note: "",
+    date: today, shift: "day", crewPick: null, process: "crush", workers: "", note: "",
     inputIds: [], vendor: "", categoryId: "hv_cell", cellName: "", rework: null,
     cellKg: "", cellLotNo: "", storageId: "",
     outRows: outRowsFor("crush"),
@@ -14928,8 +14944,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const kinds = procOutputs(proc);
   const vendors = (master && master.vendors) || [];
 
-  // 그 날 그 교대의 담당 조는 패턴에서 자동으로 정해져요.
-  const crew = shiftCrews(form.date, mes.shiftAnchor)[form.shift];
+  // 그 날 그 교대의 담당 조 — 교대표(패턴)대로 먼저 채우고, 대근 · 특근이면 직접 바꿔요 (form.crewPick).
+  const autoCrew = shiftCrews(form.date, mes.shiftAnchor)[form.shift];
+  const crew = form.crewPick || autoCrew;
   const chosen = useMemo(() => lots.filter((l) => form.inputIds.includes(l.id)), [lots, form.inputIds]);
   // 고른 Lot 중 이 공정의 이전 공정이 아닌 것 — 있으면 한 번 더 확인을 받아요.
   const mismatch = useMemo(() => chosen.filter((l) => !proc.from.includes(l.stage)), [chosen, proc]);
@@ -15127,7 +15144,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const canSubmit = chosen.length > 0 && (proc.mode === "move" || proc.mode === "produce" || outSum > 0 || reSum > 0);
   const inputOnly = proc.mode === "produce" && chosen.length > 0 && outSum <= 0 && reSum <= 0; // 투입만 등록
   const doSubmit = async () => {
-    await onSave({ ...form, crew, rework: reworkOn });
+    const { crewPick, ...rest } = form;
+    await onSave({ ...rest, crew, rework: reworkOn });
     setOverride(false);
     setForm((f) => ({ ...f, note: "", inputIds: [], cellKg: "", cellLotNo: "", cellName: "", storageId: "",
       outRows: outRowsFor(f.process), rework: null }));
@@ -15215,23 +15233,23 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
         <div className="ivs-card">
           <div className="ivs-card-head-row">
             <h2 className="ivs-section-title">생산실적 입력</h2>
-            <span className="ivs-section-hint">이전 Lot을 먼저 고르고, 후속공정을 지정하세요 · 교대조는 근무 패턴에서 자동으로 정해져요</span>
+            <span className="ivs-section-hint">이전 Lot을 먼저 고르고, 후속공정을 지정하세요 · 교대조는 교대표대로 먼저 골라지고 대근 · 특근이면 바꿀 수 있어요 · 야간은 시작한 날짜로 적어요</span>
           </div>
           <div className="ivs-form-grid">
             <${Field} label="작업일">
               <input type="date" className="ivs-input" value=${form.date}
-                onChange=${(e) => setForm({ ...form, date: e.target.value })} />
+                onChange=${(e) => setForm({ ...form, date: e.target.value, crewPick: null })} />
             <//>
             <${Field} label="주간 / 야간">
               <select className="ivs-select ivs-select-full" value=${form.shift}
-                onChange=${(e) => setForm({ ...form, shift: e.target.value })}>
+                onChange=${(e) => setForm({ ...form, shift: e.target.value, crewPick: null })}>
                 <option value="day">주간</option>
                 <option value="night">야간</option>
               </select>
             <//>
-            <${Field} label="담당 교대조 (자동)">
-              <input className="ivs-input ivs-input-auto" readOnly tabIndex=${-1}
-                value=${crew ? `${crew}조${(mes.crewMembers[crew] || []).length ? ` · ${(mes.crewMembers[crew] || []).length}명 등록` : ""}` : "-"} />
+            <${Field} label="담당 교대조">
+              <${CrewSelect} value=${form.crewPick} auto=${autoCrew} mes=${mes}
+                onChange=${(v) => setForm({ ...form, crewPick: v })} />
             <//>
             <${Field} label="작업인원 (명)">
               <input type="number" className="ivs-input" value=${form.workers}
@@ -15832,7 +15850,11 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   const base = inLots[0] || {};
   const vendor = run.vendor || base.vendor || "";
   const inputKg = inRows.reduce((a, r) => a + r.qty, 0);
-  const crew = shiftCrews(date, mes.shiftAnchor)[shift];
+  // 조 — 저장해 둔 조를 그대로 들고 와요 (교대 기준일을 나중에 바꿔도 옛 실적의 조가 저절로 바뀌지 않게).
+  // 작업일이나 교대를 바꾸면 그날 교대표의 조로 다시 맞추고, 대근이면 직접 고릅니다.
+  const autoCrew = shiftCrews(date, mes.shiftAnchor)[shift];
+  const [crewPick, setCrewPick] = useState(() => run.crew || null);
+  const crew = crewPick || autoCrew;
   const live = rows.filter((r) => !r.remove);
   const outKg = live.filter((r) => r.kind !== "re").reduce((a, r) => a + (Number(r.qty) || 0), 0);
   const reKg = live.filter((r) => r.kind === "re").reduce((a, r) => a + (Number(r.qty) || 0), 0);
@@ -15908,15 +15930,15 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
           </div>
           <div className="ivs-run-edit-head">
             <${Field} label="작업일">
-              <input type="date" className="ivs-input" value=${date} onChange=${(e) => setDate(e.target.value)} />
+              <input type="date" className="ivs-input" value=${date} onChange=${(e) => { setDate(e.target.value); setCrewPick(null); }} />
             <//>
             <${Field} label="교대">
-              <select className="ivs-select ivs-select-full" value=${shift} onChange=${(e) => setShift(e.target.value)}>
+              <select className="ivs-select ivs-select-full" value=${shift} onChange=${(e) => { setShift(e.target.value); setCrewPick(null); }}>
                 <option value="day">주간</option><option value="night">야간</option>
               </select>
             <//>
-            <${Field} label="조 (자동)">
-              <div className="ivs-run-edit-crew"><span className="ivs-badge" style=${{ "--c": CREW_COLOR[crew] || "#8494AC" }}>${crew || "-"}조</span></div>
+            <${Field} label="조">
+              <${CrewSelect} value=${crewPick} auto=${autoCrew} mes=${mes} onChange=${setCrewPick} />
             <//>
             <${Field} label="인원">
               <input type="number" className="ivs-input" value=${workers} onChange=${(e) => setWorkers(e.target.value)} />

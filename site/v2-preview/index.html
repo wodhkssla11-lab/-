@@ -429,10 +429,12 @@
     background: var(--surface-2); }
   .ivs-backup-txt { flex: 1 1 340px; min-width: 0; }
   .ivs-backup-txt b { display: block; font-size: 14px; color: var(--text); margin-bottom: 4px; }
-  .ivs-backup-txt span { display: block; font-size: 12px; line-height: 1.6; color: var(--text-dim); }
+  .ivs-backup-txt span { display: block; font-size: 12px; line-height: 1.6; color: var(--text-dim); word-break: keep-all; overflow-wrap: anywhere; }
   .ivs-backup-txt span b { display: inline; font-size: inherit; }
   .ivs-backup-act { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
   .ivs-backup-act .ivs-select { min-width: 168px; }
+  .ivs-backup-act-day { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .ivs-backup-act-day .ivs-select { min-width: 196px; }
   .ivs-pager-no { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
   @media (max-width: 900px) { .ivs-hide-sm { display: none; } }
 
@@ -1246,6 +1248,12 @@
   .ivs-basis-k { font-size: 12.5px; color: var(--text-dim); }
   .ivs-basis-v { font-size: 13px; font-weight: 600; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
   .ivs-basis-s { grid-column: 1 / -1; font-size: 11px; color: var(--text-faint); margin-top: -4px; }
+  @media (max-width: 640px) {
+    .ivs-basis { grid-template-columns: minmax(0, 1fr); }
+    .ivs-basis-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .ivs-backup-act { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; }
+    .ivs-backup-act-day { justify-content: flex-start; }
+  }
 
   /* ---------- 생산계획 : 월별 · 주별 · 인원 그래프 ---------- */
   .ivs-mchart { position: relative; display: flex; gap: 18px; align-items: flex-end; padding-top: 22px; }
@@ -6220,6 +6228,10 @@ const SNAP_PATH = "/inventory_snapshots";
 // 화면을 열 때마다 백업 전체를 내려받는 일이 없어요 (그러면 아낀 통신량이 도로 나가버립니다).
 const SNAP_INDEX = "/inventory_snapindex.json";
 const SNAP_KEEP = 7;
+// 백업은 압축해서 둡니다 (gzip → 글자로 바꿔 한 칸에). 1년치 장부 8 MB가 0.7 MB 남짓이 돼요.
+// Firebase는 글자 한 칸에 10 MB까지만 받으니, 압축한 것이 9 MB를 넘으면 예전처럼 풀어서 둡니다.
+const SNAP_ENC = "gzip-b64";
+const SNAP_STR_MAX = 9 * 1024 * 1024;
 // 지난 연도 보관함 — 해가 바뀌면 작년 기록을 이 칸으로 옮겨 장부를 얇게 유지해요.
 // 기록이 없어지는 게 아니라 자리를 옮기는 것이고, 볼 일이 있으면 그때 꺼내 옵니다.
 const ARCH_PATH = "/inventory_archive";          // /inventory_archive/<연도>.json
@@ -6722,8 +6734,81 @@ async function autoArchive() {
   } catch (e) { return null; }
 }
 
+// ---------- 백업 압축 ----------
+// 브라우저에 들어 있는 압축기(CompressionStream)를 씁니다 — 따로 받아올 것이 없어요.
+// 안전장치 다섯 가지:
+//  ① 압축한 백업은 Firebase 화면에서 글자로 읽히지 않아요 → 되돌리기 · 파일 받기가 알아서 풀어줍니다.
+//     "백업 파일 받기"로 받는 파일은 예전처럼 풀린 그대로예요.
+//  ② 압축기가 없는 옛 브라우저면 → 압축하지 않고 예전처럼 떠둡니다 (그날 백업을 거르지 않아요).
+//  ③ 압축한 직후 바로 풀어서 원본과 한 글자도 다르지 않은지 견주고, 다르면 → 풀어서 둡니다.
+//     풀 때도 검사값(sum)을 다시 재어 맞는지 확인해요. 안 맞으면 되돌리지 않고 멈춥니다.
+//  ④ 예전에 풀어서 둔 백업과 새 압축 백업이 섞여 있어도 → 둘 다 읽어 되돌릴 수 있어요.
+//  ⑤ 압축한 것이 9 MB를 넘으면(Firebase 한 칸 10 MB 제한) → 풀어서 둡니다.
+const snapZipOk = () => typeof CompressionStream === "function" && typeof DecompressionStream === "function";
+function bytesToB64(u8) {
+  let s = "";
+  const CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  return btoa(s);
+}
+function b64ToBytes(b64) {
+  const s = atob(b64);
+  const u8 = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i += 1) u8[i] = s.charCodeAt(i);
+  return u8;
+}
+async function gzipText(text) {
+  const st = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+async function gunzipText(u8) {
+  const st = new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(st).text();
+}
+// 검사값 — 글자 하나만 달라져도 바뀌는 짧은 지문 (FNV-1a 32비트 + 길이).
+function textSum(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i += 1) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return `${(h >>> 0).toString(16).padStart(8, "0")}-${str.length}`;
+}
+// 백업 한 부 꾸리기 — 압축이 안전하게 됐을 때만 압축본, 아니면 예전 모양 그대로.
+async function packSnapshot(doc) {
+  const savedAt = new Date().toISOString();
+  const text = JSON.stringify(doc);
+  const raw = byteLen(text);
+  const plain = (why) => ({ body: { savedAt, enc: "json", raw, data: doc }, bytes: raw, enc: "json", raw, why });
+  if (!snapZipOk()) return plain("unsupported");
+  try {
+    const b64 = bytesToB64(await gzipText(text));
+    if (b64.length > SNAP_STR_MAX) return plain("too-large");
+    const back = await gunzipText(b64ToBytes(b64));          // ③ 바로 풀어서 견주기
+    if (back !== text) return plain("verify");
+    return { body: { savedAt, enc: SNAP_ENC, raw, sum: textSum(text), data: b64 }, bytes: b64.length, enc: SNAP_ENC, raw, why: "" };
+  } catch (e) { return plain("error"); }
+}
+// 백업 한 부 풀기 — 압축본이든 예전 것이든 { savedAt, data(장부), enc } 로 돌려줘요.
+async function unpackSnapshot(snap) {
+  if (!snap || typeof snap !== "object") throw new Error("백업이 비어 있어요");
+  if (snap.enc === SNAP_ENC) {
+    if (!snapZipOk()) throw new Error("이 브라우저는 압축 백업을 풀 수 없어요. 최신 크롬이나 엣지에서 열어주세요.");
+    let text, data;
+    try { text = await gunzipText(b64ToBytes(String(snap.data || ""))); }
+    catch (e) { throw new Error("백업 내용이 손상됐어요 (압축을 풀 수 없어요)."); }
+    if (snap.sum && textSum(text) !== snap.sum) throw new Error("백업 내용이 손상됐어요 (검사값이 맞지 않아요).");
+    try { data = JSON.parse(text); }
+    catch (e) { throw new Error("백업 내용이 손상됐어요 (장부 모양이 아니에요)."); }
+    return { savedAt: snap.savedAt || "", data, enc: SNAP_ENC };
+  }
+  return { savedAt: snap.savedAt || "", data: snap.data ? snap.data : snap, enc: "json" };
+}
+const docCounts = (doc) => {
+  const d = rawToDoc(doc);
+  return Object.fromEntries(COLL.map((c) => [c, Object.keys(d[c] || {}).length]));
+};
+
 // ---------- 자동 백업 (매일 한 부) ----------
 // 누가 실수로 지우거나 옛 화면이 덮어써도 되돌릴 수 있게, 하루에 한 부씩 통째로 떠둬요.
+// 압축해서 두니 장부 크기의 1/10 남짓이에요 (압축이 안전하게 안 되면 예전처럼 풀어서 둡니다 — 위 안전장치).
 // 화면을 처음 연 사람의 브라우저가 "오늘 것이 없네" 하고 한 번만 뜹니다.
 // 올리는 양은 무료 한도(내려받기 10 GB)에 잡히지 않아서, 통신량 걱정 없이 둘 수 있어요.
 async function autoSnapshot() {
@@ -6735,11 +6820,14 @@ async function autoSnapshot() {
     const idx = await fetch(`${DB_BASE}${SNAP_INDEX}`)
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const days = Object.keys(idx || {}).sort();
-    let wrote = false;
+    let wrote = false, meta = null;
     if (!days.includes(today)) { // 오늘 것이 없을 때만 새로 떠요
-      const body = JSON.stringify({ savedAt: new Date().toISOString(), data: LIVE_DOC });
-      const res = await fetch(`${DB_BASE}${SNAP_PATH}/${today}.json`, { method: "PUT", headers: json, body });
+      const pk = await packSnapshot(LIVE_DOC);
+      const res = await fetch(`${DB_BASE}${SNAP_PATH}/${today}.json`, { method: "PUT", headers: json, body: JSON.stringify(pk.body) });
       wrote = res.ok;
+      // 목록에 크기도 같이 적어둬요 — 데이터 잔량 칸이 백업 본문을 내려받지 않고도 실제 크기를 보여줄 수 있게.
+      meta = { at: pk.body.savedAt, enc: pk.enc, bytes: pk.bytes, raw: pk.raw };
+      if (pk.why) meta.why = pk.why;
     }
     // 오래된 것부터 지워 최근 며칠치만 남겨요. 오늘 것을 새로 뜨지 않았어도 정리는 합니다.
     const all = Array.from(new Set(wrote ? [...days, today] : days)).sort();
@@ -6750,7 +6838,7 @@ async function autoSnapshot() {
     if (wrote || drop.length) {
       const patch = {};
       drop.forEach((d) => { patch[d] = null; });
-      if (wrote) patch[today] = new Date().toISOString();
+      if (wrote) patch[today] = meta;
       await fetch(`${DB_BASE}${SNAP_INDEX}`, { method: "PATCH", headers: json, body: JSON.stringify(patch) });
     }
     return wrote ? today : null;
@@ -6759,15 +6847,26 @@ async function autoSnapshot() {
 
 // 백업 목록 — 되돌리기 창에서 어떤 날짜가 있는지 보여줘요.
 async function listSnapshots() {
+  const m = await listSnapshotMeta();
+  return Object.keys(m).sort().reverse();
+}
+// 날짜별 크기까지 — { "2026-12-13": { at, enc, bytes, raw } }. 예전 백업은 시각 글자만 있어요.
+async function listSnapshotMeta() {
   try {
     const idx = await fetch(`${DB_BASE}${SNAP_INDEX}`).then((r) => (r.ok ? r.json() : null));
-    return Object.keys(idx || {}).sort().reverse();
-  } catch (e) { return []; }
+    const out = {};
+    Object.keys(idx || {}).forEach((d) => {
+      const v = idx[d];
+      out[d] = v && typeof v === "object" ? v : { at: typeof v === "string" ? v : "", enc: "json", legacy: true };
+    });
+    return out;
+  } catch (e) { return {}; }
 }
+// 백업 한 부 읽기 — 압축본이면 풀고 검사값까지 맞춰본 뒤 { savedAt, data, enc } 로 돌려줘요.
 async function readSnapshot(day) {
   const res = await fetch(`${DB_BASE}${SNAP_PATH}/${day}.json`);
   if (!res.ok) throw new Error(`읽기 실패: ${res.status}`);
-  return await res.json();
+  return await unpackSnapshot(await res.json());
 }
 
 // 되돌리기 — 고른 백업을 지금 장부 자리에 통째로 씁니다.
@@ -17396,18 +17495,29 @@ function EquipMasterModal({ mes, downs, onSave, onClose }) {
 // 세어 둔 값이라, 이 숫자가 곧 Firebase에 잡히는 양과 거의 같습니다.
 function UsageCard({ usage, counts }) {
   const u = usage || {};
-  // 자동 백업도 같은 저장 공간을 씁니다. 부수는 목록만 읽어서 세고, 크기는 지금 장부 크기로 잡아요
-  // (지난 날짜는 더 작으니 실제보다 넉넉하게 잡히는 쪽이에요).
-  const [snapCount, setSnapCount] = useState(0);
+  // 자동 백업도 같은 저장 공간을 씁니다. 목록에 적어둔 실제 크기(압축한 뒤 크기)를 더해요.
+  // 크기를 적어두기 전의 예전 백업만 지금 장부 크기로 어림잡습니다 (7일 안에 저절로 빠져요).
+  const [snapMeta, setSnapMeta] = useState({});
   const [arch, setArch] = useState({});   // 보관함 목록 (연도별 건수 · 크기)
   const [bk1, setBk1] = useState(0);      // 구조 변경 직전 백업 (한 번만 뜬 것)
   useEffect(() => {
-    listSnapshots().then((d) => setSnapCount(d.length)).catch(() => {});
+    listSnapshotMeta().then(setSnapMeta).catch(() => {});
     listArchives().then(setArch).catch(() => {});
     oldBackupBytes().then(setBk1).catch(() => {});
   }, []);
   const live = docBytes();
-  const snapBytes = live * snapCount;
+  const snapDays = Object.keys(snapMeta || {});
+  const snapCount = snapDays.length;
+  let snapZip = 0, snapGuess = 0, zipRaw = 0, zipBytes = 0;
+  const snapBytes = snapDays.reduce((a, d) => {
+    const e = snapMeta[d] || {};
+    if (e.enc === SNAP_ENC && e.bytes) { snapZip += 1; zipRaw += Number(e.raw) || 0; zipBytes += Number(e.bytes); }
+    if (e.bytes) return a + Number(e.bytes);
+    snapGuess += 1;
+    return a + live;
+  }, 0);
+  // 압축하면 몇 분의 1이 되는지 — 실제로 뜬 압축본에서 재고, 아직 없으면 시험값(1/11)으로 잡아요.
+  const zipRatio = zipRaw > 0 ? Math.min(1, zipBytes / zipRaw) : (snapZipOk() ? 0.09 : 1);
   // 보관함 크기 — 정리할 때 재어 적어둔 값을 써요. 예전에 적어두지 않은 해는 건수로 어림잡습니다.
   const liveRecs = COLL.reduce((a, c) => a + Object.keys(LIVE_DOC[c] || {}).length, 0);
   const perRec = liveRecs > 0 ? live / liveRecs : 330;
@@ -17422,17 +17532,19 @@ function UsageCard({ usage, counts }) {
   const parts = [
     { key: "live", label: "장부 (지금 보는 기록)", v: live, c: "#4C8DFF",
       note: "해마다 2월에 작년치를 보관함으로 옮기니 1년치 남짓에서 더 두꺼워지지 않아요" },
-    { key: "snap", label: `자동 백업 ${snapCount}부`, v: snapBytes, c: "#A855F7",
-      note: `장부를 통째로 한 부씩 떠둔 것 · 최근 ${SNAP_KEEP}일치만 둬요 (지난 날짜는 더 작아서 실제로는 이보다 조금 적어요)` },
+    { key: "snap", label: `자동 백업 ${snapCount}부${snapZip ? ` (압축 ${snapZip})` : ""}`, v: snapBytes, c: "#A855F7",
+      note: `장부를 압축해 하루 한 부씩 떠둔 것 · 최근 ${SNAP_KEEP}일치만 둬요`
+        + (zipRaw > 0 ? ` · 압축하면 원래 크기의 1/${Math.max(1, Math.round(1 / zipRatio))}` : "")
+        + (snapGuess ? ` · 압축 전에 뜬 ${snapGuess}부는 지금 장부 크기로 어림잡았어요 (${SNAP_KEEP}일 안에 저절로 빠져요)` : "") },
     { key: "arch", label: `지난 연도 보관함 ${Object.keys(arch || {}).length}개 해`, v: archBytes, c: "#F59E0B",
       note: archGuess ? "건수로 어림잡은 값이에요 (다음 정리 때부터 실제 크기를 재어 둡니다)" : "해마다 1년치씩 늘어나요" },
     { key: "bk1", label: "구조 변경 직전 백업", v: bk1, c: "#94A3B8", note: "한 번만 떠둔 것이라 늘지 않아요" },
   ];
   // 앞으로 — 양산 기준 한 달 0.78 MB씩 기록이 쌓인다고 보고, 장부는 13개월치(1월까지 남겨두니까)에서 멈추고
-  // 자동 백업은 그 장부의 ${SNAP_KEEP}부, 보관함만 해마다 1년치씩 늘어난다고 계산해요.
+  // 자동 백업은 그 장부를 압축한 것 ${SNAP_KEEP}부, 보관함만 해마다 1년치씩 늘어난다고 계산해요.
   const growthStd = 0.78 * 1024 * 1024;
   const peakLive = Math.max(live, 13 * growthStd);
-  const fixedPeak = peakLive * (1 + SNAP_KEEP) + bk1;
+  const fixedPeak = peakLive * (1 + SNAP_KEEP * zipRatio) + bk1;
   const yearsToFull = Math.max(0, (FREE_STORE_BYTES - fixedPeak - archBytes) / (12 * growthStd));
   const down = Number(u.down) || 0;
   const up = Number(u.up) || 0;
@@ -17502,7 +17614,7 @@ function UsageCard({ usage, counts }) {
             <${Icon} name="check" size=${14} />
             <span><div>${yearsToFull >= 50 ? html`이대로 가면 <b>50년이 넘도록</b> 1 GB에 닿지 않아요`
               : html`이대로 가면 <b>약 ${Math.floor(yearsToFull)}년</b> 뒤 1 GB에 닿아요`}</div>
-              <em>양산 월 712톤 기준 · 장부와 자동 백업은 최대 ${size(peakLive * (1 + SNAP_KEEP))}에서 멈추고 보관함만 해마다 ${size(12 * growthStd)}씩 늘어요</em></span>
+              <em>양산 월 712톤 기준 · 장부와 자동 백업은 최대 ${size(peakLive * (1 + SNAP_KEEP * zipRatio))}에서 멈추고 보관함만 해마다 ${size(12 * growthStd)}씩 늘어요</em></span>
           </div>
         </section>
 
@@ -17681,12 +17793,23 @@ function ArchiveCard({ archOpen, onArchOpen, onToast }) {
 //  3) 되돌리기 — 위 둘 중 아무거나 골라 그때 상태로 되돌립니다.
 function BackupCard({ counts, onToast }) {
   const [days, setDays] = useState(null);      // null = 아직 안 불러옴
+  const [meta, setMeta] = useState({});        // 날짜별 { enc, bytes, raw }
   const [busy, setBusy] = useState("");
-  const [confirmDay, setConfirmDay] = useState(null);
+  const [selDay, setSelDay] = useState("");
+  const [confirmDay, setConfirmDay] = useState(null); // 풀고 검사까지 마친 백업 { day, savedAt, doc, counts, enc }
   const [pending, setPending] = useState(null); // 파일에서 읽어온 것
   const fileRef = useRef(null);
 
-  useEffect(() => { listSnapshots().then(setDays).catch(() => setDays([])); }, []);
+  useEffect(() => {
+    listSnapshotMeta().then((m) => { setMeta(m); setDays(Object.keys(m).sort().reverse()); })
+      .catch(() => setDays([]));
+  }, []);
+  const kb = (b) => (b >= 1024 * 1024 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+  const dayLabel = (d) => {
+    const e = meta[d] || {};
+    if (e.enc === SNAP_ENC && e.bytes) return `${d} · 압축 ${kb(Number(e.bytes))}`;
+    return e.legacy ? `${d} · 압축 전` : d;
+  };
 
   const total = (counts && (counts.lots + counts.moves + counts.runs + counts.downs)) || 0;
 
@@ -17713,12 +17836,15 @@ function BackupCard({ counts, onToast }) {
         onToast && onToast(`${parsed.year || ""}년 보관함 파일이에요. 장부 되돌리기에는 “백업 파일 받기”로 받은 파일을 골라주세요.`, "error");
         return;
       }
-      const doc = parsed && parsed.data ? parsed.data : parsed;
-      const d = rawToDoc(doc);
-      const n = COLL.reduce((a, c) => a + Object.keys(d[c] || {}).length, 0);
+      // Firebase 화면에서 내보낸 압축 백업도 받아요 — 풀고 검사값까지 맞춰본 뒤에 씁니다.
+      let unpacked;
+      try { unpacked = await unpackSnapshot(parsed); }
+      catch (err) { onToast && onToast(err.message || "백업을 풀 수 없어요.", "error"); return; }
+      const doc = unpacked.data;
+      const counts = docCounts(doc);
+      const n = COLL.reduce((a, c) => a + counts[c], 0);
       if (n === 0) { onToast && onToast("이 파일에는 기록이 없어요. 다른 파일을 골라주세요.", "error"); return; }
-      setPending({ name: f.name, savedAt: parsed.savedAt || "", doc,
-        counts: Object.fromEntries(COLL.map((c) => [c, Object.keys(d[c] || {}).length])) });
+      setPending({ name: f.name, savedAt: unpacked.savedAt || "", doc, counts });
     } catch (err) { onToast && onToast("백업 파일이 아니거나 읽을 수 없어요.", "error"); }
   };
 
@@ -17731,12 +17857,41 @@ function BackupCard({ counts, onToast }) {
     setBusy(""); setPending(null); setConfirmDay(null);
   };
 
-  const restoreDay = async (day) => {
-    setBusy("restore");
+  // 날짜 백업 열기 — 먼저 받아서 풀고(압축본이면 검사값까지) 건수를 보여드린 뒤에 되돌릴지 묻습니다.
+  const openDay = async (day, then) => {
+    setBusy(then);
     try {
       const snap = await readSnapshot(day);
-      await restoreDoc(snap && snap.data ? snap.data : snap);
-      onToast && onToast(`${day} 백업으로 되돌렸어요.`, "success");
+      const counts = docCounts(snap.data);
+      const n = COLL.reduce((a, c) => a + counts[c], 0);
+      if (n === 0) throw new Error("이 백업에는 기록이 없어요.");
+      setBusy("");
+      return { day, savedAt: snap.savedAt, doc: snap.data, counts, enc: snap.enc };
+    } catch (e) {
+      setBusy("");
+      onToast && onToast(e && e.message ? e.message : "백업을 읽지 못했어요.", "error");
+      return null;
+    }
+  };
+  const askRestoreDay = async () => {
+    if (!selDay) return;
+    const got = await openDay(selDay, "open");
+    if (got) setConfirmDay(got);
+  };
+  // 그날 백업을 풀어서 파일로 — "백업 파일 받기"와 같은 모양이라 "파일로 되돌리기"에 그대로 쓸 수 있어요.
+  const downloadDay = async () => {
+    if (!selDay) return;
+    const got = await openDay(selDay, "dayfile");
+    if (!got) return;
+    downloadFile(`DRT-생산시스템-백업-${selDay.replace(/-/g, "")}-자동.json`,
+      JSON.stringify({ savedAt: got.savedAt, data: got.doc }, null, 0), "application/json");
+    onToast && onToast(`${selDay} 백업을 파일로 받았어요.`, "success");
+  };
+  const restoreDay = async (got) => {
+    setBusy("restore");
+    try {
+      await restoreDoc(got.doc);
+      onToast && onToast(`${got.day} 백업으로 되돌렸어요.`, "success");
     } catch (e) { onToast && onToast("되돌리기에 실패했어요.", "error"); }
     setBusy(""); setConfirmDay(null);
   };
@@ -17753,21 +17908,30 @@ function BackupCard({ counts, onToast }) {
       <div className="ivs-backup-rows">
         <div className="ivs-backup-row">
           <div className="ivs-backup-txt">
-            <b>자동 백업 — 하루 한 부</b>
+            <b>자동 백업 — 하루 한 부 (압축)</b>
             <span>
               누가 화면을 처음 열 때 그날 치가 없으면 한 부 떠둬요. 최근 ${SNAP_KEEP}일치를 두고
-              오래된 건 지웁니다. 손대실 것 없어요.
+              오래된 건 지웁니다. 손대실 것 없어요. 압축해서 두어 장부 크기의 1/10 남짓이고,
+              압축한 직후 다시 풀어 원본과 똑같은지 확인한 뒤에 저장해요. 날짜를 고르면 그날 것을
+              풀어서 건수를 먼저 보여드리고, 파일로도 받을 수 있어요.
             </span>
           </div>
-          <div className="ivs-backup-act">
+          <div className="ivs-backup-act ivs-backup-act-day">
             ${days === null ? html`<span className="ivs-dim">불러오는 중…</span>`
               : days.length === 0 ? html`<span className="ivs-dim">아직 없어요</span>`
               : html`
-                <select className="ivs-select" value=${confirmDay || ""}
-                  onChange=${(e) => setConfirmDay(e.target.value || null)}>
-                  <option value="">되돌릴 날짜 고르기</option>
-                  ${days.map((d) => html`<option key=${d} value=${d}>${d}</option>`)}
-                </select>`}
+                <select className="ivs-select" value=${selDay}
+                  onChange=${(e) => setSelDay(e.target.value || "")}>
+                  <option value="">날짜 고르기</option>
+                  ${days.map((d) => html`<option key=${d} value=${d}>${dayLabel(d)}</option>`)}
+                </select>
+                <button className="ivs-btn" disabled=${!selDay || busy !== ""} onClick=${downloadDay}
+                  title="그날 백업을 풀어서 파일로 받아요">
+                  <${Download} size=${13} /> ${busy === "dayfile" ? "푸는 중…" : "파일로"}
+                </button>
+                <button className="ivs-btn ivs-btn-danger" disabled=${!selDay || busy !== ""} onClick=${askRestoreDay}>
+                  ${busy === "open" ? "푸는 중…" : "되돌리기…"}
+                </button>`}
           </div>
         </div>
 
@@ -17809,8 +17973,9 @@ function BackupCard({ counts, onToast }) {
       ${confirmDay ? html`
         <${ConfirmModal}
           icon=${html`<${AlertTriangle} size=${18} />`}
-          title=${`${confirmDay} 백업으로 되돌릴까요?`}
-          body=${`지금 장부(${total.toLocaleString("ko-KR")}건)가 그날 저장된 내용으로 통째로 바뀝니다. 그 뒤에 넣은 기록은 사라져요.`}
+          title=${`${confirmDay.day} 백업으로 되돌릴까요?`}
+          body=${`${confirmDay.savedAt ? `${confirmDay.savedAt.slice(0, 16).replace("T", " ")} 저장 · ` : ""}${confirmDay.enc === SNAP_ENC ? "압축 백업 · 풀어서 검사값 확인 완료 · " : ""}로트 ${confirmDay.counts.lots.toLocaleString("ko-KR")}건 · 공정이동 ${confirmDay.counts.moves.toLocaleString("ko-KR")}건 · 생산실적 ${confirmDay.counts.runs.toLocaleString("ko-KR")}건.
+            지금 장부(${total.toLocaleString("ko-KR")}건)가 이 내용으로 통째로 바뀝니다. 그 뒤에 넣은 기록은 사라져요.`}
           confirmLabel=${busy === "restore" ? "되돌리는 중…" : "되돌리기"}
           danger=${true}
           onCancel=${() => setConfirmDay(null)}

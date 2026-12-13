@@ -276,6 +276,8 @@
   .ivs-shiplist-sum { font-size: 13px; color: var(--text-dim); margin-bottom: 10px; }
   .ivs-shiplist-sum b { color: var(--text); }
   .ivs-table td.ivs-shiplist-trace { font-size: 12px; line-height: 1.5; }
+  .ivs-table .ivs-shiplist-chk { width: 34px; text-align: center; }
+  .ivs-table tr.ivs-shiplist-off td:not(.ivs-shiplist-chk) { opacity: .42; }
   .ivs-table td.ivs-shiplist-note { white-space: normal; min-width: 140px; word-break: keep-all; overflow-wrap: anywhere; }
   @media (max-width: 640px) { .ivs-search-row { flex-wrap: wrap; } .ivs-search-row .ivs-search { flex-basis: 100%; } }
   .ivs-search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
@@ -8760,10 +8762,24 @@ function ioSheet(name, title, sub, rows) {
 // ---------- 출하 리스트 (재고현황 → 출하 리스트) ----------
 // 출하완료 Lot을 출하일 기준으로 모아 인쇄 · PDF · 엑셀로 내보내요. 날짜별 소계와 품목 · 거래처별 합계를 같이 붙여요.
 // items = [{ lot, date }] (date = 출하일), 정렬: 출하일 → 거래처 → Lot 번호
-function shipListGroups(items) {
-  const byDate = new Map();
-  items.slice().sort(shipListOrder).forEach((x) => { const g = byDate.get(x.date) || []; g.push(x); byDate.set(x.date, g); });
-  return Array.from(byDate.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+// 출하 리스트는 두 가지예요.
+//  wait — 지금 출하대기에 있는 Lot (출하 나갈 물건 목록). 품목별로 묶고, 날짜 칸은 생산(입고)일, 장소 칸은 보관장소.
+//  done — 이미 출하완료한 Lot (출하일 기간). 출하일별로 묶고, 장소 칸은 출고지.
+const SHIP_LIST_CFG = {
+  wait: { dateH: "생산일", locH: "보관장소", loc: (l) => storageLabel(l.storageId) || "-", group: (x) => shipCatOf(x.lot),
+    kLot: "출하대기 Lot", kKg: "출하대기 중량", kCat: "품목", sec: "출하대기 내역", empty: "출하대기 Lot이 없습니다.",
+    sheet: "출하대기 리스트" },
+  done: { dateH: "출하일", locH: "출고지", loc: (l) => l.shipLoc || "-", group: (x) => x.date,
+    kLot: "출하 Lot", kKg: "출하 중량", kCat: "출하 품목", sec: "출하 내역", empty: "이 기간에 출하된 Lot이 없습니다.",
+    sheet: "출하 리스트" },
+};
+const shipWaitOrder = (a, b) => shipCatOf(a.lot).localeCompare(shipCatOf(b.lot), "ko") || shipListOrder(a, b);
+function shipListGroups(items, mode = "done") {
+  const cfg = SHIP_LIST_CFG[mode];
+  const by = new Map();
+  items.slice().sort(mode === "wait" ? shipWaitOrder : shipListOrder).forEach((x) => { const k = cfg.group(x); const g = by.get(k) || []; g.push(x); by.set(k, g); });
+  const out = Array.from(by.entries());
+  return mode === "wait" ? out : out.sort((a, b) => (a[0] < b[0] ? -1 : 1));
 }
 function shipListTotals(items, keyOf) {
   const m = new Map();
@@ -8781,18 +8797,20 @@ function shipTraceOf(l, byId, byNo) {
   const tr = lotTrace(l, byId, byNo);
   return { inNos: compressLotNos(tr.direct.map((x) => x.lotNo).filter(Boolean)), rootNos: compressLotNos(tr.roots.map((x) => x.lotNo).filter(Boolean)) };
 }
-function shipListHtml({ items, from, to, filterText, settings }) {
+function shipListHtml({ items, from, to, filterText, settings, mode = "done" }) {
+  const cfg = SHIP_LIST_CFG[mode];
   // 중량은 소수 첫째 자리까지 (예: 2,600.0)
   const kg = (v) => (Math.round((Number(v) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const total = items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
-  const groups = shipListGroups(items);
+  const groups = shipListGroups(items, mode);
   // 열: No · 출하일 · Lot 번호 · 품목코드 · 품목명 · 거래처 · 출고지 · 중량 · 최초 입고 Lot · 비고 (A4 가로 1031px)
   // 거래처 · 출고지 · Lot 번호 · 품목코드 · 품목명 · 추적 Lot은 실제 글자 길이에 맞춰 넓혀요 — 줄이 바뀌거나 낱말이 끊기지 않게. 남는 폭은 비고로.
-  const V = vendorColPx(items.flatMap((x) => [x.lot.vendor || "-", x.lot.shipLoc || "-"]), 8, 56, 150);
+  const V = vendorColPx(items.map((x) => x.lot.vendor || "-"), 8, 56, 150);
+  const L = vendorColPx(items.map((x) => cfg.loc(x.lot)), 8, 56, 150);
   const monoW = (key, min, max) => Math.round(Math.min(max, Math.max(min, ...items.map((x) => String(x.lot[key] || "").length * 7.5 * 96 / 72 * 0.6 + 12))));
   const itemW = Math.round(Math.min(150, Math.max(64, ...items.map((x) => printTextW(x.lot.name || shipCatOf(x.lot), 8) * 1.06 + 12))));
   const traceW = (key) => Math.round(Math.min(170, Math.max(84, ...items.flatMap((x) => (x[key] || []).map((t) => String(t).length * 7 * 96 / 72 * 0.6 + 12)))));
-  const fixed = [26, 42, monoW("lotNo", 70, 150), monoW("code", 54, 100), itemW, V, V, 66, traceW("rootNos")];
+  const fixed = [26, 42, monoW("lotNo", 70, 150), monoW("code", 54, 100), itemW, V, L, 66, traceW("rootNos")];
   const note = Math.max(90, 1031 - fixed.reduce((a, b) => a + b, 0));
   const trCell = (list) => ((list || []).length ? list.map(esc).join("<br>") : `<span class="dim">-</span>`);
   const cols = [...fixed, note], csum = cols.reduce((a, b) => a + b, 0);
@@ -8800,19 +8818,20 @@ function shipListHtml({ items, from, to, filterText, settings }) {
   const body = groups.map(([d, list]) => {
     const rows = list.map((x, i) => {
       const l = x.lot; no += 1;
-      return `<tr><td class="c">${no}</td><td class="c">${i === 0 ? esc(mmdd(d)) : ""}</td><td class="lotc1">${esc(l.lotNo || "")}</td>`
+      const dc = mode === "wait" ? mmdd(x.date) : (i === 0 ? mmdd(d) : "");
+      return `<tr><td class="c">${no}</td><td class="c">${esc(dc)}</td><td class="lotc1">${esc(l.lotNo || "")}</td>`
         + `<td class="cd">${esc(l.code || "")}</td><td class="it">${esc(nbHyphen(l.name || shipCatOf(l)))}</td>`
-        + `<td class="vd">${esc(l.vendor || "-")}</td><td class="vd">${esc(l.shipLoc || "-")}</td>`
+        + `<td class="vd">${esc(l.vendor || "-")}</td><td class="vd">${esc(cfg.loc(l))}</td>`
         + `<td class="n">${kg(l.qtyKg)}</td><td class="trc">${trCell(x.rootNos)}</td>`
         + `<td class="nt">${esc(l.note || "")}</td></tr>`;
     }).join("");
     const sub = list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
     return rows + (groups.length > 1
-      ? `<tr class="subt"><td colspan="7">${esc(mmdd(d))} 소계 · ${list.length}건</td><td class="n">${kg(sub)}</td><td></td><td class="nt"></td></tr>` : "");
+      ? `<tr class="subt"><td colspan="7">${esc(mode === "wait" ? d : mmdd(d))} 소계 · ${list.length}건</td><td class="n">${kg(sub)}</td><td></td><td class="nt"></td></tr>` : "");
   }).join("");
-  const mainT = items.length === 0 ? `<div class="empty">이 기간에 출하된 Lot이 없습니다.</div>`
+  const mainT = items.length === 0 ? `<div class="empty">${cfg.empty}</div>`
     : `<table class="t ship"><colgroup>${cols.map((w) => `<col style="width:${Math.round((w / csum) * 10000) / 100}%">`).join("")}</colgroup>`
-      + `<thead><tr><th class="c">No</th><th class="c">출하일</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>출고지</th><th class="n">중량(Kg)</th>`
+      + `<thead><tr><th class="c">No</th><th class="c">${cfg.dateH}</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>${cfg.locH}</th><th class="n">중량(Kg)</th>`
       + `<th class="trh">최초 입고 Lot</th><th>비고</th></tr></thead>`
       + `<tbody>${body}</tbody><tfoot><tr><td colspan="7">합계 ${items.length}건</td><td class="n">${kg(total)}</td><td></td><td class="nt"></td></tr></tfoot></table>`;
   const sumT = (title, list) => `<div class="half"><h2>${title}</h2><table class="t"><thead><tr><th>${title.replace("별 합계", "")}</th><th class="n">건수</th><th class="n">중량(Kg)</th><th class="n">비중</th></tr></thead>`
@@ -8826,29 +8845,30 @@ function shipListHtml({ items, from, to, filterText, settings }) {
   return `<section class="io-wide">
 <div class="head">
   <div>
-    <h1>출하 리스트</h1>
+    <h1>출하 리스트${mode === "wait" ? " (출하대기)" : ""}</h1>
   </div>
   <table class="sign"><tr><td class="h">작성</td><td class="h">검토</td><td class="h">승인</td></tr><tr><td></td><td></td><td></td></tr></table>
 </div>
 <div class="kpis">
-  <div class="kpi"><span>출하 Lot</span><b>${items.length}건</b></div>
-  <div class="kpi"><span>출하 중량</span><b>${(total / 1000).toFixed(2)} 톤</b></div>
-  <div class="kpi kpi-names"><span>출하 품목</span><b>${names(catNames)}</b></div>
+  <div class="kpi"><span>${cfg.kLot}</span><b>${items.length}건</b></div>
+  <div class="kpi"><span>${cfg.kKg}</span><b>${(total / 1000).toFixed(2)} 톤</b></div>
+  <div class="kpi kpi-names"><span>${cfg.kCat}</span><b>${names(catNames)}</b></div>
   <div class="kpi kpi-names"><span>거래처 명</span><b>${names(venNames)}</b></div>
 </div>
-<h2>출하 내역 (${items.length}건)</h2>${mainT}
+<h2>${cfg.sec} (${items.length}건)</h2>${mainT}
 ${items.length ? `<div class="halves">${sumT("품목별 합계", shipListTotals(items, shipCatOf))}${sumT("거래처별 합계", shipListTotals(items, (l) => l.vendor || "-"))}</div>` : ""}
 </section>`;
 }
-function shipListSheet({ items, from, to, filterText, settings }) {
+function shipListSheet({ items, from, to, filterText, settings, mode = "done" }) {
+  const cfg = SHIP_LIST_CFG[mode];
   const H = (v, st) => ({ v, s: st });
-  const head = ["No", "출하일", "Lot 번호", "품목코드", "품목명", "카테고리", "거래처", "출고지", "중량(Kg)", "최초 입고 Lot", "비고"];
-  const groups = shipListGroups(items);
+  const head = ["No", cfg.dateH, "Lot 번호", "품목코드", "품목명", "카테고리", "거래처", cfg.locH, "중량(Kg)", "최초 입고 Lot", "비고"];
+  const groups = shipListGroups(items, mode);
   const data = []; const plain = []; let no = 0;
   groups.forEach(([d, list]) => {
     list.forEach((x) => {
       const l = x.lot; no += 1;
-      const r = [no, d, l.lotNo || "", l.code || "", l.name || "", shipCatOf(l), l.vendor || "", l.shipLoc || "", Math.round((Number(l.qtyKg) || 0) * 10) / 10,
+      const r = [no, mode === "wait" ? (x.date || "") : d, l.lotNo || "", l.code || "", l.name || "", shipCatOf(l), l.vendor || "", cfg.loc(l), Math.round((Number(l.qtyKg) || 0) * 10) / 10,
         (x.rootNos || []).join(", "), l.note || ""];
       plain.push(r);
       data.push(r.map((v, i) => H(v, i === 8 ? "num1" : i <= 1 ? "txtC" : "txt")));
@@ -8864,7 +8884,7 @@ function shipListSheet({ items, from, to, filterText, settings }) {
   const merges = ["A1:K1"];
   let rIdx = 5; groups.forEach(([, list]) => { rIdx += list.length; if (groups.length > 1) { merges.push(`A${rIdx}:H${rIdx}`); rIdx += 1; } });
   merges.push(`A${rIdx}:H${rIdx}`);
-  const sheet1 = { name: "출하 리스트", rows: [[H("출하 리스트", "title")], [], [], head.map((h) => H(h, "hdrNavy")), ...data, foot],
+  const sheet1 = { name: cfg.sheet, rows: [[H(cfg.sheet, "title")], [], [], head.map((h) => H(h, "hdrNavy")), ...data, foot],
     widths: xlAutoWidths(head, plain, { filter: true, wide: ["비고", "최초 입고 Lot"] }), freezeRow: 4,
     autoFilter: plain.length ? `A4:K${4 + data.length}` : null, merges };
   const sumRows = (list) => list.map((g) => [H(g.key, "txt"), H(g.n, "num"), H(Math.round(g.kg * 10) / 10, "num1"), H(total > 0 ? Math.round((g.kg / total) * 1000) / 1000 : 0, "pct")]);
@@ -8872,7 +8892,7 @@ function shipListSheet({ items, from, to, filterText, settings }) {
   const sh = ["구분", "건수", "중량(Kg)", "비중"].map((h) => H(h, "hdrNavy"));
   const tot = [H("합계", "totTxt"), H(items.length, "totNum"), H(total, "totNum1"), H(items.length ? 1 : 0, "totPct")];
   const sheet2 = { name: "품목·거래처 합계", widths: [26, 9, 14, 9],
-    rows: [[H("출하 합계", "title")], [], [], [H("▶ 품목별", "grpTxt")], sh, ...sumRows(cat), tot, [], [H("▶ 거래처별", "grpTxt")], sh, ...sumRows(ven), tot],
+    rows: [[H(mode === "wait" ? "출하대기 합계" : "출하 합계", "title")], [], [], [H("▶ 품목별", "grpTxt")], sh, ...sumRows(cat), tot, [], [H("▶ 거래처별", "grpTxt")], sh, ...sumRows(ven), tot],
     merges: ["A1:D1"] };
   return [sheet1, sheet2];
 }
@@ -11451,7 +11471,8 @@ function InventorySystem() {
       ` : null}
       ${shipListOpen ? html`
         <${ShipListModal} settings=${settings} onClose=${() => setShipListOpen(false)}
-          items=${lots.filter((l) => l.stage === "shipped").map((l) => ({ lot: l, date: shipDateOf(l), ...shipTraceOf(l, lotsById, lotsByNo) }))} />
+          waitItems=${lots.filter((l) => l.stage === "usable").map((l) => ({ lot: l, date: l.receivedDate || "", ...shipTraceOf(l, lotsById, lotsByNo) }))}
+          doneItems=${lots.filter((l) => l.stage === "shipped").map((l) => ({ lot: l, date: shipDateOf(l), ...shipTraceOf(l, lotsById, lotsByNo) }))} />
       ` : null}
       ${bulkShipOpen ? html`
         <${BulkShipModal} lots=${selectedLots}
@@ -12529,30 +12550,40 @@ const shipListOrder = (a, b) => {
 // 중량 소수 첫째 자리 고정 (예: 2,600.0 Kg) — 출하 리스트
 const fmtKg1 = (n) => (n == null ? "-" : `${(Math.round((Number(n) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Kg`);
 // 출하 리스트 — 출하일 기간 · 거래처 · 품목으로 골라 보고, 인쇄 · PDF · 엑셀로 내보내요.
-function ShipListModal({ items, settings, onClose }) {
+function ShipListModal({ waitItems, doneItems, settings, onClose }) {
   const today = localDateStr();
   const monthStart = `${today.slice(0, 7)}-01`;
+  const [mode, setMode] = useState("wait"); // 처음엔 지금 출하대기 목록
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(today);
   const [vendor, setVendor] = useState("all");
   const [cat, setCat] = useState("all");
+  const [off, setOff] = useState(() => new Set()); // 출하대기에서 이번 리스트에 넣지 않을 Lot (체크 해제)
+  const cfg = SHIP_LIST_CFG[mode];
+  const wait = mode === "wait";
   const lastMonth = (() => { const d = new Date(`${monthStart}T00:00:00`); d.setDate(0); const e = localDateStr(d); return [`${e.slice(0, 7)}-01`, e]; })();
   const presets = [["오늘", today, today], ["이번 달", monthStart, today], ["지난 달", lastMonth[0], lastMonth[1]]];
   const lo = from && to && from > to ? to : from, hi = from && to && from > to ? from : to;
-  const inRange = useMemo(() => items.filter((x) => x.date && (!lo || x.date >= lo) && (!hi || x.date <= hi)), [items, lo, hi]);
+  const base = wait ? waitItems : doneItems;
+  const inRange = useMemo(() => (wait ? base : base.filter((x) => x.date && (!lo || x.date >= lo) && (!hi || x.date <= hi))), [base, wait, lo, hi]);
   const vendors = useMemo(() => Array.from(new Set(inRange.map((x) => x.lot.vendor || "-"))).sort((a, b) => a.localeCompare(b, "ko")), [inRange]);
   const cats = useMemo(() => Array.from(new Set(inRange.map((x) => shipCatOf(x.lot)))).sort((a, b) => a.localeCompare(b, "ko")), [inRange]);
-  const list = useMemo(() => inRange
+  const shown = useMemo(() => inRange
     .filter((x) => (vendor === "all" || (x.lot.vendor || "-") === vendor) && (cat === "all" || shipCatOf(x.lot) === cat))
-    .sort(shipListOrder),
-  [inRange, vendor, cat]);
+    .sort(wait ? shipWaitOrder : shipListOrder),
+  [inRange, vendor, cat, wait]);
+  const list = wait ? shown.filter((x) => !off.has(x.lot.id)) : shown;
   const totalKg = list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
   const filterText = [vendor !== "all" ? `거래처 ${vendor}` : "", cat !== "all" ? `품목 ${cat}` : ""].filter(Boolean).join(" · ");
-  const period = lo === hi ? lo : `${lo} ~ ${hi}`;
-  const args = { items: list, from: lo, to: hi, filterText, settings };
+  const period = wait ? `${today} 현재` : (lo === hi ? lo : `${lo} ~ ${hi}`);
+  const args = { items: list, from: wait ? today : lo, to: wait ? today : hi, filterText, settings, mode };
   const doPrint = () => printDocument(`출하 리스트 ${period}`, shipListHtml(args),
-    { hf: printHF(settings), vars: { 문서: "출하 리스트", 날짜: period, 출력: nowStamp(), 담당: settings.manager || "" } });
-  const doExcel = () => downloadXlsxBook(`출하리스트_${lo}${lo === hi ? "" : `_${hi}`}.xlsx`, shipListSheet(args));
+    { hf: printHF(settings), vars: { 문서: wait ? "출하 리스트 (출하대기)" : "출하 리스트", 날짜: period, 출력: nowStamp(), 담당: settings.manager || "" } });
+  const doExcel = () => downloadXlsxBook(wait ? `출하대기리스트_${today}.xlsx` : `출하리스트_${lo}${lo === hi ? "" : `_${hi}`}.xlsx`, shipListSheet(args));
+  const allOn = shown.length > 0 && shown.every((x) => !off.has(x.lot.id));
+  const toggleAll = () => setOff((o) => { const n = new Set(o); shown.forEach((x) => (allOn ? n.add(x.lot.id) : n.delete(x.lot.id))); return n; });
+  const toggle = (id) => setOff((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const cols = wait ? 10 : 9;
   return html`
     <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
       <div className="ivs-modal ivs-modal-xl ivs-shiplist" onClick=${(e) => e.stopPropagation()}>
@@ -12562,13 +12593,20 @@ function ShipListModal({ items, settings, onClose }) {
         </div>
         <div className="ivs-modal-body">
           <div className="ivs-shiplist-bar">
-            <div className="ivs-daterange">
-              <input type="date" className="ivs-input" value=${from} onChange=${(e) => setFrom(e.target.value)} title="출하일 시작" />
-              <span className="ivs-tilde">~</span>
-              <input type="date" className="ivs-input" value=${to} onChange=${(e) => setTo(e.target.value)} title="출하일 끝" />
+            <div className="ivs-seg" role="group" aria-label="리스트 종류">
+              <button type="button" className=${`ivs-seg-btn ${wait ? "on" : ""}`} onClick=${() => { setMode("wait"); setVendor("all"); setCat("all"); }}>
+                출하대기 <b>${waitItems.length}</b></button>
+              <button type="button" className=${`ivs-seg-btn ${!wait ? "on" : ""}`} onClick=${() => { setMode("done"); setVendor("all"); setCat("all"); }}>
+                출하완료 내역</button>
             </div>
-            ${presets.map(([t, a, b]) => html`<button key=${t} type="button" className=${`ivs-btn ivs-btn-sm ${from === a && to === b ? "on" : ""}`}
-              onClick=${() => { setFrom(a); setTo(b); }}>${t}</button>`)}
+            ${wait ? null : html`
+              <div className="ivs-daterange">
+                <input type="date" className="ivs-input" value=${from} onChange=${(e) => setFrom(e.target.value)} title="출하일 시작" />
+                <span className="ivs-tilde">~</span>
+                <input type="date" className="ivs-input" value=${to} onChange=${(e) => setTo(e.target.value)} title="출하일 끝" />
+              </div>
+              ${presets.map(([t, a, b]) => html`<button key=${t} type="button" className=${`ivs-btn ivs-btn-sm ${from === a && to === b ? "on" : ""}`}
+                onClick=${() => { setFrom(a); setTo(b); }}>${t}</button>`)}`}
             <select className="ivs-select" value=${vendor} onChange=${(e) => setVendor(e.target.value)} title="거래처">
               <option value="all">전체 거래처</option>
               ${vendors.map((v) => html`<option key=${v} value=${v}>${v}</option>`)}
@@ -12579,22 +12617,27 @@ function ShipListModal({ items, settings, onClose }) {
             </select>
           </div>
           <div className="ivs-shiplist-sum">
-            출하일 <b>${period || "-"}</b> · <b>${list.length}</b>건 · <b>${fmtKg1(totalKg)}</b>
+            ${wait
+              ? html`지금 출하대기 <b>${shown.length}</b>건 중 리스트에 넣을 Lot <b>${list.length}</b>건 · <b>${fmtKg1(totalKg)}</b>`
+              : html`출하일 <b>${period || "-"}</b> · <b>${list.length}</b>건 · <b>${fmtKg1(totalKg)}</b>`}
             ${filterText ? html` · <span className="ivs-dim">${filterText}</span>` : null}
           </div>
           <div className="ivs-table-wrap" style=${{ maxHeight: "max(260px, calc(88vh - 330px))" }}>
             <table className="ivs-table" style=${{ minWidth: 0 }}>
-              <thead><tr><th>출하일</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>출고지</th><th className="ivs-right">중량(Kg)</th>
+              <thead><tr>
+                ${wait ? html`<th className="ivs-shiplist-chk"><input type="checkbox" checked=${allOn} onChange=${toggleAll} title="모두 넣기 / 빼기" /></th>` : null}
+                <th>${cfg.dateH}</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>${cfg.locH}</th><th className="ivs-right">중량(Kg)</th>
                 <th title="거슬러 올라간 원재료 입고 Lot (입고 Lot이면 자기 자신)">최초 입고 Lot</th><th>비고</th></tr></thead>
               <tbody>
-                ${list.length === 0 ? html`<tr><td colSpan=${9} className="ivs-empty">이 기간에 출하된 Lot이 없어요. 기간을 바꿔 보세요.</td></tr>`
-                  : list.map((x) => html`<tr key=${x.lot.id}>
-                    <td className="ivs-mono">${x.date}</td>
+                ${shown.length === 0 ? html`<tr><td colSpan=${cols} className="ivs-empty">${wait ? "지금 출하대기에 있는 Lot이 없어요." : "이 기간에 출하된 Lot이 없어요. 기간을 바꿔 보세요."}</td></tr>`
+                  : shown.map((x) => html`<tr key=${x.lot.id} className=${wait && off.has(x.lot.id) ? "ivs-shiplist-off" : ""}>
+                    ${wait ? html`<td className="ivs-shiplist-chk"><input type="checkbox" checked=${!off.has(x.lot.id)} onChange=${() => toggle(x.lot.id)} /></td>` : null}
+                    <td className="ivs-mono">${x.date || "-"}</td>
                     <td className="ivs-mono">${x.lot.lotNo}</td>
                     <td className="ivs-mono">${x.lot.code}</td>
                     <td>${x.lot.name}</td>
                     <td>${x.lot.vendor || "-"}</td>
-                    <td>${x.lot.shipLoc || "-"}</td>
+                    <td>${cfg.loc(x.lot)}</td>
                     <td className="ivs-mono ivs-right">${fmtKg1(x.lot.qtyKg)}</td>
                     <td className="ivs-mono ivs-shiplist-trace">${(x.rootNos || []).length ? x.rootNos.map((t) => html`<div key=${t}>${t}</div>`) : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-shiplist-note" title=${x.lot.note || ""}>${x.lot.note || ""}</td>
@@ -12604,7 +12647,9 @@ function ShipListModal({ items, settings, onClose }) {
           </div>
         </div>
         <div className="ivs-modal-foot">
-          <span className="ivs-section-hint" style=${{ marginRight: "auto" }}>출하일은 출하 처리할 때 넣은 날짜예요 · 인쇄 창에서 "PDF로 저장"을 고르면 PDF가 돼요</span>
+          <span className="ivs-section-hint" style=${{ marginRight: "auto" }}>${wait
+            ? "지금 출하대기에 있는 Lot이에요 · 이번에 내보내지 않을 Lot은 체크를 빼세요 · 인쇄 창에서 \"PDF로 저장\"을 고르면 PDF가 돼요"
+            : "출하일은 출하 처리할 때 넣은 날짜예요 · 인쇄 창에서 \"PDF로 저장\"을 고르면 PDF가 돼요"}</span>
           <button className="ivs-btn" onClick=${onClose}>닫기</button>
           <button className="ivs-btn" disabled=${list.length === 0} onClick=${doExcel}><${Download} size=${14} /> 엑셀</button>
           <button className="ivs-btn ivs-btn-primary" disabled=${list.length === 0} onClick=${doPrint}><${Printer} size=${14} /> 인쇄 / PDF</button>

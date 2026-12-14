@@ -589,6 +589,88 @@
 
   /* ---------- 잠금 화면 ---------- */
   .ivs-viewgate { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+  /* ---------- 로그인 · 승인 신청 (보안 2차안) ---------- */
+  .ivs-auth { max-width: 440px; width: calc(100% - 32px); padding: 34px 30px 28px; display: flex; flex-direction: column; align-items: stretch; text-align: left; }
+  .ivs-auth-head { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 14px; }
+  .ivs-auth-steps { display: flex; gap: 4px; margin: 4px 0 18px; }
+  .ivs-auth-steps span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 11.5px; color: var(--text-faint); padding-top: 7px;
+    border-top: 3px solid var(--border); word-break: keep-all; line-height: 1.35; }
+  .ivs-auth-steps span.done { color: var(--text-dim); border-top-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .ivs-auth-steps span.on { color: var(--accent); font-weight: 700; border-top-color: var(--accent); }
+  .ivs-auth-lead { margin: 0 0 16px; font-size: 14px; color: var(--text-dim); line-height: 1.6; text-align: center; word-break: keep-all; }
+  .ivs-auth-lead b { color: var(--text); }
+  .ivs-google-btn { width: 100%; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    border-radius: 6px; border: 1px solid #747775; background: #FFFFFF; color: #1F1F1F; cursor: pointer;
+    font: inherit; font-size: 14.5px; font-weight: 600; }
+  .ivs-google-btn:hover:not(:disabled) { background: #F2F2F2; }
+  .ivs-google-btn:disabled { opacity: .7; cursor: default; }
+  .ivs-root[data-theme="dark"] .ivs-google-btn { background: #131314; border-color: #8E918F; color: #E3E3E3; }
+  .ivs-auth-who { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2);
+    border: 1px solid var(--border); margin-bottom: 14px; }
+  .ivs-auth-who .ivs-side-avatar { width: 34px; height: 34px; }
+  .ivs-auth-who div { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+  .ivs-auth-who b { font-size: 13.5px; color: var(--text); }
+  .ivs-auth-who em { font-style: normal; font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+  .ivs-auth-who button { margin-left: auto; }
+  .ivs-auth-sec { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .ivs-auth-sec h4 { margin: 0; font-size: 13px; color: var(--text); display: flex; align-items: center; gap: 7px; }
+  .ivs-auth-sec h4 i { font-style: normal; font-size: 11.5px; font-weight: 400; color: var(--text-faint); margin-left: auto; }
+  .ivs-auth-sec p { margin: 0; font-size: 12.5px; color: var(--text-dim); line-height: 1.55; word-break: keep-all; }
+  .ivs-auth-ok { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--good, #22A06B); font-weight: 600; overflow-wrap: anywhere; }
+  .ivs-auth-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ivs-auth-row > input { flex: 1 1 200px; min-width: 0; }
+  .ivs-auth-row > button { flex: 0 0 auto; }
+  .ivs-auth-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px; }
+  .ivs-auth-form .full { grid-column: 1 / -1; }
+  .ivs-auth-msg { padding: 10px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.55; word-break: keep-all;
+    background: color-mix(in srgb, var(--warn, #F59E0B) 10%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--warn, #F59E0B) 40%, var(--border)); color: var(--text); margin-bottom: 12px; }
+  .ivs-auth-msg.ok { background: color-mix(in srgb, #22A06B 10%, var(--surface-2)); border-color: color-mix(in srgb, #22A06B 40%, var(--border)); }
+  .ivs-auth-wait { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 6px 0 4px; }
+  .ivs-auth-wait .ivs-lock-icon { margin-bottom: 4px; }
+  .ivs-auth-wait dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; width: 100%;
+    text-align: left; font-size: 12.5px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
+  .ivs-auth-wait dt { color: var(--text-faint); } .ivs-auth-wait dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+  .ivs-auth-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .ivs-auth-actions .ivs-btn { flex: 1 1 0; justify-content: center; }
+  .ivs-auth-foot { margin: 14px 0 0; font-size: 12px; color: var(--text-faint); line-height: 1.55; text-align: center; word-break: keep-all; }
+  .ivs-auth-preview { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+  .ivs-auth-preview > span { font-size: 12px; color: var(--text-dim); text-align: center; }
+  .ivs-auth-preview .ivs-seg { flex-wrap: wrap; justify-content: center; }
+  .ivs-auth-pvbtn { border-style: dashed !important; white-space: normal !important; height: auto !important; text-align: center; line-height: 1.45; padding-block: 8px !important; word-break: keep-all; }
+  /* 사이드바 아래 — 로그인한 사람 */
+  .ivs-side-user { display: flex; align-items: center; gap: 9px; padding: 10px 6px 8px; margin-top: 8px; border-top: 1px solid var(--border); }
+  .ivs-side-avatar { width: 30px; height: 30px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center; overflow: hidden;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px; }
+  .ivs-side-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .ivs-side-user-txt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; line-height: 1.3; }
+  .ivs-side-user-txt b { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+  .ivs-side-user-txt em { font-style: normal; font-size: 11px; color: var(--text-dim); overflow-wrap: anywhere; }
+  .ivs-idle-warn { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px;
+    border-radius: 10px; background: color-mix(in srgb, #F59E0B 18%, var(--surface)); border: 1px solid color-mix(in srgb, #F59E0B 55%, var(--border));
+    font-size: 13.5px; color: var(--text); }
+  .ivs-idle-warn .ivs-btn { margin-left: auto; }
+  .ivs-side-pending { display: flex; align-items: center; gap: 7px; width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: none; cursor: pointer;
+    background: color-mix(in srgb, #F59E0B 16%, var(--surface-2)); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; text-align: left; }
+  .ivs-side-pending b { margin-left: auto; background: #F59E0B; color: #1B1300; border-radius: 10px; padding: 0 7px; font-size: 12px; }
+  /* 사용자 · 권한 (관리자) */
+  .ivs-acc-req { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 12px 14px;
+    border: 1px solid color-mix(in srgb, #F59E0B 45%, var(--border)); border-radius: 10px; background: color-mix(in srgb, #F59E0B 6%, var(--surface-2)); }
+  .ivs-acc-req + .ivs-acc-req { margin-top: 8px; }
+  .ivs-acc-req b { font-size: 14px; color: var(--text); }
+  .ivs-acc-req span { display: block; font-size: 12.5px; color: var(--text-dim); line-height: 1.55; overflow-wrap: anywhere; }
+  .ivs-acc-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .ivs-acc-ver { color: #22A06B; font-weight: 600; } .ivs-acc-unver { color: #E5484D; font-weight: 600; }
+  .ivs-acc-domain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; font-size: 13px; color: var(--text-dim); }
+  .ivs-acc-domain input { width: 200px; }
+  .ivs-perm-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ivs-perm-table td, .ivs-perm-table th { text-align: center; }
+  .ivs-perm-table td:first-child, .ivs-perm-table th:first-child { text-align: left; }
+  .ivs-perm-table input { width: 17px; height: 17px; cursor: pointer; }
+  .ivs-perm-grp td { background: var(--surface-2); font-size: 11.5px; color: var(--text-faint); font-weight: 700; }
+  .ivs-perm-sum { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+  .ivs-chip.warn2 { color: #B45309; border-color: color-mix(in srgb, #F59E0B 50%, transparent); }
+  @media (max-width: 760px) { .ivs-acc-req { grid-template-columns: minmax(0, 1fr); } .ivs-acc-acts { justify-content: flex-start; } .ivs-auth-form { grid-template-columns: minmax(0, 1fr); } }
+
   .ivs-lock-screen { max-width: 360px; padding: 42px 30px 34px; display: flex; flex-direction: column;
     align-items: center; text-align: center; position: relative; }
   .ivs-lock-close { position: absolute; top: 13px; right: 13px; }
@@ -4819,6 +4901,10 @@ const ICON_DEFS = {
   "chevron-up": '<path d="m18 15-6-6-6 6"/>',
   "loader-2": '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  "log-out": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+  "mail": '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  "user-check": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/>',
+  "shield": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   "alert-triangle": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
@@ -4837,6 +4923,7 @@ const ICON_DEFS = {
   calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   unlock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
   layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
   "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
@@ -6271,6 +6358,184 @@ function lotTrace(lot, byId, byNo) {
 //   - 읽기(수동 새로고침): GET {DB_BASE}/inventory.json — 새로고침 버튼을 눌렀을 때만 전체를 다시 받아요.
 const DB_BASE = "https://drt-stock-status-default-rtdb.firebaseio.com";
 const DATA_PATH = "/inventory.json";
+
+// ============================================================
+//  로그인 · 승인 · 메뉴 권한 (보안 2차안)
+// ============================================================
+// 순서: ① Google 로그인 → ② 회사 메일 인증 → ③ 관리자 승인 신청 → ④ 승인 대기 → ⑤ 승인된 메뉴만 열림.
+// 실제로 막아주는 건 Firebase 보안 규칙(서버)이에요. 이 화면은 로그인 표(토큰)를 붙여 요청하고,
+// 규칙이 허락한 것만 받아 그릴 뿐이라 화면을 고쳐도 우회되지 않아요.
+// apiKey를 넣기 전까지는 예전처럼 로그인 없이 동작해요 (규칙을 잠그기 전에 화면부터 바꿔 둘 수 있게).
+const FIREBASE_WEB = {
+  apiKey: "",
+  authDomain: "drt-stock-status.firebaseapp.com",
+  projectId: "drt-stock-status",
+  databaseURL: DB_BASE,
+};
+const FB_SDK = "https://www.gstatic.com/firebasejs/10.12.2";
+const AUTH_ON = (typeof window !== "undefined" && window.IVS_PREVIEW === true) || !!FIREBASE_WEB.apiKey;
+const MENU_PERM_LABEL = { edit: "편집", view: "보기", none: "숨김" };
+// 승인할 때 고르는 묶음 — 고른 뒤 메뉴마다 따로 바꿀 수도 있어요.
+const PERM_PRESETS = [
+  { key: "all_edit", label: "전체 편집", menus: () => Object.fromEntries(MENU_ITEMS.map((m) => [m.key, "edit"])) },
+  { key: "all_view", label: "전체 보기", menus: () => Object.fromEntries(MENU_ITEMS.map((m) => [m.key, "view"])) },
+  { key: "field", label: "현장 입력", menus: () => Object.fromEntries(MENU_ITEMS.map((m) => [m.key,
+      ["act", "down", "ship"].includes(m.key) ? "edit" : m.key === "basis" ? "none" : "view"])) },
+  { key: "stock_only", label: "재고현황만 보기", menus: () => ({ inventory: "view" }) },
+];
+let AUTH = { user: null, member: null }; // user = { uid, email, name, photo }, member = 승인된 계정 정보
+let fbAuth = null;
+let AUTH_SIGNOUT = null;
+// 자동 로그아웃 — 관리자가 기준정보 › 사용자 · 권한에서 바꿔요.
+//  idleMin: 화면을 아무도 만지지 않고 이만큼 지나면 로그아웃 (1분 전에 "계속 사용" 안내)
+//  maxHours: 로그인한 지 이만큼 지나면 쓰는 중이어도 다시 로그인
+const SESSION_DEFAULT = { idleMin: 60, maxHours: 12 };
+const IDLE_CHOICES = [30, 60, 120, 240];
+const MAX_CHOICES = [8, 12, 24];
+let AUTH_POLICY = { ...SESSION_DEFAULT };
+const LOGIN_AT_KEY = "ivs_login_at";
+const sessionGet = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+const sessionSet = (k, v) => { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} };
+const minLabel = (m) => (m >= 60 ? `${m / 60}시간` : `${m}분`);
+const isAdminMember = (m) => !!m && m.role === "admin" && m.status !== "suspended";
+// 메뉴 권한 — 관리자는 모두 편집. 로그인을 안 쓰면(지금 운영) 예전처럼 모두 보임.
+function menuPerm(key) {
+  if (!AUTH_ON) return "edit";
+  const m = AUTH.member;
+  if (!m || m.status === "suspended") return "none";
+  if (m.role === "admin") return "edit";
+  const v = (m.menus || {})[key];
+  return v === "edit" || v === "view" ? v : "none";
+}
+const memberCanWrite = (menus) => Object.values(menus || {}).some((v) => v === "edit");
+const isEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || "").trim());
+const emailDomain = (e) => String(e || "").trim().toLowerCase().split("@")[1] || "";
+
+async function authToken(force) {
+  try { return fbAuth && fbAuth.currentUser ? await fbAuth.currentUser.getIdToken(!!force) : ""; } catch (e) { return ""; }
+}
+// 모든 데이터 요청에 로그인 표를 붙여요 (로그인을 안 쓰면 예전 주소 그대로).
+async function dbUrl(path, force) {
+  const t = await authToken(force);
+  return t ? `${DB_BASE}${path}${path.includes("?") ? "&" : "?"}auth=${encodeURIComponent(t)}` : DB_BASE + path;
+}
+async function dbFetch(path, opts) { return fetch(await dbUrl(path), opts); }
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = src; el.async = true;
+    el.onload = resolve; el.onerror = () => reject(new Error(`load failed: ${src}`));
+    document.head.appendChild(el);
+  });
+}
+async function initAuth() {
+  if (fbAuth) return fbAuth;
+  await loadScript(`${FB_SDK}/firebase-app-compat.js`);
+  await loadScript(`${FB_SDK}/firebase-auth-compat.js`);
+  window.firebase.initializeApp(FIREBASE_WEB);
+  fbAuth = window.firebase.auth();
+  // 로그인은 이 창(탭)에만 남겨요 — 브라우저 · 창을 닫거나 컴퓨터를 끄면 로그아웃, 다시 열면 로그인부터.
+  try { await fbAuth.setPersistence(window.firebase.auth.Auth.Persistence.SESSION); } catch (e) {}
+  return fbAuth;
+}
+async function signInGoogle() {
+  const provider = new window.firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  try { await fbAuth.signInWithPopup(provider); }
+  catch (e) {
+    if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) {
+      await fbAuth.signInWithRedirect(provider);
+    } else throw e;
+  }
+}
+
+// ---- 회사 메일 인증 ----
+// Google 계정 주소가 회사 도메인이면 그것으로 인증 끝. 아니면 회사 메일로 인증 링크를 보내고,
+// 그 링크를 눌러 돌아오면 이 Google 계정에 회사 메일을 붙여요(Firebase 이메일 링크) — 메일함을 가진 사람만 할 수 있어요.
+const VERIFY_KEY = "ivs_verify_email";
+async function sendCompanyLink(email) {
+  const url = `${window.location.origin}${window.location.pathname}?verify=1`;
+  await fbAuth.sendSignInLinkToEmail(email, { url, handleCodeInApp: true });
+  try { localStorage.setItem(VERIFY_KEY, email); } catch (e) {}
+}
+async function finishCompanyLink() {
+  const href = window.location.href;
+  if (!fbAuth || !fbAuth.isSignInWithEmailLink(href)) return null;
+  let email = "";
+  try { email = localStorage.getItem(VERIFY_KEY) || ""; } catch (e) {}
+  const clean = () => { try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {} };
+  if (!email || !fbAuth.currentUser) { clean(); return { ok: false, msg: "인증 메일을 보낸 그 브라우저에서, Google 로그인한 상태로 링크를 열어 주세요." }; }
+  try {
+    const cred = window.firebase.auth.EmailAuthProvider.credentialWithLink(email, href);
+    await fbAuth.currentUser.linkWithCredential(cred);
+    clean(); try { localStorage.removeItem(VERIFY_KEY); } catch (e) {}
+    return { ok: true, email };
+  } catch (e) {
+    clean();
+    const code = e && e.code;
+    if (code === "auth/provider-already-linked") return { ok: true, email };
+    return { ok: false, msg: code === "auth/credential-already-in-use" || code === "auth/email-already-in-use"
+      ? "이 회사 메일은 다른 Google 계정에 이미 붙어 있어요. 관리자에게 문의해 주세요."
+      : code === "auth/invalid-action-code" || code === "auth/expired-action-code"
+        ? "인증 링크가 만료됐어요. 다시 보내 주세요." : "회사 메일 인증을 마치지 못했어요. 다시 시도해 주세요." };
+  }
+}
+const linkedCompanyEmail = (domain) => {
+  const u = fbAuth && fbAuth.currentUser;
+  if (!u || !domain) return "";
+  const hit = (u.providerData || []).map((p) => (p.email || "").toLowerCase()).find((e) => emailDomain(e) === domain);
+  return hit || "";
+};
+
+// ---- 승인 신청 · 계정 (Firebase: /access) ----
+//  /access/settings            { companyDomain }                 로그인한 사람 누구나 읽기, 관리자만 쓰기
+//  /access/requests/{uid}      { email, name, companyEmail, companyVerified, dept, note, at, status }  본인 · 관리자
+//  /access/members/{uid}       { email, name, companyEmail, role, menus, canWrite, status, approvedAt, approvedBy } 본인 읽기 · 관리자 쓰기
+// 미리보기에서는 실제 Firebase 대신 아래 PREVIEW_ACCESS(화면 안 메모리)에서 같은 일을 흉내 내요.
+let PREVIEW_ACCESS = null;
+function previewAccess() {
+  if (!PREVIEW_ACCESS) {
+    const ago = (h) => new Date(Date.now() - h * 3600000).toISOString();
+    PREVIEW_ACCESS = {
+      settings: { companyDomain: "drt-sample.co.kr" },
+      requests: {
+        "u-req1": { email: "kim.op@gmail.com", name: "김현장", companyEmail: "kim.op@drt-sample.co.kr", companyVerified: true, dept: "제조팀 · 파쇄", note: "생산실적 입력", at: ago(3), status: "pending" },
+        "u-req2": { email: "park.sales@gmail.com", name: "박영업", companyEmail: "park@drt-sample.co.kr", companyVerified: true, dept: "영업팀", note: "재고 확인용", at: ago(26), status: "pending" },
+      },
+      members: {
+        "u-admin": { email: "team.lead@example.com", name: "샘플 관리자", companyEmail: "lead@drt-sample.co.kr", role: "admin", menus: {}, canWrite: true, status: "active", approvedAt: ago(800), approvedBy: "시스템 소유자" },
+        "u-op2": { email: "lee.field@gmail.com", name: "이교대", companyEmail: "lee@drt-sample.co.kr", role: "member", menus: PERM_PRESETS[2].menus(), canWrite: true, status: "active", approvedAt: ago(300), approvedBy: "team.lead@example.com" },
+        "u-stock": { email: "choi.logi@gmail.com", name: "최물류", companyEmail: "choi@drt-sample.co.kr", role: "member", menus: PERM_PRESETS[3].menus(), canWrite: false, status: "active", approvedAt: ago(100), approvedBy: "team.lead@example.com" },
+      },
+    };
+  }
+  return PREVIEW_ACCESS;
+}
+const PREVIEW_MODE_EARLY = typeof window !== "undefined" && window.IVS_PREVIEW === true;
+async function accGet(path) {
+  if (PREVIEW_MODE_EARLY) {
+    const parts = path.split("/").filter(Boolean);
+    let o = previewAccess();
+    for (const k of parts) { o = o == null ? null : o[k]; }
+    return o == null ? null : JSON.parse(JSON.stringify(o));
+  }
+  const res = await dbFetch(`/access/${path}.json`);
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error(`read ${res.status}`);
+  return await res.json();
+}
+async function accPut(path, value) {
+  if (PREVIEW_MODE_EARLY) {
+    const parts = path.split("/").filter(Boolean);
+    let o = previewAccess();
+    parts.slice(0, -1).forEach((k) => { o[k] = o[k] || {}; o = o[k]; });
+    if (value === null) delete o[parts[parts.length - 1]]; else o[parts[parts.length - 1]] = JSON.parse(JSON.stringify(value));
+    return true;
+  }
+  const res = await dbFetch(`/access/${path}.json`, value === null ? { method: "DELETE" }
+    : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
+  return res.ok;
+}
 // 저장 구조를 새로 바꿀 때, 바꾸기 직전 데이터를 한 부 남겨두는 칸이에요 (딱 한 번만 씀).
 const BACKUP_PATH = "/inventory_backup_v1.json";
 // 매일 한 부씩 자동으로 떠두는 자리. 최근 7일치만 두고 오래된 건 지워요.
@@ -6550,7 +6815,7 @@ async function markOpen() {
   const next = usageNow({ opens: 1, down: OPEN_BYTES });
   LIVE_DOC = { ...LIVE_DOC, usage: next };
   try {
-    await fetch(DB_BASE + DATA_PATH, {
+    await dbFetch(DATA_PATH, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ usage: next }),
     });
@@ -6562,16 +6827,16 @@ async function markOpen() {
 // 되돌릴 데가 없어지니까요.
 async function keepPreMigrationBackup() {
   try {
-    const kept = await fetch(`${DB_BASE}${BACKUP_PATH}?shallow=true`)
+    const kept = await dbFetch(`${BACKUP_PATH}?shallow=true`)
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (kept) return false;
-    const old = await fetch(`${DB_BASE}${DATA_PATH}`).then((r) => (r.ok ? r.json() : null));
+    const old = await dbFetch(`${DATA_PATH}`).then((r) => (r.ok ? r.json() : null));
     const hasRecords = old && COLL.some((k) => {
       const v = old[k];
       return Array.isArray(v) ? v.length > 0 : v && typeof v === "object" && Object.keys(v).length > 0;
     });
     if (!hasRecords) return false;
-    await fetch(`${DB_BASE}${BACKUP_PATH}`, {
+    await dbFetch(`${BACKUP_PATH}`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ savedAt: new Date().toISOString(), note: "구조 변경 직전 백업", data: old }),
     });
@@ -6681,7 +6946,7 @@ async function oldBackupBytes() {
   const KEY = "ivs-bk1-bytes";
   try { const v = localStorage.getItem(KEY); if (v != null) return Number(v) || 0; } catch (e) {}
   try {
-    const res = await fetch(`${DB_BASE}${BACKUP_PATH}`);
+    const res = await dbFetch(`${BACKUP_PATH}`);
     const txt = res.ok ? await res.text() : "null";
     const n = txt === "null" ? 0 : byteLen(txt);
     try { localStorage.setItem(KEY, String(n)); } catch (e) {}
@@ -6692,13 +6957,13 @@ async function oldBackupBytes() {
 async function listArchives() {
   if (PREVIEW_MODE) return previewArchIndex();
   try {
-    const idx = await fetch(`${DB_BASE}${ARCH_INDEX}`).then((r) => (r.ok ? r.json() : null));
+    const idx = await dbFetch(`${ARCH_INDEX}`).then((r) => (r.ok ? r.json() : null));
     return idx || {};
   } catch (e) { return {}; }
 }
 async function readArchive(year) {
   if (PREVIEW_MODE) return previewArchive(String(year));
-  const res = await fetch(`${DB_BASE}${ARCH_PATH}/${year}.json`);
+  const res = await dbFetch(`${ARCH_PATH}/${year}.json`);
   if (!res.ok) throw new Error(`보관함 읽기 실패: ${res.status}`);
   return (await res.json()) || null;
 }
@@ -6728,14 +6993,14 @@ async function runArchive(cutoff = archCutoffYear()) {
     const prev = idx[y] ? await readArchive(y).catch(() => null) : null;
     const merged = { savedAt: new Date().toISOString() };
     COLL.forEach((c) => { merged[c] = { ...((prev && prev[c]) || {}), ...buckets[y][c] }; });
-    const res = await fetch(`${DB_BASE}${ARCH_PATH}/${y}.json`,
+    const res = await dbFetch(`${ARCH_PATH}/${y}.json`,
       { method: "PUT", headers: json, body: JSON.stringify(merged) });
     if (!res.ok) throw new Error(`보관 실패: ${res.status}`);
     idx[y] = { savedAt: merged.savedAt, bytes: byteLen(JSON.stringify(merged)),
       lots: Object.keys(merged.lots).length, moves: Object.keys(merged.moves).length,
       runs: Object.keys(merged.runs).length, downs: Object.keys(merged.downs).length };
   }
-  await fetch(`${DB_BASE}${ARCH_INDEX}`, { method: "PUT", headers: json, body: JSON.stringify(idx) });
+  await dbFetch(`${ARCH_INDEX}`, { method: "PUT", headers: json, body: JSON.stringify(idx) });
 
   // 보관함에 무사히 넣은 뒤에야 장부에서 덜어냅니다.
   const next = { ...LIVE_DOC, schema: SCHEMA };
@@ -6744,12 +7009,12 @@ async function runArchive(cutoff = archCutoffYear()) {
     // 아직 옛 구조(목록)예요. 이때 "항목 하나만 지우기"를 보내면 목록 전체가 날아가므로,
     // 구조 변경과 덜어내기를 한 번에 통째로 씁니다.
     await keepPreMigrationBackup();
-    const res = await fetch(DB_BASE + DATA_PATH, { method: "PUT", headers: json, body: JSON.stringify(next) });
+    const res = await dbFetch(DATA_PATH, { method: "PUT", headers: json, body: JSON.stringify(next) });
     if (!res.ok) throw new Error(`정리 실패: ${res.status}`);
   } else {
     const patch = {};
     COLL.forEach((c) => Object.keys(move[c]).forEach((k) => { patch[`${c}/${k}`] = null; }));
-    const res = await fetch(DB_BASE + DATA_PATH, { method: "PATCH", headers: json, body: JSON.stringify(patch) });
+    const res = await dbFetch(DATA_PATH, { method: "PATCH", headers: json, body: JSON.stringify(patch) });
     if (!res.ok) throw new Error(`정리 실패: ${res.status}`);
   }
   LIVE_DOC = next;
@@ -6868,13 +7133,13 @@ async function autoSnapshot() {
   if (!hasRecords) return null; // 빈 장부는 떠둘 이유가 없어요 (오히려 덮어쓰면 위험해요)
   const json = { "Content-Type": "application/json" };
   try {
-    const idx = await fetch(`${DB_BASE}${SNAP_INDEX}`)
+    const idx = await dbFetch(`${SNAP_INDEX}`)
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const days = Object.keys(idx || {}).sort();
     let wrote = false, meta = null;
     if (!days.includes(today)) { // 오늘 것이 없을 때만 새로 떠요
       const pk = await packSnapshot(LIVE_DOC);
-      const res = await fetch(`${DB_BASE}${SNAP_PATH}/${today}.json`, { method: "PUT", headers: json, body: JSON.stringify(pk.body) });
+      const res = await dbFetch(`${SNAP_PATH}/${today}.json`, { method: "PUT", headers: json, body: JSON.stringify(pk.body) });
       wrote = res.ok;
       // 목록에 크기도 같이 적어둬요 — 데이터 잔량 칸이 백업 본문을 내려받지 않고도 실제 크기를 보여줄 수 있게.
       meta = { at: pk.body.savedAt, enc: pk.enc, bytes: pk.bytes, raw: pk.raw };
@@ -6884,13 +7149,13 @@ async function autoSnapshot() {
     const all = Array.from(new Set(wrote ? [...days, today] : days)).sort();
     const drop = all.slice(0, -SNAP_KEEP);
     for (const d of drop) {
-      await fetch(`${DB_BASE}${SNAP_PATH}/${d}.json`, { method: "DELETE" }).catch(() => {});
+      await dbFetch(`${SNAP_PATH}/${d}.json`, { method: "DELETE" }).catch(() => {});
     }
     if (wrote || drop.length) {
       const patch = {};
       drop.forEach((d) => { patch[d] = null; });
       if (wrote) patch[today] = meta;
-      await fetch(`${DB_BASE}${SNAP_INDEX}`, { method: "PATCH", headers: json, body: JSON.stringify(patch) });
+      await dbFetch(`${SNAP_INDEX}`, { method: "PATCH", headers: json, body: JSON.stringify(patch) });
     }
     return wrote ? today : null;
   } catch (e) { return null; }
@@ -6904,7 +7169,7 @@ async function listSnapshots() {
 // 날짜별 크기까지 — { "2026-12-13": { at, enc, bytes, raw } }. 예전 백업은 시각 글자만 있어요.
 async function listSnapshotMeta() {
   try {
-    const idx = await fetch(`${DB_BASE}${SNAP_INDEX}`).then((r) => (r.ok ? r.json() : null));
+    const idx = await dbFetch(`${SNAP_INDEX}`).then((r) => (r.ok ? r.json() : null));
     const out = {};
     Object.keys(idx || {}).forEach((d) => {
       const v = idx[d];
@@ -6915,7 +7180,7 @@ async function listSnapshotMeta() {
 }
 // 백업 한 부 읽기 — 압축본이면 풀고 검사값까지 맞춰본 뒤 { savedAt, data, enc } 로 돌려줘요.
 async function readSnapshot(day) {
-  const res = await fetch(`${DB_BASE}${SNAP_PATH}/${day}.json`);
+  const res = await dbFetch(`${SNAP_PATH}/${day}.json`);
   if (!res.ok) throw new Error(`읽기 실패: ${res.status}`);
   return await unpackSnapshot(await res.json());
 }
@@ -6926,7 +7191,7 @@ async function restoreDoc(doc) {
   const next = rawToDoc(doc);
   next.schema = SCHEMA;
   next.usage = LIVE_DOC.usage || {}; // 계량기는 되돌리지 않아요
-  const res = await fetch(DB_BASE + DATA_PATH, {
+  const res = await dbFetch(DATA_PATH, {
     method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(next),
   });
@@ -6945,10 +7210,6 @@ function startLive() {
   return new Promise((resolve) => {
     let settled = false;
     const done = () => { if (!settled) { settled = true; resolve(); } };
-    let es;
-    try { es = new EventSource(DB_BASE + DATA_PATH); }
-    catch (e) { setLiveStat("error"); done(); return; }
-    LIVE_ES = es;
     const handle = (type) => (e) => {
       try {
         // 화면을 열 때 처음 받는 한 통이 통신량의 대부분이라, 그 크기를 재어 계량기에 적어요.
@@ -6959,12 +7220,31 @@ function startLive() {
       } catch (err) {}
       done();
     };
-    es.addEventListener("put", handle("put"));
-    es.addEventListener("patch", handle("patch"));
-    es.onopen = () => setLiveStat("connected");
-    es.onerror = () => { setLiveStat("reconnecting"); setTimeout(done, 3000); };
+    // 로그인을 쓰면 주소에 로그인 표(토큰)를 붙여 열어요. 표는 1시간마다 바뀌니, 서버가 "만료"라고 하면 새 표로 다시 엽니다.
+    const open = async (force) => {
+      let es;
+      try { es = new EventSource(await dbUrl(DATA_PATH, force)); }
+      catch (e) { setLiveStat("error"); done(); return; }
+      if (LIVE_ES && LIVE_ES !== es) { try { LIVE_ES.close(); } catch (e) {} }
+      LIVE_ES = es;
+      es.addEventListener("put", handle("put"));
+      es.addEventListener("patch", handle("patch"));
+      es.addEventListener("auth_revoked", () => { es.close(); setLiveStat("reconnecting"); open(true); });
+      es.addEventListener("cancel", () => { es.close(); setLiveStat("denied"); done(); }); // 읽기 권한 없음 (승인 취소 등)
+      es.onopen = () => setLiveStat("connected");
+      es.onerror = () => {
+        setLiveStat("reconnecting"); setTimeout(done, 3000);
+        if (es.readyState === 2 && LIVE_ES === es) setTimeout(() => { if (LIVE_ES === es) open(true); }, 3000);
+      };
+    };
+    open(false);
     setTimeout(done, 8000); // 첫 응답이 안 오면 빈 화면이라도 띄워요
   });
+}
+// 로그아웃할 때 실시간 구독을 닫아요 (다시 열리지 않게).
+function stopLive() {
+  const es = LIVE_ES; LIVE_ES = null;
+  if (es) { try { es.close(); } catch (e) {} }
 }
 function onLive(onData, onStatus) {
   liveOnData = onData; liveOnStatus = onStatus;
@@ -6976,7 +7256,7 @@ function onLive(onData, onStatus) {
 // 수동 새로고침 — 평소엔 구독이 알아서 밀어주지만, 끊겼다 싶을 때 안전판으로 한 번 통째로 받아요.
 async function fetchLive() {
   try {
-    const res = await fetch(DB_BASE + DATA_PATH, { cache: "no-store" });
+    const res = await dbFetch(DATA_PATH, { cache: "no-store" });
     if (!res.ok) throw new Error(`fetch failed: ${res.status}`);
     LIVE_DOC = rawToDoc(await res.json());
     return docToLive(LIVE_DOC);
@@ -6990,7 +7270,7 @@ async function fetchLive() {
 //  · 보낼 게 없으면 아무것도 보내지 않아요.
 async function writeLive(live) {
   const next = liveToDoc(live);
-  const url = DB_BASE + DATA_PATH;
+  const url = DATA_PATH;
   const headers = { "Content-Type": "application/json" };
   if (Number(LIVE_DOC.schema) !== SCHEMA) {
     await keepPreMigrationBackup();
@@ -9903,7 +10183,10 @@ const newLotForm = () => {
 // 색은 전부 스타일시트의 .ivs-root[data-theme="dark"|"light"] 토큰에서 와요 (인라인 변수 없음).
 
 function InventorySystem() {
-  const [activeTab, setActiveTab] = useState(MENU_ITEMS[0].key); // 메뉴 첫 항목 = 생산계획
+  // 첫 화면 = 볼 수 있는 메뉴 중 첫 항목 (로그인을 안 쓰면 생산계획)
+  const [activeTab, setActiveTab] = useState(() => (MENU_ITEMS.find((m) => menuPerm(m.key) !== "none") || MENU_ITEMS[0]).key);
+  const [, authTick] = useState(0);          // 내 권한이 바뀌면 다시 그려요
+  const [pendingN, setPendingN] = useState(0); // 관리자 — 승인 대기 신청 수
   // 부트스트랩(bootstrap())이 렌더 전에 Firebase에서 한 번 읽어온 값으로 시작해요. 그 뒤로는
   // 실시간 구독(onLive)이 변경분을 계속 밀어줘요 — 별도의 "로컬 저장" 개념이 아예 없어요.
   const [lots, setLots] = useState(() => LIVE_DATA.lots);
@@ -9953,10 +10236,64 @@ function InventorySystem() {
   const [masterModalOpen, setMasterModalOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false); // 세션에서만 유지 (보안을 위해 저장하지 않음)
   const [viewUnlocked, setViewUnlocked] = useState(false); // 세션에서만 유지
-  const canEdit = !settings.editPin || unlocked;
+  // 로그인을 쓰면 편집 여부는 지금 메뉴의 권한(편집 · 보기)으로 정해요. PIN은 로그인 전 방식이라 그때만 써요.
+  const canEdit = AUTH_ON ? menuPerm(activeTab) === "edit" : (!settings.editPin || unlocked);
+  const amAdmin = AUTH_ON && isAdminMember(AUTH.member);
+  const visGroups = MENU_GROUPS.map((g) => ({ ...g, items: g.items.filter((m) => menuPerm(m.key) !== "none") })).filter((g) => g.items.length);
   // 보기 잠금 — 걸려있으면 이 PIN을 맞히기 전까지는 화면 전체가 잠금 화면 하나만 보여요 (재고 데이터 자체가 안 보임).
   // 편집 잠금(editPin)과는 별개예요: 팀원에게는 이 보기 PIN만 알려주면 되고, 편집 PIN은 관리자만 알면 돼요.
-  const viewGateEnabled = !!settings.viewPin;
+  const viewGateEnabled = !AUTH_ON && !!settings.viewPin;
+  // 내 계정 정보를 1분마다 다시 확인 — 관리자가 권한을 바꾸면 메뉴가 바로 따라가고, 중지 · 삭제되면 로그인 화면으로 나가요.
+  useEffect(() => {
+    if (!AUTH_ON || !AUTH.user) return undefined;
+    const check = async () => {
+      if (!AUTH.user) return;
+      const m = await accGet(`members/${AUTH.user.uid}`).catch(() => undefined);
+      if (m === undefined) return;
+      if (!m || m.status === "suspended") { AUTH_SIGNOUT && AUTH_SIGNOUT(); return; }
+      if (JSON.stringify(m) !== JSON.stringify(AUTH.member)) { AUTH = { ...AUTH, member: m }; authTick((n) => n + 1); }
+      if (isAdminMember(m)) {
+        const rq = await accGet("requests").catch(() => null);
+        setPendingN(Object.values(rq || {}).filter((r) => r.status === "pending").length);
+      }
+    };
+    check();
+    const t = setInterval(check, PREVIEW_MODE ? 5000 : 60000);
+    return () => clearInterval(t);
+  }, []);
+  // 자동 로그아웃 — 손을 떼고 정해진 시간이 지나거나(1분 전에 안내), 로그인한 지 최대 시간이 지나면 로그인 화면으로.
+  const [idleWarn, setIdleWarn] = useState(0); // 남은 초 (0 = 안내 없음)
+  const lastActRef = useRef(Date.now());
+  useEffect(() => {
+    if (!AUTH_ON || !AUTH.user) return undefined;
+    // 사람이 실제로 만졌을 때만 "사용 중"으로 봐요. 화면 내용이 바뀌며 생기는 가짜 마우스 이동(커서는 그대로)은 세지 않아요
+    // — 그렇지 않으면 실시간으로 숫자가 바뀌는 화면은 아무도 없어도 계속 로그인돼 있게 돼요.
+    let mx = null, my = null;
+    const bump = (e) => {
+      if (e && e.type === "mousemove") {
+        const moved = mx === null || Math.abs(e.screenX - mx) + Math.abs(e.screenY - my) > 2;
+        mx = e.screenX; my = e.screenY;
+        if (!moved) return;
+      }
+      lastActRef.current = Date.now();
+    };
+    const evs = ["mousemove", "mousedown", "keydown", "touchstart", "wheel"];
+    evs.forEach((e) => window.addEventListener(e, bump, { passive: true, capture: true }));
+    const t = setInterval(() => {
+      const now = Date.now();
+      const loginAt = Number(sessionGet(LOGIN_AT_KEY)) || now;
+      if (now - loginAt >= AUTH_POLICY.maxHours * 3600000) {
+        AUTH_SIGNOUT && AUTH_SIGNOUT(`로그인한 지 ${AUTH_POLICY.maxHours}시간이 지나 보안을 위해 로그아웃됐어요. 다시 로그인해 주세요.`); return;
+      }
+      const left = AUTH_POLICY.idleMin * 60000 - (now - lastActRef.current);
+      if (left <= 0) { AUTH_SIGNOUT && AUTH_SIGNOUT(`${minLabel(AUTH_POLICY.idleMin)} 동안 사용하지 않아 로그아웃됐어요. 다시 로그인해 주세요.`); return; }
+      setIdleWarn(left <= 60000 ? Math.ceil(left / 1000) : 0);
+    }, 1000);
+    return () => { clearInterval(t); evs.forEach((e) => window.removeEventListener(e, bump, { capture: true })); };
+  }, []);
+  useEffect(() => {
+    if (AUTH_ON && menuPerm(activeTab) === "none") { const f = MENU_ITEMS.find((m) => menuPerm(m.key) !== "none"); if (f) setActiveTab(f.key); }
+  });
 
   const [liveStatus, setLiveStatus] = useState("connecting"); // "connecting" | "connected" | "reconnecting"
 
@@ -10968,7 +11305,7 @@ function InventorySystem() {
           </div>
           <div className="ivs-side-tag">DREAM RESOURCES TECHNOLOGY</div>
           <nav className="ivs-side-nav">
-            ${MENU_GROUPS.map((g) => html`
+            ${visGroups.map((g) => html`
               <${Fragment} key=${g.title}>
                 <div className="ivs-side-group">${g.title}</div>
                 ${g.items.map((m) => html`
@@ -10983,8 +11320,22 @@ function InventorySystem() {
               <//>
             `)}
           </nav>
+          ${amAdmin && pendingN > 0 ? html`
+            <button type="button" className="ivs-side-pending" onClick=${() => { setActiveTab("basis"); setTimeout(() => { const el = document.getElementById("ivs-access"); el && el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 120); }}>
+              <${Icon} name="user-check" size=${14} /> 승인 대기 <b>${pendingN}</b></button>` : null}
+          ${AUTH_ON && AUTH.user ? html`
+            <div className="ivs-side-user">
+              <${Avatar} user=${AUTH.user} />
+              <span className="ivs-side-user-txt">
+                <b>${AUTH.member && AUTH.member.name || AUTH.user.name || AUTH.user.email}</b>
+                <em>${amAdmin ? "관리자" : permSummary(AUTH.member)}</em>
+              </span>
+              <button className="ivs-icon-btn" title="로그아웃" aria-label="로그아웃" onClick=${() => AUTH_SIGNOUT && AUTH_SIGNOUT()}>
+                <${Icon} name="log-out" size=${15} />
+              </button>
+            </div>` : null}
           <div className="ivs-side-foot">
-            ${liveStatus === "connected" ? "실시간 연결됨" : liveStatus === "connecting" ? "연결 중…" : "재연결 중…"}
+            ${liveStatus === "connected" ? "실시간 연결됨" : liveStatus === "connecting" ? "연결 중…" : liveStatus === "denied" ? "읽기 권한 없음" : "재연결 중…"}
           </div>
         </aside>
       ` : null}
@@ -10995,6 +11346,12 @@ function InventorySystem() {
           <span><b>승인용 미리보기</b> — 샘플 데이터로 디자인만 확인하는 화면이에요. 실제 팀 데이터(/v2/)는 전혀 바뀌지 않고, 여기서 무엇을 눌러도 저장되지 않아요.</span>
         </div>
       ` : null}
+      ${idleWarn > 0 ? html`
+        <div className="ivs-idle-warn" role="alert">
+          <${Icon} name="clock" size=${15} />
+          <span>한동안 사용하지 않아 <b>${idleWarn}초</b> 뒤 자동 로그아웃돼요.</span>
+          <button className="ivs-btn ivs-btn-primary ivs-btn-sm" onClick=${() => { lastActRef.current = Date.now(); setIdleWarn(0); }}>계속 사용</button>
+        </div>` : null}
       <div className="ivs-header">
         <div>
           <div className="ivs-title-row">
@@ -11009,7 +11366,10 @@ function InventorySystem() {
             ${liveStatus === "connected"
               ? html`<span className="ivs-chip ok"><${Check} size=${12} /> 실시간 연결됨</span>`
               : html`<span className="ivs-chip neutral"><${Loader2} size=${12} className="ivs-spin" /> ${liveStatus === "connecting" ? "연결 중…" : "재연결 중…"}</span>`}
-            ${settings.editPin ? (canEdit
+            ${AUTH_ON ? (canEdit
+              ? html`<span className="ivs-chip ok"><${Unlock} size=${12} /> 편집 가능</span>`
+              : html`<span className="ivs-chip neutral" title="이 메뉴는 보기만 허락된 계정이에요"><${Lock} size=${12} /> 보기 전용</span>`)
+              : settings.editPin ? (canEdit
               ? html`<span className="ivs-chip ok"><${Unlock} size=${12} /> 편집 가능</span>`
               : html`<button type="button" className="ivs-chip neutral ivs-chip-btn" onClick=${() => setSettingsModalOpen(true)} title="편집 PIN을 넣으면 입력 · 수정할 수 있어요"><${Lock} size=${12} /> 보기 전용 · 편집하려면 누르기</button>`)
               : null}
@@ -11052,7 +11412,7 @@ function InventorySystem() {
 
       ${LAYOUT === "tabs" ? html`
         <div className="ivs-tabbar">
-          ${MENU_GROUPS.map((g) => html`
+          ${visGroups.map((g) => html`
             <div className="ivs-tabgroup" key=${g.title}>
               <span className="ivs-tabgroup-t">${g.title}</span>
               <div className="ivs-tabs">
@@ -11498,7 +11858,8 @@ function InventorySystem() {
         : activeTab === "basis" ? html`<${BasisTab} mes=${mes} downs=${downsAll} canEdit=${canEdit} onSave=${persistMes}
             master=${master} lots=${lots} onSaveLocations=${persistLocations}
             usage=${usage} onToast=${showToast} archOpen=${archOpen} onArchOpen=${setArchOpen}
-            counts=${{ lots: lots.length, moves: moves.length, runs: runs.length, downs: downs.length }} />`
+            counts=${{ lots: lots.length, moves: moves.length, runs: runs.length, downs: downs.length }}
+            isAdmin=${amAdmin} onPendingCount=${setPendingN} />`
         : activeTab === "report" ? html`<${ReportTab} mes=${mes} runs=${runsAll} downs=${downsAll} lots=${openLots} settings=${settings}
             stockSrc=${stockSrc} />`
         : activeTab === "util" ? html`<${UtilTab} mes=${mes} runs=${runsAll} downs=${downsAll}
@@ -11616,6 +11977,418 @@ function DrtLogo({ size }) {
       <polygon points="24,15.5 34,32.5 14,32.5"
         fill="none" stroke="#fff" strokeWidth="3.1" strokeLinejoin="round" />
     </svg>`;
+}
+
+
+// ============================================================
+//  로그인 화면 → 회사 메일 인증 → 승인 신청 → 승인 대기 → 앱
+// ============================================================
+function GoogleG({ size = 18 }) {
+  return html`<svg width=${size} height=${size} viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+  </svg>`;
+}
+function Avatar({ user }) {
+  return html`<span className="ivs-side-avatar">${user && user.photo
+    ? html`<img src=${user.photo} alt="" referrerPolicy="no-referrer" />`
+    : ((user && (user.name || user.email)) || "?").slice(0, 1).toUpperCase()}</span>`;
+}
+const fmtWhen = (iso) => { if (!iso) return "-"; const d = new Date(iso); return `${localDateStr(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+// 미리보기 — 실제 Google · Firebase 없이, 어떤 사람으로 들어가 볼지 골라 흐름을 따라가 봐요.
+const PREVIEW_PERSONAS = [
+  { key: "new", label: "처음 온 사람", user: { uid: "u-new", email: "jung.new@gmail.com", name: "정신입", photo: "" } },
+  { key: "wait", label: "승인 대기 중", user: { uid: "u-req1", email: "kim.op@gmail.com", name: "김현장", photo: "" } },
+  { key: "stock", label: "재고현황만 허용", user: { uid: "u-stock", email: "choi.logi@gmail.com", name: "최물류", photo: "" } },
+  { key: "admin", label: "관리자", user: { uid: "u-admin", email: "team.lead@example.com", name: "샘플 관리자", photo: "" } },
+];
+function AuthGate() {
+  const theme = (() => { try { return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark"; } catch (e) { return "dark"; } })();
+  // phase: init · signin · busy · request · pending · rejected · suspended · loading · ready · error
+  const [st, setSt] = useState({ phase: "init" });
+  const [user, setUser] = useState(null);
+  const [domain, setDomain] = useState("");
+  const [company, setCompany] = useState({ email: "", verified: false, sent: false, msg: "" });
+  const [req, setReq] = useState(null);
+  const [form, setForm] = useState({ name: "", dept: "", note: "" });
+  const pv = "new"; // 미리보기는 처음 온 사람의 흐름으로 보여줘요
+  const [, tick] = useState(0);
+  useEffect(() => { document.body.style.background = theme === "light" ? "#F3F6FA" : "#0B0E14"; }, []);
+
+  const enter = async (u, member) => {
+    AUTH = { user: u, member };
+    if (!sessionGet(LOGIN_AT_KEY)) sessionSet(LOGIN_AT_KEY, String(Date.now())); // 이 창에서 로그인한 시각
+    setSt({ phase: "loading" });
+    if (!PREVIEW_MODE) {
+      await startLive();
+      LIVE_DATA = docToLive(LIVE_DOC);
+      if (isAdminMember(member) || member.canWrite) { // 보기만 하는 계정은 쓰기 권한이 없어서, 자동으로 쓰는 일은 하지 않아요
+        markOpen();
+        autoSnapshot().then(autoArchive);
+      }
+    }
+    setSt({ phase: "ready" });
+  };
+  // 로그인된 사람의 상태를 보고 다음 화면을 정해요.
+  const route = async (u) => {
+    setUser(u);
+    setSt({ phase: "busy" });
+    try {
+      const set = (await accGet("settings")) || {};
+      AUTH_POLICY = { idleMin: IDLE_CHOICES.includes(Number(set.idleMin)) ? Number(set.idleMin) : SESSION_DEFAULT.idleMin,
+        maxHours: MAX_CHOICES.includes(Number(set.maxHours)) ? Number(set.maxHours) : SESSION_DEFAULT.maxHours };
+      const dom = String(set.companyDomain || "").toLowerCase();
+      setDomain(dom);
+      let verifiedEmail = dom && emailDomain(u.email) === dom ? u.email.toLowerCase() : "";
+      let note = "";
+      if (!PREVIEW_MODE && dom) {
+        const fin = await finishCompanyLink();
+        if (fin && !fin.ok) note = fin.msg;
+        verifiedEmail = verifiedEmail || linkedCompanyEmail(dom);
+      }
+      setCompany((c) => ({ ...c, email: verifiedEmail || c.email, verified: !!verifiedEmail || !dom, msg: note }));
+      const member = await accGet(`members/${u.uid}`);
+      if (member && member.status === "suspended") { setSt({ phase: "suspended" }); return; }
+      if (member) { enter(u, member); return; }
+      // 시스템 소유자 — 처음 한 번만, 보안 규칙에 적힌 소유자 메일이면 스스로 관리자로 올라가요 (다른 사람은 규칙이 막아요).
+      // 보안 규칙을 잠그기 전(누구나 쓸 수 있는 동안)에는, 승인된 계정이 하나도 없을 때 처음 들어온 한 사람만 관리자가 돼요.
+      // 그래서 로그인을 켜면 관리자님이 가장 먼저 들어와야 해요. 규칙을 잠근 뒤에는 규칙에 적힌 소유자 메일만 가능해요.
+      const anyMember = PREVIEW_MODE ? true : await accGet("members").then((m) => !!m && Object.keys(m).length > 0).catch(() => false);
+      if (!PREVIEW_MODE && !anyMember) {
+        const own = { email: u.email, name: u.name, companyEmail: verifiedEmail || "", role: "admin", menus: {}, canWrite: true,
+          status: "active", approvedAt: new Date().toISOString(), approvedBy: "시스템 소유자" };
+        if (await accPut(`members/${u.uid}`, own).catch(() => false)) { enter(u, own); return; }
+      }
+      const r = await accGet(`requests/${u.uid}`);
+      setReq(r);
+      if (r && r.status === "pending") setSt({ phase: "pending" });
+      else if (r && r.status === "rejected") setSt({ phase: "rejected" });
+      else { setForm((f) => ({ ...f, name: f.name || u.name || "" })); setSt({ phase: "request" }); }
+    } catch (e) { setSt({ phase: "error", msg: "계정 정보를 확인하지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요." }); }
+  };
+
+  useEffect(() => {
+    AUTH_SIGNOUT = async (reason) => {
+      stopLive();
+      AUTH = { user: null, member: null };
+      sessionSet(LOGIN_AT_KEY, null);
+      setUser(null); setReq(null); setCompany({ email: "", verified: false, sent: false, msg: "" });
+      if (!PREVIEW_MODE) { try { await fbAuth.signOut(); } catch (e) {} }
+      setSt({ phase: "signin", msg: typeof reason === "string" ? reason : "" });
+    };
+    if (PREVIEW_MODE) {
+      if (window.IVS_SKIP_LOGIN) { enter(PREVIEW_PERSONAS[3].user, previewAccess().members["u-admin"]); return undefined; }
+      setSt({ phase: "signin" }); return undefined;
+    }
+    let off = () => {};
+    initAuth().then((a) => {
+      off = a.onAuthStateChanged((u) => {
+        if (!u) { AUTH = { user: null, member: null }; setSt({ phase: "signin" }); return; }
+        route({ uid: u.uid, email: (u.email || "").toLowerCase(), name: u.displayName || "", photo: u.photoURL || "" });
+      });
+    }).catch(() => setSt({ phase: "error", msg: "로그인 모듈을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요." }));
+    return () => off();
+  }, []);
+
+  // 승인 대기 중 — 관리자가 승인하면 저절로 열려요 (20초마다 확인).
+  useEffect(() => {
+    if (st.phase !== "pending" || !user) return undefined;
+    const t = setInterval(async () => {
+      const m = await accGet(`members/${user.uid}`).catch(() => null);
+      if (m && m.status !== "suspended") enter(user, m);
+      else { const r = await accGet(`requests/${user.uid}`).catch(() => null); if (r && r.status === "rejected") { setReq(r); setSt({ phase: "rejected" }); } }
+    }, PREVIEW_MODE ? 1500 : 20000);
+    return () => clearInterval(t);
+  }, [st.phase, user]);
+
+  const login = async () => {
+    if (PREVIEW_MODE) { route(PREVIEW_PERSONAS.find((x) => x.key === pv).user); return; }
+    setSt({ phase: "busy" });
+    try { await signInGoogle(); }
+    catch (e) { setSt({ phase: "signin", msg: e && e.code === "auth/popup-closed-by-user" ? "" : "로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요." }); }
+  };
+  const sendLink = async () => {
+    const e = company.email.trim().toLowerCase();
+    if (!isEmail(e) || (domain && emailDomain(e) !== domain)) { setCompany((c) => ({ ...c, msg: `회사 메일(@${domain})을 정확히 넣어 주세요.` })); return; }
+    if (PREVIEW_MODE) { setCompany((c) => ({ ...c, email: e, sent: true, msg: "" })); return; }
+    try { await sendCompanyLink(e); setCompany((c) => ({ ...c, email: e, sent: true, msg: "" })); }
+    catch (err) { setCompany((c) => ({ ...c, msg: "인증 메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요." })); }
+  };
+  const submit = async () => {
+    const body = { email: user.email, name: form.name.trim(), photo: user.photo || "", companyEmail: company.email, companyVerified: !!company.verified && !!company.email,
+      dept: form.dept.trim(), note: form.note.trim(), at: new Date().toISOString(), status: "pending" };
+    setSt({ phase: "busy" });
+    const ok = await accPut(`requests/${user.uid}`, body).catch(() => false);
+    if (!ok) { setSt({ phase: "request" }); setCompany((c) => ({ ...c, msg: "신청을 보내지 못했어요. 다시 시도해 주세요." })); return; }
+    setReq(body); setSt({ phase: "pending" });
+  };
+  const withdraw = async () => { await accPut(`requests/${user.uid}`, null).catch(() => {}); setReq(null); setSt({ phase: "request" }); };
+
+  if (st.phase === "ready") return html`<${InventorySystem} />`;
+  const busy = st.phase === "init" || st.phase === "busy" || st.phase === "loading";
+  const stepNo = st.phase === "signin" || busy && !user ? 1 : st.phase === "request" ? (company.verified ? 3 : 2) : st.phase === "pending" ? 4 : 5;
+  const steps = ["Google 로그인", "회사 메일 인증", "승인 신청", "관리자 승인", "사용"];
+  const who = user ? html`<div className="ivs-auth-who"><${Avatar} user=${user} />
+    <div><b>${user.name || "이름 없음"}</b><em>${user.email}</em></div>
+    <button className="ivs-icon-btn" title="로그아웃 · 다른 계정" onClick=${() => AUTH_SIGNOUT && AUTH_SIGNOUT()}><${Icon} name="log-out" size=${15} /></button></div>` : null;
+  const canSubmit = company.verified && form.name.trim() && form.dept.trim();
+  return html`
+    <div className="ivs-root ivs-viewgate" data-theme=${theme}>
+      <div className="ivs-modal ivs-auth">
+        <div className="ivs-auth-head">
+          <div className="ivs-lock-logo"><${DrtLogo} size=${48} /></div>
+          <h3 className="ivs-lock-title">DRT · 생산시스템</h3>
+        </div>
+        <div className="ivs-auth-steps">${steps.map((t, i) => html`<span key=${t} className=${i + 1 < stepNo ? "done" : i + 1 === stepNo ? "on" : ""}>${i + 1}. ${t}</span>`)}</div>
+
+        ${st.phase === "error" ? html`
+          <div className="ivs-auth-msg">${st.msg}</div>
+          <button className="ivs-btn ivs-btn-primary" onClick=${() => window.location.reload()}>새로고침</button>`
+
+        : st.phase === "request" ? html`
+          ${who}
+          ${company.msg ? html`<div className="ivs-auth-msg">${company.msg}</div>` : null}
+          <div className="ivs-auth-sec">
+            <h4><${Icon} name="mail" size=${15} /> 회사 메일 인증 ${domain ? html`<i>@${domain}</i>` : null}</h4>
+            ${!domain ? html`<p>회사 메일 도메인이 아직 정해지지 않아 이 단계는 건너뛰어요.</p>`
+              : company.verified ? html`<span className="ivs-auth-ok"><${Check} size=${15} /> ${company.email} 인증 완료</span>`
+              : company.sent ? html`
+                <p><b>${company.email}</b>로 인증 메일을 보냈어요. 이 브라우저에서 메일 속 링크를 누르면 인증이 끝나요.</p>
+                ${PREVIEW_MODE ? html`<button className="ivs-btn ivs-auth-pvbtn" onClick=${() => setCompany((c) => ({ ...c, verified: true }))}>
+                  (미리보기) 메일의 인증 링크 누르기</button>` : null}
+                <button className="ivs-btn ivs-btn-sm" onClick=${() => setCompany((c) => ({ ...c, sent: false }))}>주소 고치기 · 다시 보내기</button>`
+              : html`
+                <p>Google 계정이 회사 메일이 아니면, 회사 메일로 받은 링크를 눌러 본인임을 확인해요.</p>
+                <div className="ivs-auth-row">
+                  <input className="ivs-input" type="email" placeholder=${`이름@${domain}`} value=${company.email}
+                    onChange=${(e) => setCompany((c) => ({ ...c, email: e.target.value, msg: "" }))} onKeyDown=${(e) => e.key === "Enter" && sendLink()} />
+                  <button className="ivs-btn ivs-btn-primary" onClick=${sendLink}>인증 메일 보내기</button>
+                </div>`}
+          </div>
+          <div className="ivs-auth-sec">
+            <h4><${Icon} name="user-check" size=${15} /> 사용 승인 신청</h4>
+            <div className="ivs-auth-form">
+              <input className="ivs-input" placeholder="이름" value=${form.name} onChange=${(e) => setForm({ ...form, name: e.target.value })} />
+              <input className="ivs-input" placeholder="부서 (예: 제조팀 · 파쇄)" value=${form.dept} onChange=${(e) => setForm({ ...form, dept: e.target.value })} />
+              <input className="ivs-input full" placeholder="쓰려는 일 (예: 생산실적 입력, 재고 확인)" value=${form.note} onChange=${(e) => setForm({ ...form, note: e.target.value })} />
+            </div>
+          </div>
+          <button className="ivs-btn ivs-btn-primary" style=${{ justifyContent: "center", padding: 11 }} disabled=${!canSubmit} onClick=${submit}>
+            ${company.verified ? "관리자에게 승인 신청" : "회사 메일 인증을 먼저 마쳐 주세요"}</button>
+          <p className="ivs-auth-foot">승인이 나기 전에는 어떤 데이터도 보이지 않아요. 관리자가 볼 수 있는 메뉴를 정해 승인해요.</p>`
+
+        : st.phase === "pending" ? html`
+          ${who}
+          <div className="ivs-auth-wait">
+            <div className="ivs-lock-icon"><${Icon} name="clock" size=${22} /></div>
+            <b style=${{ fontSize: 16 }}>관리자 승인을 기다리고 있어요</b>
+            <span className="ivs-dim" style=${{ fontSize: 13 }}>승인되면 이 화면이 저절로 열려요. 창을 닫았다가 다시 와도 돼요.</span>
+            ${req ? html`<dl>
+              <dt>신청</dt><dd>${fmtWhen(req.at)}</dd>
+              <dt>이름 · 부서</dt><dd>${req.name} · ${req.dept}</dd>
+              <dt>회사 메일</dt><dd>${req.companyEmail || "-"} ${req.companyVerified ? html`<span className="ivs-acc-ver">✓ 인증</span>` : null}</dd>
+              ${req.note ? html`<dt>쓰려는 일</dt><dd>${req.note}</dd>` : null}
+            </dl>` : null}
+          </div>
+          <div className="ivs-auth-actions">
+            <button className="ivs-btn" onClick=${withdraw}>신청 고치기</button>
+            <button className="ivs-btn" onClick=${() => AUTH_SIGNOUT && AUTH_SIGNOUT()}>로그아웃</button>
+          </div>
+          ${PREVIEW_MODE ? html`<button className="ivs-btn ivs-auth-pvbtn" style=${{ marginTop: 10, justifyContent: "center" }}
+            onClick=${() => { const a = previewAccess(); a.members[user.uid] = { email: user.email, name: (req && req.name) || user.name, companyEmail: (req && req.companyEmail) || "",
+              role: "admin", menus: {}, canWrite: true, status: "active", approvedAt: new Date().toISOString(), approvedBy: "team.lead@example.com" };
+              if (a.requests[user.uid]) a.requests[user.uid].status = "approved"; tick((n) => n + 1); }}>
+            (미리보기) 승인된 것으로 보기 — 관리자 권한으로 들어가 승인 화면까지 볼 수 있어요</button>` : null}`
+
+        : st.phase === "rejected" ? html`
+          ${who}
+          <div className="ivs-auth-msg">승인 신청이 반려됐어요.${req && req.rejectNote ? ` 사유: ${req.rejectNote}` : ""} 내용을 고쳐 다시 신청하거나 관리자에게 문의해 주세요.</div>
+          <div className="ivs-auth-actions">
+            <button className="ivs-btn ivs-btn-primary" onClick=${withdraw}>다시 신청</button>
+            <button className="ivs-btn" onClick=${() => AUTH_SIGNOUT && AUTH_SIGNOUT()}>로그아웃</button>
+          </div>`
+
+        : st.phase === "suspended" ? html`
+          ${who}
+          <div className="ivs-auth-msg">이 계정은 사용이 중지됐어요. 관리자에게 문의해 주세요.</div>
+          <button className="ivs-btn" onClick=${() => AUTH_SIGNOUT && AUTH_SIGNOUT()}>다른 계정으로 로그인</button>`
+
+        : html`
+          <p className="ivs-auth-lead"><b>Google 계정</b>으로 로그인한 뒤, 회사 메일 인증과 관리자 승인을 거쳐야 열려요.</p>
+          <button className="ivs-google-btn" onClick=${login} disabled=${busy}>
+            ${busy ? html`<${Loader2} size=${18} className="ivs-spin" />` : html`<${GoogleG} />`}
+            <span>${st.phase === "loading" ? "데이터를 여는 중…" : busy ? "확인 중…" : "Google 계정으로 로그인"}</span>
+          </button>
+          ${st.msg ? html`<div className="ivs-auth-msg" style=${{ marginTop: 10 }}>${st.msg}</div>` : null}
+          <p className="ivs-auth-foot">처음이면 로그인 후 승인 신청 화면이 나와요. 승인된 계정만, 허락된 메뉴만 볼 수 있어요.
+            브라우저를 닫거나 오래 사용하지 않으면 자동으로 로그아웃돼요.</p>
+`}
+      </div>
+    </div>`;
+}
+
+// ---------- 사용자 · 권한 (관리자) ----------
+// 승인 대기 신청을 보고, 메뉴마다 편집 · 보기 · 숨김을 정해 승인해요. 승인된 계정의 권한 바꾸기 · 중지 · 삭제도 여기서.
+function PermEditor({ value, onChange }) {
+  const menus = value.menus || {};
+  const set = (k, v) => onChange({ ...value, menus: { ...menus, [k]: v } });
+  return html`<div>
+    <div className="ivs-perm-presets">
+      <span className="ivs-dim" style=${{ fontSize: 12.5, alignSelf: "center" }}>빠른 설정</span>
+      ${PERM_PRESETS.map((p) => html`<button key=${p.key} type="button" className="ivs-btn ivs-btn-sm" onClick=${() => onChange({ ...value, role: "member", menus: p.menus() })}>${p.label}</button>`)}
+      <label style=${{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
+        <input type="checkbox" checked=${value.role === "admin"} onChange=${(e) => onChange({ ...value, role: e.target.checked ? "admin" : "member" })} />
+        관리자 (모든 메뉴 편집 · 사용자 승인)</label>
+    </div>
+    ${value.role === "admin" ? html`<div className="ivs-auth-msg ok">관리자는 모든 메뉴를 편집하고, 다른 사람의 신청을 승인할 수 있어요.</div>` : html`
+    <div className="ivs-table-wrap">
+      <table className="ivs-table ivs-perm-table" style=${{ minWidth: 0 }}>
+        <thead><tr><th>메뉴</th><th>편집</th><th>보기</th><th>숨김</th></tr></thead>
+        <tbody>${MENU_GROUPS.map((g) => html`<${Fragment} key=${g.title}>
+          <tr className="ivs-perm-grp"><td colSpan=${4}>${g.title}</td></tr>
+          ${g.items.map((m) => { const cur = menus[m.key] === "edit" || menus[m.key] === "view" ? menus[m.key] : "none";
+            return html`<tr key=${m.key}><td>${m.label}</td>${["edit", "view", "none"].map((v) => html`<td key=${v}>
+              <input type="radio" name=${`perm-${m.key}`} checked=${cur === v} onChange=${() => set(m.key, v)} aria-label=${`${m.label} ${MENU_PERM_LABEL[v]}`} /></td>`)}</tr>`; })}
+        <//>`)}</tbody>
+      </table>
+    </div>`}
+  </div>`;
+}
+const permSummary = (m) => {
+  if (!m) return "-";
+  if (m.role === "admin") return "관리자 · 전체 편집";
+  const vals = MENU_ITEMS.map((x) => (m.menus || {})[x.key]);
+  const e = vals.filter((v) => v === "edit").length, v = vals.filter((x) => x === "view").length;
+  const only = MENU_ITEMS.filter((x) => (m.menus || {})[x.key] === "edit" || (m.menus || {})[x.key] === "view");
+  if (only.length <= 2) return only.map((x) => `${x.label} ${MENU_PERM_LABEL[(m.menus || {})[x.key]]}`).join(" · ") || "열 수 있는 메뉴 없음";
+  return `편집 ${e} · 보기 ${v} · 숨김 ${MENU_ITEMS.length - e - v}`;
+};
+function AccessCard({ onToast, onCount }) {
+  const [data, setData] = useState(null); // { requests, members, settings }
+  const [edit, setEdit] = useState(null);  // { uid, mode: "approve"|"edit", email, name, value: { role, menus } }
+  const [reject, setReject] = useState(null);
+  const [domain, setDomain] = useState("");
+  const [pol, setPol] = useState({ ...AUTH_POLICY });
+  const me = AUTH.user ? AUTH.user.uid : "";
+  const load = async () => {
+    const [requests, members, settings] = await Promise.all([accGet("requests"), accGet("members"), accGet("settings")]).catch(() => [null, null, null]);
+    setData({ requests: requests || {}, members: members || {}, settings: settings || {} });
+    setDomain((settings || {}).companyDomain || "");
+    const st0 = settings || {};
+    setPol({ idleMin: IDLE_CHOICES.includes(Number(st0.idleMin)) ? Number(st0.idleMin) : SESSION_DEFAULT.idleMin,
+      maxHours: MAX_CHOICES.includes(Number(st0.maxHours)) ? Number(st0.maxHours) : SESSION_DEFAULT.maxHours });
+    onCount && onCount(Object.values(requests || {}).filter((r) => r.status === "pending").length);
+  };
+  useEffect(() => { load(); }, []);
+  if (!data) return html`<div className="ivs-card"><div className="ivs-prod-empty">사용자 목록을 불러오는 중…</div></div>`;
+  const pend = Object.entries(data.requests).filter(([, r]) => r.status === "pending").sort((a, b) => String(a[1].at).localeCompare(String(b[1].at)));
+  const mem = Object.entries(data.members).sort((a, b) => (a[1].role === "admin" ? 0 : 1) - (b[1].role === "admin" ? 0 : 1) || String(a[1].name || a[1].email).localeCompare(String(b[1].name || b[1].email), "ko"));
+  const admins = mem.filter(([, m]) => m.role === "admin" && m.status !== "suspended").length;
+  const save = async () => {
+    const v = edit.value;
+    const prev = data.members[edit.uid] || {};
+    const rec = { ...prev, email: edit.email, name: edit.name, companyEmail: edit.companyEmail || prev.companyEmail || "",
+      role: v.role === "admin" ? "admin" : "member", menus: v.role === "admin" ? {} : v.menus, canWrite: v.role === "admin" || memberCanWrite(v.menus),
+      status: prev.status || "active", approvedAt: prev.approvedAt || new Date().toISOString(), approvedBy: prev.approvedBy || (AUTH.user && AUTH.user.email) || "" };
+    if (rec.role !== "admin" && !MENU_ITEMS.some((m) => rec.menus[m.key] === "edit" || rec.menus[m.key] === "view")) { onToast && onToast("볼 수 있는 메뉴를 하나 이상 골라 주세요.", "error"); return; }
+    const ok = await accPut(`members/${edit.uid}`, rec);
+    if (ok && edit.mode === "approve") await accPut(`requests/${edit.uid}/status`, "approved");
+    onToast && onToast(ok ? `${edit.name || edit.email} — ${edit.mode === "approve" ? "승인했어요" : "권한을 바꿨어요"}.` : "저장하지 못했어요.", ok ? "success" : "error");
+    setEdit(null); load();
+  };
+  const setStatus = async (uid, m, status) => { await accPut(`members/${uid}/status`, status); onToast && onToast(`${m.name || m.email} — ${status === "suspended" ? "사용을 중지했어요" : "다시 쓸 수 있게 했어요"}.`, "success"); load(); };
+  const remove = async (uid, m) => {
+    if (!window.confirm(`${m.name || m.email} 계정을 삭제할까요? 다시 쓰려면 새로 승인 신청을 해야 해요.`)) return;
+    await accPut(`members/${uid}`, null); await accPut(`requests/${uid}`, null); load();
+  };
+  const doReject = async () => { await accPut(`requests/${reject.uid}`, { ...data.requests[reject.uid], status: "rejected", rejectNote: reject.note || "" }); setReject(null); load(); };
+  const savePolicy = async (next) => {
+    setPol(next);
+    await accPut("settings/idleMin", next.idleMin); await accPut("settings/maxHours", next.maxHours);
+    AUTH_POLICY = { ...next };
+    onToast && onToast(`자동 로그아웃 — 사용 안 하면 ${minLabel(next.idleMin)}, 최대 ${next.maxHours}시간으로 정했어요.`, "success");
+  };
+  const saveDomain = async () => { const d = domain.trim().toLowerCase().replace(/^@/, ""); await accPut("settings/companyDomain", d); onToast && onToast(d ? `회사 메일 도메인을 @${d}로 정했어요.` : "회사 메일 인증을 끄고 저장했어요.", "success"); load(); };
+  return html`
+    <div className="ivs-card">
+      <div className="ivs-card-head-row">
+        <h2 className="ivs-section-title">사용자 · 권한</h2>
+        <span className="ivs-section-hint">승인된 계정만 열 수 있고, 메뉴마다 편집 · 보기 · 숨김을 정해요 · 관리자에게만 보여요</span>
+      </div>
+      <div className="ivs-acc-domain">
+        <${Icon} name="mail" size=${15} /> 회사 메일 도메인 @
+        <input className="ivs-input" value=${domain} placeholder="예: drt.co.kr" onChange=${(e) => setDomain(e.target.value)} />
+        <button className="ivs-btn ivs-btn-sm" onClick=${saveDomain}>저장</button>
+        <span className="ivs-section-hint">신청할 때 이 주소로 받은 링크를 눌러야 해요 (Google 계정이 이 도메인이면 바로 인증)</span>
+      </div>
+      <div className="ivs-acc-domain">
+        <${Icon} name="clock" size=${15} /> 자동 로그아웃 — 사용하지 않고
+        <select className="ivs-select" value=${pol.idleMin} onChange=${(e) => savePolicy({ ...pol, idleMin: Number(e.target.value) })}>
+          ${IDLE_CHOICES.map((m) => html`<option key=${m} value=${m}>${minLabel(m)}</option>`)}
+        </select>
+        지나면 · 로그인하고 최대
+        <select className="ivs-select" value=${pol.maxHours} onChange=${(e) => savePolicy({ ...pol, maxHours: Number(e.target.value) })}>
+          ${MAX_CHOICES.map((h) => html`<option key=${h} value=${h}>${h}시간</option>`)}
+        </select>
+        <span className="ivs-section-hint">브라우저 · 창을 닫거나 컴퓨터를 끄면 항상 로그아웃돼요</span>
+      </div>
+      <div className="ivs-chart-label">승인 대기 ${pend.length}건</div>
+      ${pend.length === 0 ? html`<div className="ivs-prod-empty" style=${{ padding: "10px 0" }}>기다리는 신청이 없어요.</div>`
+        : pend.map(([uid, r]) => html`<div className="ivs-acc-req" key=${uid}>
+          <div>
+            <b>${r.name}</b> <span style=${{ display: "inline" }}>· ${r.dept}</span>
+            <span>Google ${r.email} · 회사 ${r.companyEmail || "-"} ${r.companyVerified ? html`<b className="ivs-acc-ver" style=${{ fontSize: 12.5 }}>✓ 인증</b>` : html`<b className="ivs-acc-unver" style=${{ fontSize: 12.5 }}>미인증</b>`}</span>
+            <span>${fmtWhen(r.at)} 신청${r.note ? ` · ${r.note}` : ""}</span>
+          </div>
+          <div className="ivs-acc-acts">
+            <button className="ivs-btn ivs-btn-primary ivs-btn-sm" onClick=${() => setEdit({ uid, mode: "approve", email: r.email, name: r.name, companyEmail: r.companyEmail, value: { role: "member", menus: PERM_PRESETS[1].menus() } })}>
+              <${Icon} name="user-check" size=${13} /> 권한 정해 승인</button>
+            <button className="ivs-btn ivs-btn-sm" onClick=${() => setReject({ uid, note: "" })}>반려</button>
+          </div>
+        </div>`)}
+      <div className="ivs-chart-label" style=${{ marginTop: 18 }}>승인된 계정 ${mem.length}명</div>
+      <div className="ivs-table-wrap">
+        <table className="ivs-table" style=${{ minWidth: 0 }}>
+          <thead><tr><th>이름</th><th>Google 계정 · 회사 메일</th><th>권한</th><th>상태</th><th>승인</th><th></th></tr></thead>
+          <tbody>${mem.map(([uid, m]) => { const self = uid === me; const lastAdmin = m.role === "admin" && admins <= 1;
+            return html`<tr key=${uid}>
+              <td><b>${m.name || "-"}</b>${self ? html` <span className="ivs-chip accent">나</span>` : null}</td>
+              <td className="ivs-dim" style=${{ overflowWrap: "anywhere" }}>${m.email}<br />${m.companyEmail || ""}</td>
+              <td><span className="ivs-perm-sum">${permSummary(m)}</span></td>
+              <td>${m.status === "suspended" ? html`<span className="ivs-chip warn2">중지</span>` : html`<span className="ivs-chip ok">사용</span>`}</td>
+              <td className="ivs-dim" style=${{ whiteSpace: "nowrap" }}>${fmtWhen(m.approvedAt).slice(0, 10)}</td>
+              <td><div className="ivs-run-acts">
+                <button className="ivs-icon-btn" title="권한 바꾸기" disabled=${self} onClick=${() => setEdit({ uid, mode: "edit", email: m.email, name: m.name, companyEmail: m.companyEmail, value: { role: m.role, menus: { ...(m.menus || {}) } } })}><${Pencil} size=${14} /></button>
+                <button className="ivs-icon-btn" title=${m.status === "suspended" ? "다시 사용" : "사용 중지"} disabled=${self || (lastAdmin && m.status !== "suspended")}
+                  onClick=${() => setStatus(uid, m, m.status === "suspended" ? "active" : "suspended")}><${Icon} name=${m.status === "suspended" ? "unlock" : "lock"} size=${14} /></button>
+                <button className="ivs-icon-btn" title=${self ? "나 자신은 지울 수 없어요" : lastAdmin ? "마지막 관리자는 지울 수 없어요" : "삭제"} disabled=${self || lastAdmin}
+                  onClick=${() => remove(uid, m)}><${Trash2} size=${14} /></button>
+              </div></td>
+            </tr>`; })}</tbody>
+        </table>
+      </div>
+      <p className="ivs-stock-note">나 자신의 권한은 바꾸거나 지울 수 없어요 — 실수로 아무도 관리할 수 없게 되는 일을 막으려고요. 중지한 계정은 로그인해도 아무것도 보이지 않아요.</p>
+      ${edit ? html`
+        <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, () => setEdit(null))}>
+          <div className="ivs-modal ivs-modal-lg" onClick=${(e) => e.stopPropagation()}>
+            <div className="ivs-modal-head"><h3><${Icon} name="shield" size=${16} /> ${edit.mode === "approve" ? "권한 정해 승인" : "권한 바꾸기"} — ${edit.name || edit.email}</h3>
+              <button className="ivs-icon-btn" onClick=${() => setEdit(null)}><${X} size=${16} /></button></div>
+            <div className="ivs-modal-body"><${PermEditor} value=${edit.value} onChange=${(v) => setEdit({ ...edit, value: v })} /></div>
+            <div className="ivs-modal-foot">
+              <span className="ivs-perm-sum" style=${{ marginRight: "auto", alignSelf: "center" }}>${permSummary(edit.value)}</span>
+              <button className="ivs-btn" onClick=${() => setEdit(null)}>취소</button>
+              <button className="ivs-btn ivs-btn-primary" onClick=${save}>${edit.mode === "approve" ? "승인" : "저장"}</button>
+            </div>
+          </div>
+        </div>` : null}
+      ${reject ? html`
+        <${ConfirmModal} icon=${html`<${AlertTriangle} size=${18} />`} title="이 신청을 반려할까요?"
+          body=${html`<span>반려 사유를 남기면 신청한 사람 화면에 보여요.</span>
+            <input className="ivs-input" style=${{ marginTop: 10, width: "100%" }} placeholder="사유 (선택)" value=${reject.note} onChange=${(e) => setReject({ ...reject, note: e.target.value })} />`}
+          confirmLabel="반려" danger=${true} onCancel=${() => setReject(null)} onConfirm=${doReject} />` : null}
+    </div>`;
 }
 
 function ViewGate({ correctPin, title, onUnlock, theme }) {
@@ -12785,8 +13558,9 @@ function BulkShipModal({ lots, onCancel, onConfirm }) {
 }
 
 function SettingsModal({ settings, unlocked, onUnlock, onSave, onClose }) {
-  const hasPin = !!settings.editPin;
-  const canEditNow = !hasPin || unlocked;
+  const hasPin = !AUTH_ON && !!settings.editPin;
+  // 로그인을 쓰면 설정은 관리자만 바꿔요 (PIN은 쓰지 않아요).
+  const canEditNow = AUTH_ON ? isAdminMember(AUTH.member) : (!hasPin || unlocked);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState(false);
   const [titleDraft, setTitleDraft] = useState(settings.title);
@@ -12804,6 +13578,17 @@ function SettingsModal({ settings, unlocked, onUnlock, onSave, onClose }) {
     else setPinError(true);
   };
 
+  if (AUTH_ON && !canEditNow) {
+    return html`
+      <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
+        <div className="ivs-modal ivs-modal-sm ivs-lock-screen" onClick=${(e) => e.stopPropagation()}>
+          <button className="ivs-icon-btn ivs-lock-close" onClick=${onClose}><${X} size=${16} /></button>
+          <div className="ivs-lock-icon"><${Lock} size=${22} /></div>
+          <h3 className="ivs-lock-title">관리자만 바꿀 수 있어요</h3>
+          <p className="ivs-dim">이름 · 부제목 같은 설정은 관리자 계정에서 바꿔요.</p>
+        </div>
+      </div>`;
+  }
   if (!canEditNow) {
     return html`
       <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
@@ -12838,6 +13623,12 @@ function SettingsModal({ settings, unlocked, onUnlock, onSave, onClose }) {
           <${Field} label="QR 라벨 담당자 (라벨에 인쇄돼요)">
             <input className="ivs-input" value=${managerDraft} onChange=${(e) => setManagerDraft(e.target.value)} placeholder="담당자" />
           <//>
+          ${AUTH_ON ? html`
+          <div className="ivs-settings-divider" />
+          <p className="ivs-dash-note" style=${{ margin: 0 }}>
+            🔒 이제 비밀번호(PIN) 대신 <b>Google 로그인 + 회사 메일 인증 + 관리자 승인</b>으로 지켜요. 누가 어떤 메뉴를 보고 · 고칠 수 있는지는
+            <b>기준정보 › 사용자 · 권한</b>에서 정합니다.
+          </p>` : html`
           <div className="ivs-settings-divider" />
           <${Field} label=${hasViewPin ? "보기 비밀번호 변경 (팀원에게 알려주는 것, 비워두면 그대로 유지)" : "보기 비밀번호 설정 (선택 — 켜두면 이 PIN 없이는 아무것도 안 보여요)"}>
             <input
@@ -12871,7 +13662,7 @@ function SettingsModal({ settings, unlocked, onUnlock, onSave, onClose }) {
             재고가 보이는" 용도이고, <b>편집 비밀번호</b>는 관리자(나)만 알아서 입력/수정 권한을 여는 용도예요. 이 페이지는 실시간
             연동이라, 편집 잠금을 풀고 입력·수정하면 저장하는 즉시(1초 이내) 팀원 화면에도 그대로 반영돼요 — 따로 내보내서
             전달할 필요가 없어요. 보안을 위해 두 잠금 모두 해제 상태를 저장하지 않아서, 새로고침할 때마다 다시 입력해야 해요 (본인 포함).
-          </p>
+          </p>`}
         </div>
         <div className="ivs-modal-foot">
           <button className="ivs-btn" onClick=${onClose}>취소</button>
@@ -17384,7 +18175,7 @@ function PlanCalendar({ ym, days, mes, onPick }) {
 // ---------- 기준정보 ----------
 // 계획을 만드는 데 쓰는 값들을 한곳에 모았어요. 생산계획 화면에서는 결과만 보고,
 // "왜 그 숫자가 나오는지"와 그걸 바꾸는 일은 여기서 합니다.
-function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpen, onArchOpen, master, lots, onSaveLocations }) {
+function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpen, onArchOpen, master, lots, onSaveLocations, isAdmin, onPendingCount }) {
   const [editOpen, setEditOpen] = useState(null);
   const [holSync, setHolSync] = useState(false); // 공휴일 최신화 창
   // 공휴일 목록 — 길어지면 칸 안에서 스크롤하고, 처음엔 다가오는 공휴일이 보이게 내려둬요 (지난 날은 흐리게).
@@ -17648,6 +18439,7 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
         <//>
       </div>
 
+      ${isAdmin ? html`<div id="ivs-access"><${AccessCard} onToast=${onToast} onCount=${onPendingCount} /></div>` : null}
       ${canEdit ? html`<${UsageCard} usage=${usage} counts=${counts} />` : null}
       ${canEdit ? html`<${ArchiveCard} archOpen=${archOpen} onArchOpen=${onArchOpen} onToast=${onToast} />` : null}
       ${canEdit ? html`<${BackupCard} counts=${counts} onToast=${onToast} />` : null}
@@ -20041,14 +20833,15 @@ function ConfirmModal({ icon, title, body, confirmLabel, danger, onCancel, onCon
       mes: {},
     });
     LIVE_DATA = docToLive(LIVE_DOC);
-  } else {
+  } else if (!AUTH_ON) {
     await startLive();
     LIVE_DATA = docToLive(LIVE_DOC);
     markOpen(); // 계량기에 "화면 한 번 열림"을 적어요 (화면이 뜬 뒤에 조용히)
     autoSnapshot() // 오늘치 백업이 없으면 한 부 떠둬요 (하루 한 번, 조용히)
       .then(autoArchive); // 해가 바뀌었으면 지난해 기록을 보관함으로 옮겨요 (한 해 한 번)
   }
-  ReactDOM.createRoot(rootEl).render(html`<${InventorySystem} />`);
+  // 로그인을 쓰면 로그인 화면부터 — 승인이 확인돼야 데이터를 열어요 (그 전에는 데이터를 한 줄도 받지 않아요).
+  ReactDOM.createRoot(rootEl).render(AUTH_ON ? html`<${AuthGate} />` : html`<${InventorySystem} />`);
 })();
 </script>
 </body>

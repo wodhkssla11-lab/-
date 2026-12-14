@@ -12054,7 +12054,10 @@ function AuthGate() {
       if (member && member.status === "suspended") { setSt({ phase: "suspended" }); return; }
       if (member) { enter(u, member); return; }
       // 시스템 소유자 — 처음 한 번만, 보안 규칙에 적힌 소유자 메일이면 스스로 관리자로 올라가요 (다른 사람은 규칙이 막아요).
-      if (!PREVIEW_MODE) {
+      // 보안 규칙을 잠그기 전(누구나 쓸 수 있는 동안)에는, 승인된 계정이 하나도 없을 때 처음 들어온 한 사람만 관리자가 돼요.
+      // 그래서 로그인을 켜면 관리자님이 가장 먼저 들어와야 해요. 규칙을 잠근 뒤에는 규칙에 적힌 소유자 메일만 가능해요.
+      const anyMember = PREVIEW_MODE ? true : await accGet("members").then((m) => !!m && Object.keys(m).length > 0).catch(() => false);
+      if (!PREVIEW_MODE && !anyMember) {
         const own = { email: u.email, name: u.name, companyEmail: verifiedEmail || "", role: "admin", menus: {}, canWrite: true,
           status: "active", approvedAt: new Date().toISOString(), approvedBy: "시스템 소유자" };
         if (await accPut(`members/${u.uid}`, own).catch(() => false)) { enter(u, own); return; }

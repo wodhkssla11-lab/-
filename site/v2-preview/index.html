@@ -11960,7 +11960,7 @@ function AuthGate() {
   const [company, setCompany] = useState({ email: "", verified: false, sent: false, msg: "" });
   const [req, setReq] = useState(null);
   const [form, setForm] = useState({ name: "", dept: "", note: "" });
-  const [pv, setPv] = useState("new");
+  const pv = "new"; // 미리보기는 처음 온 사람의 흐름으로 보여줘요
   const [, tick] = useState(0);
   useEffect(() => { document.body.style.background = theme === "light" ? "#F3F6FA" : "#0B0E14"; }, []);
 
@@ -12138,9 +12138,9 @@ function AuthGate() {
           </div>
           ${PREVIEW_MODE ? html`<button className="ivs-btn ivs-auth-pvbtn" style=${{ marginTop: 10, justifyContent: "center" }}
             onClick=${() => { const a = previewAccess(); a.members[user.uid] = { email: user.email, name: (req && req.name) || user.name, companyEmail: (req && req.companyEmail) || "",
-              role: "member", menus: PERM_PRESETS[2].menus(), canWrite: true, status: "active", approvedAt: new Date().toISOString(), approvedBy: "team.lead@example.com" };
+              role: "admin", menus: {}, canWrite: true, status: "active", approvedAt: new Date().toISOString(), approvedBy: "team.lead@example.com" };
               if (a.requests[user.uid]) a.requests[user.uid].status = "approved"; tick((n) => n + 1); }}>
-            (미리보기) 관리자가 "현장 입력" 권한으로 승인한 것으로 보기</button>` : null}`
+            (미리보기) 승인된 것으로 보기 — 관리자 권한으로 들어가 승인 화면까지 볼 수 있어요</button>` : null}`
 
         : st.phase === "rejected" ? html`
           ${who}
@@ -12163,13 +12163,7 @@ function AuthGate() {
           </button>
           ${st.msg ? html`<div className="ivs-auth-msg" style=${{ marginTop: 10 }}>${st.msg}</div>` : null}
           <p className="ivs-auth-foot">처음이면 로그인 후 승인 신청 화면이 나와요. 승인된 계정만, 허락된 메뉴만 볼 수 있어요.</p>
-          ${PREVIEW_MODE ? html`
-            <div className="ivs-auth-preview">
-              <span>미리보기 — 어떤 사람으로 들어가 볼까요?</span>
-              <div className="ivs-seg">
-                ${PREVIEW_PERSONAS.map((x) => html`<button key=${x.key} className=${`ivs-seg-btn ${pv === x.key ? "on" : ""}`} onClick=${() => setPv(x.key)}>${x.label}</button>`)}
-              </div>
-            </div>` : null}`}
+`}
       </div>
     </div>`;
 }

@@ -804,6 +804,8 @@
   .ivs-dach-lines path.act { stroke: #F59E0B; }
   .ivs-dach-lines path.plan { stroke: var(--text-faint); stroke-dasharray: 5 4; }
   .ivs-dt-span { display: flex; align-items: center; gap: 6px; }
+  .ivs-dte-sum { margin-right: auto; align-self: center; font-size: 13px; color: var(--text-dim); min-width: 0; }
+  .ivs-dte-sum b { color: var(--text); }
   .ivs-dt-span input { flex: 1 1 0; min-width: 0; text-align: center; }
   .ivs-input.ivs-input-bad { border-color: #E5484D; }
   .ivs-dt-span span { color: var(--text-faint); }
@@ -10159,6 +10161,22 @@ function InventorySystem() {
     await writeAll({ lots, moves, settings, master, mes, runs, downs: nextDowns });
     showToast(`${eqShort(rec.eqId)} · ${rec.major} — ${fmtMin(rec.min)} 정지로 기록했어요.`, "success");
   };
+  // 비가동 기록 고치기 — 장부에 있는 기록만 (지난 연도 보관함으로 옮겨진 기록은 보관함에서 꺼낸 화면이라 고치지 않아요).
+  const handleUpdateDown = async (id, patch) => {
+    if (!canEdit) return false;
+    if (!downs.some((d) => d.id === id)) { showToast("보관함으로 옮겨진 지난 연도 기록은 고칠 수 없어요.", "error"); return false; }
+    const nextDowns = downs.map((d) => {
+      if (d.id !== id) return d;
+      const rec = { ...d, ...patch, min: Number(patch.min) || 0 };
+      if (patch.from == null) { delete rec.from; delete rec.to; }
+      return rec;
+    });
+    setDowns(nextDowns);
+    await writeAll({ lots, moves, settings, master, mes, runs, downs: nextDowns });
+    const r = nextDowns.find((d) => d.id === id);
+    showToast(`${eqShort(r.eqId)} · ${r.major} — ${fmtMin(r.min)} 정지로 고쳤어요.`, "success");
+    return true;
+  };
   const handleDeleteDown = async (id) => {
     if (!canEdit) return;
     const nextDowns = downs.filter((d) => d.id !== id);
@@ -11488,7 +11506,7 @@ function InventorySystem() {
             onOpenDown=${(eqId) => { setDownEq(eqId); setActiveTab("down"); }} />`
         : activeTab === "down" ? html`<${DownTab} mes=${mes} runs=${runsAll} downs=${downsAll} canEdit=${canEdit}
             focusEq=${downEq} onFocusEq=${setDownEq}
-            onSave=${handleSaveDown} onDelete=${handleDeleteDown} />`
+            onSave=${handleSaveDown} onUpdate=${handleUpdateDown} onDelete=${handleDeleteDown} />`
         : html`<div className="ivs-comingsoon">이 탭은 다음 단계에서 만들어요.</div>`}
 
       ${formModal ? html`
@@ -13317,53 +13335,24 @@ function spanMin(from, to) {
 }
 const spanCrossesMidnight = (from, to) => { const a = hmMin(from), b = hmMin(to); return a != null && b != null && b < a; };
 
-function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocusEq }) {
-  const p = usePeriod("month");
-  const today = localDateStr();
-  // 설비고장 › 기계 › 베어링 · 축 손상 (20-01-01) 을 기본으로 잡아둬요 — 가장 자주 쓰는 갈래예요.
-  const firstCode = "20-01-01";
-  const [form, setForm] = useState(() => ({
-    date: today, shift: "day", eqId: focusEq || EQUIPMENT[0].id, device: "",
-    major: DT_BY_CODE[firstCode].major, minor: DT_BY_CODE[firstCode].minor, code: firstCode,
-    min: "", note: "", from: "", to: "",
-  }));
-  const [tab, setTab] = useState("major"); // 파레토를 어느 단계로 볼지
-  const eqFilter = focusEq || "";
-  const histRef = useRef(null);
-  // 가동율 화면에서 설비를 눌러 들어왔으면, 등록 칸의 설비도 그걸로 맞추고 이력으로 바로 내려가요.
-  useEffect(() => {
-    if (!focusEq) return;
-    setForm((f) => (f.eqId === focusEq ? f : { ...f, eqId: focusEq, device: "" }));
-    setTimeout(() => histRef.current && histRef.current.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-  }, [focusEq]);
-
-  const rowsAll = useMemo(() => downs.filter((r) => r.date >= p.from && r.date <= p.to), [downs, p.from, p.to]);
-  const rows = useMemo(() => (eqFilter ? rowsAll.filter((r) => r.eqId === eqFilter) : rowsAll), [rowsAll, eqFilter]);
-  const recs = useMemo(() => recordsFor(p.from, p.to, mes, runs, downs), [p.from, p.to, mes, runs, downs]);
-  const tot = useMemo(() => rollupDays(recs), [recs]);
-  const totMin = rows.reduce((a, r) => a + (Number(r.min) || 0), 0);
-
-  const byMajor = useMemo(() => groupDowns(rows, (r) => r.major), [rows]);
-  const byMinor = useMemo(() => groupDowns(rows, (r) => `${r.major} · ${r.minor}`), [rows]);
-  const byDetail = useMemo(() => groupDowns(rows, (r) => (r.code ? `${r.code} ${r.detail}` : r.detail)), [rows]);
-  const byEq = useMemo(() => groupDowns(rows, (r) => r.eqId), [rows]);
-  // 기기별 — 같은 설비 안에서도 어느 기기가 자주 서는지 (예: 컨베어 중 SC-301).
-  const byDevice = useMemo(() => groupDowns(rows, (r) => (r.device ? `${r.device} · ${eqShort(r.eqId)}` : `기기 미지정 · ${eqShort(r.eqId)}`)), [rows]);
-  const pareto = tab === "major" ? byMajor : tab === "minor" ? byMinor : tab === "device" ? byDevice : byDetail;
-
-  // 설비 × 대분류 — 어느 설비가 어떤 이유로 서는지 한눈에
-  const matrix = useMemo(() => {
-    const majors = byMajor.map((m) => m.key);
-    return {
-      majors,
-      rows: EQUIPMENT.map((e) => {
-        const cells = majors.map((m) => rows.filter((r) => r.eqId === e.id && r.major === m).reduce((a, b) => a + (Number(b.min) || 0), 0));
-        return { ...e, cells, total: cells.reduce((a, b) => a + b, 0) };
-      }).filter((e) => e.total > 0),
-      max: Math.max(1, ...EQUIPMENT.flatMap((e) => byMajor.map((m) => rows.filter((r) => r.eqId === e.id && r.major === m.key).reduce((a, b) => a + (Number(b.min) || 0), 0)))),
-    };
-  }, [rows, byMajor]);
-
+// ---------- 비가동 입력 칸 (등록 · 수정 같이 써요) ----------
+// 정지 시작 · 종료를 둘 다 적으면 정지시간(분)을 저절로 계산해요. 종료가 시작보다 이르면 자정을 넘긴 것으로 봐요
+// (야간 23:30 ~ 00:30 → 60분). 시각을 모르면 시작 · 종료를 비우고 분을 직접 적어도 돼요.
+function downFormEval(form) {
+  const picked = DT_BY_CODE[form.code] || null;
+  const autoMin = spanMin(form.from, form.to);
+  const timed = autoMin != null;
+  const minNum = timed ? autoMin : Number(form.min);
+  const ok = !!(form.date && form.eqId && picked && Number.isFinite(minNum) && minNum > 0);
+  return { picked, autoMin, timed, minNum, ok };
+}
+function downRecordOf(form, fx) {
+  const { picked, timed, minNum } = fx;
+  return { date: form.date, shift: form.shift, eqId: form.eqId, eqv: EQ_VER, device: form.device || "", code: picked.code,
+    major: picked.major, minor: picked.minor, detail: picked.name, min: minNum, note: form.note || "",
+    ...(timed ? { from: hmFmt(form.from), to: hmFmt(form.to) } : { from: null, to: null }) };
+}
+function DownFormBody({ form, setForm }) {
   const setF = (k) => (e) => {
     const v = e.target.value;
     setForm((f) => {
@@ -13388,63 +13377,9 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
   // 이 코드가 주로 생기는 설비에 지금 고른 설비가 들어 있는지 — 다르면 한 번 더 보라고 알려줘요.
   const eqMatch = !picked || eqsHas(picked.eqs, form.eqId);
 
-  // 정지 시작 · 종료를 둘 다 적으면 정지시간(분)을 저절로 계산해요. 종료가 시작보다 이르면 자정을 넘긴 것으로 봐요
-  // (야간 23:30 ~ 00:30 → 60분). 시각을 모르면 시작 · 종료를 비우고 분을 직접 적어도 돼요.
-  const autoMin = spanMin(form.from, form.to);
-  const timed = autoMin != null;
-  const minNum = timed ? autoMin : Number(form.min);
-  const canSubmit = canEdit && form.date && form.eqId && picked && Number.isFinite(minNum) && minNum > 0;
-  const submit = () => {
-    if (!canSubmit) return;
-    onSave({ date: form.date, shift: form.shift, eqId: form.eqId, eqv: EQ_VER, device: form.device || "", code: picked.code,
-      major: picked.major, minor: picked.minor, detail: picked.name, min: minNum, note: form.note,
-      ...(timed ? { from: hmFmt(form.from), to: hmFmt(form.to) } : {}) });
-    setForm((f) => ({ ...f, min: "", note: "", from: "", to: "" }));
-  };
+  const { autoMin, timed } = downFormEval(form);
 
-  return html`
-    <div>
-      <${PeriodBar} p=${p} />
-
-      <div className="ivs-eqfilter">
-        <span className="ivs-eqfilter-label">설비</span>
-        <select className="ivs-select" value=${eqFilter} onChange=${(e) => onFocusEq && onFocusEq(e.target.value || null)}>
-          <option value="">전체 설비 (${rowsAll.length}건)</option>
-          ${EQUIPMENT.map((e) => {
-            const n = rowsAll.filter((r) => r.eqId === e.id).length;
-            return html`<option key=${e.id} value=${e.id}>${e.id} · ${e.name}${n ? ` (${n}건)` : ""}</option>`;
-          })}
-        </select>
-        ${eqFilter ? html`
-          <span className="ivs-eqfilter-on">
-            <${EqGlyph} icon=${(equipById[eqFilter] || {}).icon} size=${18} />
-            <b>${eqName(eqFilter)}</b> 만 보는 중 — 아래 파레토 · 구성비 · 이력이 모두 이 설비 기준이에요
-          </span>
-          <button className="ivs-btn ivs-btn-sm" onClick=${() => onFocusEq && onFocusEq(null)}>전체 보기</button>
-        ` : html`<span className="ivs-section-hint">가동율 현황의 공정 Flow 에서 설비를 누르면 여기로 바로 들어와요</span>`}
-      </div>
-
-      <div className="ivs-kpis">
-        <${SummaryCard} label="총 비가동" value=${fmtMin(totMin)} accent=${true}
-          icon=${html`<${Icon} name="alert-triangle" size=${13} />`}
-          sub=${`계획 ${fmtMin(tot.planMin)} 중 ${tot.planMin > 0 ? ((totMin / tot.planMin) * 100).toFixed(1) : "0.0"}%`} />
-        <${SummaryCard} label="발생 건수" value=${String(rows.length)} unit="건"
-          icon=${html`<${Icon} name="layers" size=${13} />`}
-          sub=${`건당 평균 ${rows.length > 0 ? fmtMin(totMin / rows.length) : "-"}`} />
-        <${SummaryCard} label="최다 유형" value=${byMajor[0] ? byMajor[0].key : "-"}
-          icon=${html`<${Icon} name="trending-up" size=${13} />`}
-          sub=${byMajor[0] ? `${fmtMin(byMajor[0].min)} · 전체의 ${((byMajor[0].min / totMin) * 100).toFixed(0)}%` : "기록 없음"} />
-        <${SummaryCard} label="최다 설비" value=${byEq[0] ? eqShort(byEq[0].key) : "-"}
-          icon=${html`<${Icon} name="monitor" size=${13} />`}
-          sub=${byEq[0] ? `${fmtMin(byEq[0].min)} · ${byEq[0].count}건` : "기록 없음"} />
-      </div>
-
-      ${canEdit ? html`
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">비가동 등록</h2>
-            <span className="ivs-section-hint">대분류를 고르면 그 아래 소분류·상세가 따라 바뀌어요</span>
-          </div>
+  return html`<div>
           <div className="ivs-form-grid">
             <${Field} label="일자"><input type="date" value=${form.date} onChange=${setF("date")} /><//>
             <${Field} label="주간 / 야간">
@@ -13519,6 +13454,151 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
                 </button>`;
               })}
             </div>` : null}
+  </div>`;
+}
+
+// 비가동 기록 수정 — 등록할 때와 같은 칸으로 고치고 저장해요.
+function DownEditModal({ rec, onCancel, onSave }) {
+  const [form, setForm] = useState(() => {
+    const code = DT_BY_CODE[rec.code] ? rec.code : "";
+    const major = code ? DT_BY_CODE[code].major : (DT_TREE.some((t) => t.major === rec.major) ? rec.major : DT_TREE[0].major);
+    const minor = code ? DT_BY_CODE[code].minor : ((dtMinors(major).find((m) => m.name === rec.minor) || dtMinors(major)[0] || {}).name || "");
+    return { date: rec.date || "", shift: rec.shift || "day", eqId: rec.eqId || EQUIPMENT[0].id, device: rec.device || "",
+      major, minor, code, min: rec.from && rec.to ? "" : String(rec.min || ""), note: rec.note || "", from: rec.from || "", to: rec.to || "" };
+  });
+  const [saving, setSaving] = useState(false);
+  const fx = downFormEval(form);
+  const save = async () => {
+    if (!fx.ok || saving) return;
+    setSaving(true);
+    const ok = await onSave(rec.id, downRecordOf(form, fx));
+    setSaving(false);
+    if (ok !== false) onCancel();
+  };
+  return html`
+    <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onCancel)}>
+      <div className="ivs-modal ivs-modal-lg" onClick=${(e) => e.stopPropagation()}>
+        <div className="ivs-modal-head">
+          <h3><${Pencil} size=${16} /> 비가동 기록 수정 — ${rec.date} ${eqShort(rec.eqId)}</h3>
+          <button className="ivs-icon-btn" onClick=${onCancel}><${X} size=${16} /></button>
+        </div>
+        <div className="ivs-modal-body">
+          ${!DT_BY_CODE[rec.code] ? html`<div className="ivs-section-hint" style=${{ marginBottom: 10 }}>
+            코드표 이전에 적은 기록이에요 (${rec.major || "-"} › ${rec.minor || "-"} › ${rec.detail || "-"}). 저장하려면 상세 코드를 골라주세요.</div>` : null}
+          <${DownFormBody} form=${form} setForm=${setForm} />
+        </div>
+        <div className="ivs-modal-foot">
+          <span className="ivs-dte-sum">
+            ${fx.picked ? `${fx.picked.code} ${fx.picked.name}` : "상세 코드를 골라주세요"}${fx.minNum > 0 ? html` — <b>${fmtMin(fx.minNum)}</b> 정지` : ""}
+          </span>
+          <button className="ivs-btn" onClick=${onCancel}>취소</button>
+          <button className="ivs-btn ivs-btn-primary" disabled=${!fx.ok || saving} onClick=${save}>${saving ? "저장 중…" : "저장"}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function DownTab({ mes, runs, downs, canEdit, onSave, onUpdate, onDelete, focusEq, onFocusEq }) {
+  const p = usePeriod("month");
+  const today = localDateStr();
+  // 설비고장 › 기계 › 베어링 · 축 손상 (20-01-01) 을 기본으로 잡아둬요 — 가장 자주 쓰는 갈래예요.
+  const firstCode = "20-01-01";
+  const [form, setForm] = useState(() => ({
+    date: today, shift: "day", eqId: focusEq || EQUIPMENT[0].id, device: "",
+    major: DT_BY_CODE[firstCode].major, minor: DT_BY_CODE[firstCode].minor, code: firstCode,
+    min: "", note: "", from: "", to: "",
+  }));
+  const [tab, setTab] = useState("major"); // 파레토를 어느 단계로 볼지
+  const [editDown, setEditDown] = useState(null); // 수정 창에 연 기록
+  const eqFilter = focusEq || "";
+  const histRef = useRef(null);
+  // 가동율 화면에서 설비를 눌러 들어왔으면, 등록 칸의 설비도 그걸로 맞추고 이력으로 바로 내려가요.
+  useEffect(() => {
+    if (!focusEq) return;
+    setForm((f) => (f.eqId === focusEq ? f : { ...f, eqId: focusEq, device: "" }));
+    setTimeout(() => histRef.current && histRef.current.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  }, [focusEq]);
+
+  const rowsAll = useMemo(() => downs.filter((r) => r.date >= p.from && r.date <= p.to), [downs, p.from, p.to]);
+  const rows = useMemo(() => (eqFilter ? rowsAll.filter((r) => r.eqId === eqFilter) : rowsAll), [rowsAll, eqFilter]);
+  const recs = useMemo(() => recordsFor(p.from, p.to, mes, runs, downs), [p.from, p.to, mes, runs, downs]);
+  const tot = useMemo(() => rollupDays(recs), [recs]);
+  const totMin = rows.reduce((a, r) => a + (Number(r.min) || 0), 0);
+
+  const byMajor = useMemo(() => groupDowns(rows, (r) => r.major), [rows]);
+  const byMinor = useMemo(() => groupDowns(rows, (r) => `${r.major} · ${r.minor}`), [rows]);
+  const byDetail = useMemo(() => groupDowns(rows, (r) => (r.code ? `${r.code} ${r.detail}` : r.detail)), [rows]);
+  const byEq = useMemo(() => groupDowns(rows, (r) => r.eqId), [rows]);
+  // 기기별 — 같은 설비 안에서도 어느 기기가 자주 서는지 (예: 컨베어 중 SC-301).
+  const byDevice = useMemo(() => groupDowns(rows, (r) => (r.device ? `${r.device} · ${eqShort(r.eqId)}` : `기기 미지정 · ${eqShort(r.eqId)}`)), [rows]);
+  const pareto = tab === "major" ? byMajor : tab === "minor" ? byMinor : tab === "device" ? byDevice : byDetail;
+
+  // 설비 × 대분류 — 어느 설비가 어떤 이유로 서는지 한눈에
+  const matrix = useMemo(() => {
+    const majors = byMajor.map((m) => m.key);
+    return {
+      majors,
+      rows: EQUIPMENT.map((e) => {
+        const cells = majors.map((m) => rows.filter((r) => r.eqId === e.id && r.major === m).reduce((a, b) => a + (Number(b.min) || 0), 0));
+        return { ...e, cells, total: cells.reduce((a, b) => a + b, 0) };
+      }).filter((e) => e.total > 0),
+      max: Math.max(1, ...EQUIPMENT.flatMap((e) => byMajor.map((m) => rows.filter((r) => r.eqId === e.id && r.major === m.key).reduce((a, b) => a + (Number(b.min) || 0), 0)))),
+    };
+  }, [rows, byMajor]);
+
+  const fx = downFormEval(form);
+  const { picked, minNum } = fx;
+  const canSubmit = canEdit && fx.ok;
+  const submit = () => {
+    if (!canSubmit) return;
+    onSave(downRecordOf(form, fx));
+    setForm((f) => ({ ...f, min: "", note: "", from: "", to: "" }));
+  };
+
+  return html`
+    <div>
+      <${PeriodBar} p=${p} />
+
+      <div className="ivs-eqfilter">
+        <span className="ivs-eqfilter-label">설비</span>
+        <select className="ivs-select" value=${eqFilter} onChange=${(e) => onFocusEq && onFocusEq(e.target.value || null)}>
+          <option value="">전체 설비 (${rowsAll.length}건)</option>
+          ${EQUIPMENT.map((e) => {
+            const n = rowsAll.filter((r) => r.eqId === e.id).length;
+            return html`<option key=${e.id} value=${e.id}>${e.id} · ${e.name}${n ? ` (${n}건)` : ""}</option>`;
+          })}
+        </select>
+        ${eqFilter ? html`
+          <span className="ivs-eqfilter-on">
+            <${EqGlyph} icon=${(equipById[eqFilter] || {}).icon} size=${18} />
+            <b>${eqName(eqFilter)}</b> 만 보는 중 — 아래 파레토 · 구성비 · 이력이 모두 이 설비 기준이에요
+          </span>
+          <button className="ivs-btn ivs-btn-sm" onClick=${() => onFocusEq && onFocusEq(null)}>전체 보기</button>
+        ` : html`<span className="ivs-section-hint">가동율 현황의 공정 Flow 에서 설비를 누르면 여기로 바로 들어와요</span>`}
+      </div>
+
+      <div className="ivs-kpis">
+        <${SummaryCard} label="총 비가동" value=${fmtMin(totMin)} accent=${true}
+          icon=${html`<${Icon} name="alert-triangle" size=${13} />`}
+          sub=${`계획 ${fmtMin(tot.planMin)} 중 ${tot.planMin > 0 ? ((totMin / tot.planMin) * 100).toFixed(1) : "0.0"}%`} />
+        <${SummaryCard} label="발생 건수" value=${String(rows.length)} unit="건"
+          icon=${html`<${Icon} name="layers" size=${13} />`}
+          sub=${`건당 평균 ${rows.length > 0 ? fmtMin(totMin / rows.length) : "-"}`} />
+        <${SummaryCard} label="최다 유형" value=${byMajor[0] ? byMajor[0].key : "-"}
+          icon=${html`<${Icon} name="trending-up" size=${13} />`}
+          sub=${byMajor[0] ? `${fmtMin(byMajor[0].min)} · 전체의 ${((byMajor[0].min / totMin) * 100).toFixed(0)}%` : "기록 없음"} />
+        <${SummaryCard} label="최다 설비" value=${byEq[0] ? eqShort(byEq[0].key) : "-"}
+          icon=${html`<${Icon} name="monitor" size=${13} />`}
+          sub=${byEq[0] ? `${fmtMin(byEq[0].min)} · ${byEq[0].count}건` : "기록 없음"} />
+      </div>
+
+      ${canEdit ? html`
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">비가동 등록</h2>
+            <span className="ivs-section-hint">대분류를 고르면 그 아래 소분류·상세가 따라 바뀌어요</span>
+          </div>
+          <${DownFormBody} form=${form} setForm=${setForm} />
           <div className="ivs-bulkbar" style=${{ marginTop: 14 }}>
             <span className="ivs-bulk-sum">
               ${form.major} › ${form.minor} › ${picked ? `${picked.code} ${picked.name}` : "-"} · ${eqShort(form.eqId)}${form.device ? ` ${form.device}` : ""}
@@ -13623,12 +13703,16 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onDelete, focusEq, onFocus
                     <td>${r.detail}</td>
                     <td className="ivs-mono ivs-right"><b>${fmtMin(r.min)}</b>${r.from && r.to ? html`<div className="ivs-dt-spantxt">${r.from}~${r.to}</div>` : null}</td>
                     <td className="ivs-dim">${r.note || "-"}</td>
-                    ${canEdit ? html`<td><button className="ivs-icon-btn" title="이 기록 삭제" onClick=${() => onDelete(r.id)}><${Icon} name="trash-2" size=${14} /></button></td>` : null}
+                    ${canEdit ? html`<td><div className="ivs-run-acts">
+                      <button className="ivs-icon-btn" title="이 기록 수정" onClick=${() => setEditDown(r)}><${Pencil} size=${14} /></button>
+                      <button className="ivs-icon-btn" title="이 기록 삭제" onClick=${() => onDelete(r.id)}><${Icon} name="trash-2" size=${14} /></button>
+                    </div></td>` : null}
                   </tr>`)}
             </tbody>
           </table>
         </div>
       </div>
+      ${editDown ? html`<${DownEditModal} rec=${editDown} onCancel=${() => setEditDown(null)} onSave=${onUpdate} />` : null}
     </div>`;
 }
 

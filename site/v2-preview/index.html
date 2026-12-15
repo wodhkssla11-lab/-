@@ -12143,7 +12143,9 @@ function AuthGate() {
       setSt({ phase: "signin", msg: typeof reason === "string" ? reason : "" });
     };
     if (PREVIEW_MODE) {
-      if (window.IVS_SKIP_LOGIN) { enter(PREVIEW_PERSONAS[3].user, previewAccess().members["u-admin"]); return undefined; }
+      // 미리보기는 기능 확인용이라 로그인 없이 관리자로 바로 열어요 (실제 로그인은 운영 /v2/에서 동작).
+      // 로그인 · 승인 화면을 다시 보고 싶으면 주소 끝에 ?login=1 을 붙여요.
+      if (window.IVS_SKIP_LOGIN || !/[?&]login=1/.test(window.location.search)) { enter(PREVIEW_PERSONAS[3].user, previewAccess().members["u-admin"]); return undefined; }
       setSt({ phase: "signin" }); return undefined;
     }
     let off = () => {};

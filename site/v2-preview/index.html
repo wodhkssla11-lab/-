@@ -921,6 +921,11 @@
     .ivs-ut-stack .ivs-rank-label { white-space: normal; }
     .ivs-ut-stack .ivs-rank-value { flex-direction: column; align-items: flex-end; gap: 1px; }
   }
+  .ivs-ut-noplan { margin: 6px 0; padding: 16px 18px; border-radius: 10px; border: 1px dashed color-mix(in srgb, #F59E0B 60%, var(--border));
+    background: color-mix(in srgb, #F59E0B 8%, var(--surface)); font-size: 13.5px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+  .ivs-ut-noplan p { margin: 6px 0 0; }
+  .ivs-ut-noplan-t { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14.5px; color: #D97706; }
+  .ivs-ut-noplan-fix { color: var(--text); }
   .ivs-chart-notes { margin-top: 6px; font-size: 12px; line-height: 1.55; color: var(--text-faint); word-break: keep-all; overflow-wrap: anywhere; }
   .ivs-chart-notes b { color: var(--text-dim); }
   .ivs-dach-vrow.rate .ivs-dach-rh { font-size: 12px; }
@@ -14053,20 +14058,25 @@ function PeriodBar({ p, right }) {
 function UtilTab({ mes, runs, downs, onOpenDown }) {
   const p = usePeriod("month");
   const target = Number(mes.targetUtil) || 90;
-  const recs = useMemo(() => recordsFor(p.from, p.to, mes, runs, downs), [p.from, p.to, mes, runs, downs]);
+  // 아직 오지 않은 날은 빼요 — 넣으면 계획만 있고 실적이 0이라 시간가동율 100% · 성능가동율 0% 로 잡혀 평균을 흐려요.
+  const toEff = upToToday(p.to);
+  const recs = useMemo(() => (toEff < p.from ? [] : recordsFor(p.from, toEff, mes, runs, downs)), [p.from, toEff, mes, runs, downs]);
   const tot = useMemo(() => rollupDays(recs), [recs]);
-  const eqs = useMemo(() => equipStats(p.from, p.to, mes, runs, downs), [p.from, p.to, mes, runs, downs]);
+  const eqs = useMemo(() => (toEff < p.from ? equipStats(p.from, p.from, mes, [], []) : equipStats(p.from, toEff, mes, runs, downs)), [p.from, toEff, mes, runs, downs]);
   // 조업일만 추려서 봐요 — 휴무·정기보수로 계획이 0인 날까지 넣으면 추이가 뚝뚝 끊겨 보여요.
   const opDays = recs.filter((r) => r.planMin > 0);
   const worst = [...eqs].filter((e) => e.min > 0).sort((a, b) => b.min - a.min)[0];
 
   const cmp = useMemo(() => {
     // 직전 같은 길이 기간과 비교해요 (한 달이면 지난달, 한 주면 지난주).
-    const days = dateRange(p.from, p.to).length;
-    const pTo = addDaysStr(p.from, -1);
-    const pFrom = addDaysStr(pTo, -(days - 1));
+    // 이번 기간에서 지난 날 수만큼 직전 기간도 같은 길이로 견줘요 (이번 달 16일까지면 지난달 1~16일).
+    const days = toEff < p.from ? 0 : dateRange(p.from, toEff).length;
+    if (days === 0) return rollupDays([]);
+    const full = dateRange(p.from, p.to).length;
+    const pFrom = addDaysStr(p.from, -full);
+    const pTo = addDaysStr(pFrom, days - 1);
     return rollupDays(recordsFor(pFrom, pTo, mes, runs, downs));
-  }, [p.from, p.to, mes, runs, downs]);
+  }, [p.from, p.to, toEff, mes, runs, downs]);
   const dPt = (a, b) => (a == null || b == null ? null : a - b);
 
   const KpiUtil = ({ label, v, prev, hint }) => html`
@@ -14183,7 +14193,7 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
             <span className="ivs-section-hint">막대 = 시간가동율 · 선 = 성능가동율</span>
           </div>
           ${opDays.length === 0
-            ? html`<div className="ivs-prod-empty center">조업 계획이 있는 날이 없어요.</div>`
+            ? html`<${UtilNoPlan} from=${p.from} to=${toEff} mes=${mes} dtCount=${tot.dtCount} />`
             : html`<${UtilTrend} rows=${opDays} target=${target} />`}
         </div>
       </div>
@@ -14240,6 +14250,37 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
 }
 
 // 막대(시간가동율) + 꺾은선(성능가동율)을 한 그림에 겹쳐 그려요.
+// 가동율은 "계획한 조업시간" 대비라서, 그 기간에 조업 계획이 없으면 계산할 수 없어요. 왜 없는지와 고칠 곳을 알려줘요.
+const upToToday = (to) => { const t = localDateStr(); return to > t ? t : to; };
+function UtilNoPlan({ from, to, mes, dtCount }) {
+  if (to < from) return html`<div className="ivs-prod-empty center">아직 오지 않은 기간이에요.</div>`;
+  const ds = dateRange(from, to);
+  const st = ds.map((d) => opStatus(mes, d));
+  const outside = st.filter((o) => o.kind === "none").length;
+  const ends = (mes.phases || []).map((ph) => ph.end).filter(Boolean).sort();
+  const starts = (mes.phases || []).map((ph) => ph.start).filter(Boolean).sort();
+  const lastEnd = ends[ends.length - 1], firstStart = starts[0];
+  const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+  let why;
+  if (outside === ds.length) {
+    why = lastEnd && from > lastEnd
+      ? html`생산계획의 <b>양산 단계가 ${lastEnd.slice(0, 4)}년 ${md(lastEnd)}에 끝나서</b> ${md(from)} 이후로는 계획한 조업시간이 없어요.`
+      : firstStart && to < firstStart
+        ? html`생산계획의 양산 단계가 <b>${firstStart.slice(0, 4)}년 ${md(firstStart)}부터</b> 시작해요.`
+        : html`이 기간이 생산계획의 어느 <b>양산 단계</b>에도 들어 있지 않아요.`;
+  } else {
+    const off = st.find((o) => !o.run);
+    why = html`이 기간은 모두 <b>휴무</b>예요${off && off.why ? ` (${off.why.replace(/^휴무\(|\)$/g, "")} 등)` : ""}.`;
+  }
+  return html`
+    <div className="ivs-ut-noplan">
+      <div className="ivs-ut-noplan-t"><${AlertTriangle} size=${16} /> 이 기간은 가동율을 계산할 수 없어요</div>
+      <p>${why} 가동율은 <b>계획한 조업시간 대비 실제 가동시간</b>이라, 조업 계획이 있어야 숫자가 나와요.</p>
+      ${outside === ds.length ? html`<p className="ivs-ut-noplan-fix">고치는 곳: <b>기준정보 › 양산 단계</b>에서 마지막 단계의 종료일을 늘리거나, 새 단계를 추가하세요. 저장하면 이 그래프가 바로 그려져요.</p>` : null}
+      ${dtCount > 0 ? html`<p className="ivs-dim">이 기간에 기록된 비가동 ${dtCount}건은 위 「설비별 비가동 시간」에서 볼 수 있어요.</p>` : null}
+    </div>`;
+}
+
 function UtilTrend({ rows, target }) {
   const n = rows.length;
   if (n === 0) return null;
@@ -21091,7 +21132,8 @@ function ConfirmModal({ icon, title, body, confirmLabel, danger, onCancel, onCon
     LIVE_DOC = liveToDoc({
       lots: seedData().concat(agedSeedLots(), hist.lots), moves: moveSeedData(), runs: runSeedData().concat(hist.runs), downs: downSeedData(), master: {},
       settings: { title: "DRT · 생산시스템", subtitle: "로트 단위 공정 흐름 관리", editPin: "", viewPin: "" },
-      mes: {},
+      // 미리보기는 오늘이 든 달도 그려지도록 마지막 양산 단계를 내년 말까지 늘려 둬요 (실제 팀 데이터와는 무관).
+      mes: { phases: DEFAULT_PHASES.map((ph, i, a) => (i === a.length - 1 ? { ...ph, end: "2027-12-31" } : ph)) },
     });
     LIVE_DATA = docToLive(LIVE_DOC);
   } else if (!AUTH_ON) {

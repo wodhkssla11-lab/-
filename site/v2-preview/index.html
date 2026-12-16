@@ -1367,6 +1367,7 @@
   .ivs-ut-vrow.utilTime .ivs-dach-vals span, .ivs-ut-vrow.utilAll .ivs-dach-vals span { font-weight: 600; }
   .ivs-ut-vrow.utilAll { border-top: 1px solid var(--border-strong); }
   .ivs-ut-bad { color: #E5484D !important; }
+  .ivs-ut-v.perf, .ivs-ut-vrow.utilPerf .ivs-dach-rh { color: var(--info) !important; font-weight: 600; }
   .ivs-ut-lg-line { display: inline-block; width: 16px; height: 0; border-top: 2px solid #4C8DFF; margin-right: 5px; vertical-align: middle; position: relative; }
   .ivs-ut-lg-line::after { content: ""; position: absolute; left: 5px; top: -4.5px; width: 7px; height: 7px; border-radius: 50%; background: #4C8DFF; }
   .ivs-trend-grid { stroke: var(--border); stroke-width: .5; vector-effect: non-scaling-stroke; }
@@ -14163,6 +14164,16 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
       <div className="ivs-ut-stack">
         <div className="ivs-card">
           <div className="ivs-card-head-row">
+            <h2 className="ivs-section-title">${p.gran === "day" ? "이 날의 가동" : "일자별 가동율 추이"}</h2>
+            <span className="ivs-section-hint">막대 = 시간가동율 · 선 = 성능가동율</span>
+          </div>
+          ${opDays.length === 0
+            ? html`<${UtilNoPlan} from=${p.from} to=${toEff} mes=${mes} dtCount=${tot.dtCount} />`
+            : html`<${UtilTrend} rows=${opDays} target=${target} />`}
+        </div>
+
+        <div className="ivs-card">
+          <div className="ivs-card-head-row">
             <h2 className="ivs-section-title">설비별 비가동 시간</h2>
             <span className="ivs-section-hint">긴 순서</span>
           </div>
@@ -14185,16 +14196,6 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
                     </div>
                   </div>`)}
               </div>`}
-        </div>
-
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">${p.gran === "day" ? "이 날의 가동" : "일자별 가동율 추이"}</h2>
-            <span className="ivs-section-hint">막대 = 시간가동율 · 선 = 성능가동율</span>
-          </div>
-          ${opDays.length === 0
-            ? html`<${UtilNoPlan} from=${p.from} to=${toEff} mes=${mes} dtCount=${tot.dtCount} />`
-            : html`<${UtilTrend} rows=${opDays} target=${target} />`}
         </div>
       </div>
 
@@ -14277,7 +14278,7 @@ function UtilNoPlan({ from, to, mes, dtCount }) {
       <div className="ivs-ut-noplan-t"><${AlertTriangle} size=${16} /> 이 기간은 가동율을 계산할 수 없어요</div>
       <p>${why} 가동율은 <b>계획한 조업시간 대비 실제 가동시간</b>이라, 조업 계획이 있어야 숫자가 나와요.</p>
       ${outside === ds.length ? html`<p className="ivs-ut-noplan-fix">고치는 곳: <b>기준정보 › 양산 단계</b>에서 마지막 단계의 종료일을 늘리거나, 새 단계를 추가하세요. 저장하면 이 그래프가 바로 그려져요.</p>` : null}
-      ${dtCount > 0 ? html`<p className="ivs-dim">이 기간에 기록된 비가동 ${dtCount}건은 위 「설비별 비가동 시간」에서 볼 수 있어요.</p>` : null}
+      ${dtCount > 0 ? html`<p className="ivs-dim">이 기간에 기록된 비가동 ${dtCount}건은 아래 「설비별 비가동 시간」에서 볼 수 있어요.</p>` : null}
     </div>`;
 }
 
@@ -14340,14 +14341,14 @@ function UtilTrend({ rows, target }) {
         <div className="ivs-dach-row"><span className="ivs-dach-rh">일</span>
           <div className="ivs-dach-days">
             ${rows.map((r) => html`<span key=${r.date} className=${dowN(r.date) === 0 ? "sun" : dowN(r.date) === 6 ? "sat" : ""}>${Number(r.date.slice(8))}</span>`)}
-          </div><span className="ivs-dach-cum head">기간</span></div>
+          </div><span className="ivs-dach-cum head">누계</span></div>
         <div className="ivs-dach-tbl">
           ${ROWS.map(([k, lab]) => html`
             <div key=${k} className=${`ivs-dach-row ivs-dach-vrow ivs-ut-vrow ${k}`}><span className="ivs-dach-rh">${lab}</span>
               <div className="ivs-dach-vals">
-                ${rows.map((r) => html`<span key=${r.date} className=${`ivs-ut-v ${tone(r[k])}`}>${f1(r[k])}</span>`)}
+                ${rows.map((r) => html`<span key=${r.date} className=${`ivs-ut-v ${k === "utilPerf" ? "perf" : tone(r[k])}`}>${f1(r[k])}</span>`)}
               </div>
-              <span className=${`ivs-dach-cum ivs-ut-v ${tone(sum[k])}`}>${sum[k] == null ? "–" : `${f1(sum[k])}%`}</span>
+              <span className=${`ivs-dach-cum ivs-ut-v ${k === "utilPerf" ? "perf" : tone(sum[k])}`}>${sum[k] == null ? "–" : `${f1(sum[k])}%`}</span>
             </div>`)}
         </div>
       </div></div>
@@ -14357,7 +14358,7 @@ function UtilTrend({ rows, target }) {
         <span className="ivs-legend-row"><i className="ivs-legend-swatch dash"></i>목표 ${target}%</span>
       </div>
       <div className="ivs-chart-notes">
-        <div>단위 % · 초록 목표 이상 · 노랑 목표에서 10%p 이내 · 빨강 그 아래 · 오른쪽 끝은 기간 전체 · 막대에 마우스를 올리면 그날 상세</div>
+        <div>단위 % · 시간 · OEE 숫자는 초록 목표 이상 · 노랑 목표에서 10%p 이내 · 빨강 그 아래 · 성능 숫자는 선과 같은 파랑 · 오른쪽 끝은 누계 · 막대에 마우스를 올리면 그날 상세</div>
       </div>
     </div>`;
 }

@@ -913,6 +913,18 @@
   .ivs-dach-tbl { margin-top: 6px; border-top: 1px solid var(--border); }
   .ivs-dach-vrow { border-bottom: 1px solid var(--border); padding: 3px 0; }
   .ivs-dach-vrow.cumPlan { border-top: 1px solid var(--border-strong); }
+  .ivs-dach-vrow.rate { border-top: 1px solid var(--border-strong); }
+  .ivs-ut-stack .ivs-rank-row { grid-template-columns: minmax(200px, 320px) 1fr 250px; }
+  .ivs-ut-stack .ivs-rank-value { display: flex; justify-content: flex-end; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  @media (max-width: 760px) {
+    .ivs-ut-stack .ivs-rank-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+    .ivs-ut-stack .ivs-rank-label { white-space: normal; }
+    .ivs-ut-stack .ivs-rank-value { flex-direction: column; align-items: flex-end; gap: 1px; }
+  }
+  .ivs-chart-notes { margin-top: 6px; font-size: 12px; line-height: 1.55; color: var(--text-faint); word-break: keep-all; overflow-wrap: anywhere; }
+  .ivs-chart-notes b { color: var(--text-dim); }
+  .ivs-dach-vrow.rate .ivs-dach-rh { font-size: 12px; }
+  .ivs-dach-vrow.rate .ivs-dach-vals span { color: var(--text); font-weight: 600; }
   .ivs-dach-vals { display: flex; gap: 2px; }
   .ivs-dach-vals span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 12px; line-height: 1.5; color: var(--text-dim);
     font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.02em; }
@@ -1327,6 +1339,31 @@
   .ivs-flow-dt b { color: var(--text-dim); font-weight: 600; }
 
   .ivs-trend-svg { width: 100%; height: 170px; display: block; }
+  /* 일자별 가동율 추이 — 막대(시간) · 선(성능) · 아래 숫자표 */
+  .ivs-ut-plot { position: relative; height: 200px; margin-top: 12px; }
+  .ivs-dach-row > .ivs-ut-plot { flex: 1 1 0; min-width: 0; }
+  .ivs-ut-yaxis { margin-top: 12px; } .ivs-ut-tlab { margin-top: 12px; }
+  .ivs-ut-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--border); }
+  .ivs-ut-grid.base { border-top-color: var(--border-strong); }
+  .ivs-ut-target { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--accent); z-index: 2; pointer-events: none; }
+  .ivs-ut-cols { position: absolute; inset: 0; display: flex; gap: 2px; }
+  .ivs-ut-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; border-radius: 4px; }
+  .ivs-ut-col:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .ivs-ut-bar { width: 64%; max-width: 24px; border-radius: 3px 3px 0 0; opacity: .78; }
+  .ivs-ut-dot { position: absolute; left: 50%; width: 7px; height: 7px; margin: 0 0 -3.5px -3.5px; border-radius: 50%; background: #4C8DFF;
+    box-shadow: 0 0 0 1.5px var(--surface); z-index: 3; }
+  .ivs-ut-line { stroke: #4C8DFF !important; stroke-width: 2 !important; }
+  .ivs-ut-yaxis { position: relative; align-self: stretch; }
+  .ivs-ut-yaxis em, .ivs-ut-tlab em { position: absolute; right: 0; transform: translateY(50%); font-style: normal; font-size: 11.5px; color: var(--text-faint);
+    font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+  .ivs-ut-tlab { position: relative; }
+  .ivs-ut-tlab em { left: 6px; right: auto; color: var(--accent); font-weight: 700; }
+  .ivs-ut-v.ok { color: #22A06B !important; } .ivs-ut-v.near { color: #D97706 !important; } .ivs-ut-v.bad { color: #E5484D !important; font-weight: 700; }
+  .ivs-ut-vrow.utilTime .ivs-dach-vals span, .ivs-ut-vrow.utilAll .ivs-dach-vals span { font-weight: 600; }
+  .ivs-ut-vrow.utilAll { border-top: 1px solid var(--border-strong); }
+  .ivs-ut-bad { color: #E5484D !important; }
+  .ivs-ut-lg-line { display: inline-block; width: 16px; height: 0; border-top: 2px solid #4C8DFF; margin-right: 5px; vertical-align: middle; position: relative; }
+  .ivs-ut-lg-line::after { content: ""; position: absolute; left: 5px; top: -4.5px; width: 7px; height: 7px; border-radius: 50%; background: #4C8DFF; }
   .ivs-trend-grid { stroke: var(--border); stroke-width: .5; vector-effect: non-scaling-stroke; }
   .ivs-trend-target { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
   .ivs-trend-line { fill: none; stroke: #4C8DFF; stroke-width: 1.6; vector-effect: non-scaling-stroke;
@@ -14113,7 +14150,7 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
         })()}
       </div>
 
-      <div className="ivs-chart-split">
+      <div className="ivs-ut-stack">
         <div className="ivs-card">
           <div className="ivs-card-head-row">
             <h2 className="ivs-section-title">설비별 비가동 시간</h2>
@@ -14204,34 +14241,82 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
 
 // 막대(시간가동율) + 꺾은선(성능가동율)을 한 그림에 겹쳐 그려요.
 function UtilTrend({ rows, target }) {
-  const W = 100, H = 150, pad = 6;
   const n = rows.length;
-  const bw = n > 0 ? (W - pad * 2) / n : 0;
-  const y = (v) => H - (Math.max(0, Math.min(130, v || 0)) / 130) * H;
-  const pts = rows.map((r, i) => (r.utilPerf == null ? null : [pad + bw * (i + 0.5), y(r.utilPerf)]));
-  const segs = [];
-  let cur = [];
-  pts.forEach((pt) => { if (pt) cur.push(pt); else if (cur.length) { segs.push(cur); cur = []; } });
-  if (cur.length) segs.push(cur);
+  if (n === 0) return null;
+  // 세로축은 0부터 — 막대 길이가 곧 가동율이라 착시가 없어요. 성능가동율이 100을 넘는 날만 위로 넓혀요.
+  const vals = rows.flatMap((r) => [r.utilTime, r.utilPerf]).filter((v) => v != null);
+  const yMax = Math.min(130, Math.max(100, Math.ceil(Math.max(0, ...vals) / 10) * 10));
+  const pct = (v) => (Math.max(0, Math.min(yMax, v || 0)) / yMax) * 100;
+  const sum = rollupDays(rows);
+  const has = (k) => rows.filter((r) => r[k] != null);
+  const hit = (k) => has(k).filter((r) => r[k] >= target).length;
+  const low = (k) => [...has(k)].sort((a, b) => a[k] - b[k])[0];
+  const lowT = low("utilTime"), lowA = low("utilAll");
+  const x = (i) => ((i + 0.5) / n) * 1000;
+  const yy = (v) => 200 - pct(v) * 2;
+  let path = "", pen = false;
+  rows.forEach((r, i) => {
+    if (r.utilPerf == null) { pen = false; return; }
+    path += `${pen ? "L" : "M"}${x(i).toFixed(1)},${yy(r.utilPerf).toFixed(1)} `; pen = true;
+  });
+  const f1 = (v) => (v == null ? "–" : v >= 99.95 ? String(Math.round(v)) : v.toFixed(1));
+  const dowN = (d) => new Date(`${d}T00:00:00`).getDay();
+  const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+  const ticks = [0, 50, 100].concat(yMax > 100 ? [yMax] : []);
+  const tone = (v) => (v == null ? "" : v >= target ? "ok" : v >= target - 10 ? "near" : "bad");
+  const ROWS = [["utilTime", "시간"], ["utilPerf", "성능"], ["utilAll", "OEE"]];
   return html`
-    <div className="ivs-trend">
-      <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" className="ivs-trend-svg">
-        ${[50, 100].map((g) => html`<line key=${g} x1="0" x2=${W} y1=${y(g)} y2=${y(g)} className="ivs-trend-grid" />`)}
-        <line x1="0" x2=${W} y1=${y(target)} y2=${y(target)} className="ivs-trend-target" />
-        ${rows.map((r, i) => (r.utilTime == null ? null : html`
-          <rect key=${r.date} x=${pad + bw * i + bw * 0.16} width=${bw * 0.68}
-            y=${y(r.utilTime)} height=${Math.max(0.6, H - y(r.utilTime))}
-            fill=${utilColor(r.utilTime, target)} opacity="0.85" />`))}
-        ${segs.map((sg, i) => html`<polyline key=${i} className="ivs-trend-line"
-          points=${sg.map(([x, yy]) => `${x},${yy}`).join(" ")} />`)}
-      </svg>
-      <div className="ivs-trend-x">
-        ${rows.map((r, i) => html`<span key=${r.date} className=${n > 16 && i % 2 === 1 ? "hide" : ""}>${r.date.slice(8)}</span>`)}
+    <div className="ivs-ut">
+      <div className="ivs-dach-sum">
+        <span>조업 <b>${n}</b>일</span>
+        <span>시간가동율 목표 이상 <b>${hit("utilTime")}</b>일 · 미달 <b className=${has("utilTime").length - hit("utilTime") > 0 ? "ivs-ut-bad" : ""}>${has("utilTime").length - hit("utilTime")}</b>일</span>
+        <span>성능가동율 목표 이상 <b>${hit("utilPerf")}</b>일 · 미달 <b className=${has("utilPerf").length - hit("utilPerf") > 0 ? "ivs-ut-bad" : ""}>${has("utilPerf").length - hit("utilPerf")}</b>일</span>
+        ${lowT && n > 1 ? html`<span>시간가동율 최저 <b>${md(lowT.date)} ${f1(lowT.utilTime)}%</b></span>` : null}
+        ${lowA && n > 1 ? html`<span>OEE 최저 <b>${md(lowA.date)} ${f1(lowA.utilAll)}%</b></span>` : null}
       </div>
-      <div className="ivs-legend" style=${{ marginTop: 10 }}>
-        <span className="ivs-legend-row"><i className="ivs-legend-swatch" style=${{ background: "#22C55E" }}></i>시간가동율</span>
-        <span className="ivs-legend-row"><i className="ivs-legend-swatch line"></i>성능가동율</span>
+      <div className="ivs-dach-scroll"><div className="ivs-dach-inner" style=${{ minWidth: `${58 + 66 + n * 31}px` }}>
+        <div className="ivs-dach-row">
+          <span className="ivs-dach-rh ivs-ut-yaxis">
+            ${ticks.map((t) => html`<em key=${t} style=${{ bottom: `${pct(t)}%` }}>${t}%</em>`)}
+          </span>
+          <div className="ivs-ut-plot">
+            ${ticks.map((t) => html`<i key=${t} className=${`ivs-ut-grid ${t === 0 ? "base" : ""}`} style=${{ bottom: `${pct(t)}%` }}></i>`)}
+            <i className="ivs-ut-target" style=${{ bottom: `${pct(target)}%` }}></i>
+            <div className="ivs-ut-cols">
+              ${rows.map((r) => html`
+                <div key=${r.date} className="ivs-ut-col"
+                  title=${`${r.date} (${r.dow}) · 시간가동율 ${f1(r.utilTime)}% · 성능가동율 ${f1(r.utilPerf)}% · OEE ${f1(r.utilAll)}%${r.dtMin ? ` · 비가동 ${fmtMin(r.dtMin)}` : ""}`}>
+                  ${r.utilTime == null ? null : html`<div className="ivs-ut-bar" style=${{ height: `${pct(r.utilTime)}%`, background: utilColor(r.utilTime, target) }}></div>`}
+                  ${r.utilPerf == null ? null : html`<span className="ivs-ut-dot" style=${{ bottom: `${pct(r.utilPerf)}%` }}></span>`}
+                </div>`)}
+            </div>
+            <svg className="ivs-dach-lines" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+              <path d=${path} className="ivs-ut-line" vector-effect="non-scaling-stroke" />
+            </svg>
+          </div>
+          <span className="ivs-dach-cum blank ivs-ut-tlab"><em style=${{ bottom: `${pct(target)}%` }}>목표 ${target}%</em></span>
+        </div>
+        <div className="ivs-dach-row"><span className="ivs-dach-rh">일</span>
+          <div className="ivs-dach-days">
+            ${rows.map((r) => html`<span key=${r.date} className=${dowN(r.date) === 0 ? "sun" : dowN(r.date) === 6 ? "sat" : ""}>${Number(r.date.slice(8))}</span>`)}
+          </div><span className="ivs-dach-cum head">기간</span></div>
+        <div className="ivs-dach-tbl">
+          ${ROWS.map(([k, lab]) => html`
+            <div key=${k} className=${`ivs-dach-row ivs-dach-vrow ivs-ut-vrow ${k}`}><span className="ivs-dach-rh">${lab}</span>
+              <div className="ivs-dach-vals">
+                ${rows.map((r) => html`<span key=${r.date} className=${`ivs-ut-v ${tone(r[k])}`}>${f1(r[k])}</span>`)}
+              </div>
+              <span className=${`ivs-dach-cum ivs-ut-v ${tone(sum[k])}`}>${sum[k] == null ? "–" : `${f1(sum[k])}%`}</span>
+            </div>`)}
+        </div>
+      </div></div>
+      <div className="ivs-legend" style=${{ marginTop: 8 }}>
+        <span className="ivs-legend-row"><i className="ivs-legend-swatch" style=${{ background: "#22C55E" }}></i>시간가동율 (막대)</span>
+        <span className="ivs-legend-row"><i className="ivs-ut-lg-line"></i>성능가동율 (선)</span>
         <span className="ivs-legend-row"><i className="ivs-legend-swatch dash"></i>목표 ${target}%</span>
+      </div>
+      <div className="ivs-chart-notes">
+        <div>단위 % · 초록 목표 이상 · 노랑 목표에서 10%p 이내 · 빨강 그 아래 · 오른쪽 끝은 기간 전체 · 막대에 마우스를 올리면 그날 상세</div>
       </div>
     </div>`;
 }
@@ -16325,13 +16410,16 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     if (from > today) return [];
     const byDate = new Map();
     runs.forEach((r) => { if (r.process === "cdout" || r.date < from || r.date > to) return; byDate.set(r.date, (byDate.get(r.date) || 0) + (Number(r.inputKg) || 0)); });
-    let cp = 0, ca = 0;
+    let cp = 0, ca = 0, cr = 0;
     return dateRange(from, to).map((d) => {
       const plan = planForDay(mes, d).totalKg || 0, act = byDate.get(d) || 0;
       cp += plan; ca += act;
-      return { date: d, plan, act, cumPlan: cp, cumAct: ca };
+      // 시간당 투입량 — 실적 ÷ 가동시간(조업시간 − 비가동). 계획 쪽은 계획량 ÷ 조업시간.
+      const rec = dayRecord(d, mes, runs, downs || []);
+      cr += rec.runMin;
+      return { date: d, plan, act, cumPlan: cp, cumAct: ca, runMin: rec.runMin, planMin: rec.planMin, capa: rec.capa, cumRun: cr };
     });
-  }, [kpPeriod.ym, runs, mes, today]);
+  }, [kpPeriod.ym, runs, downs, mes, today]);
   const toggleInput = (id) => { setOverride(false); setForm((f) => ({
     ...f, inputQty: Object.fromEntries(Object.entries(f.inputQty || {}).filter(([k]) => k !== id)),
     inputIds: f.inputIds.includes(id) ? f.inputIds.filter((x) => x !== id) : [...f.inputIds, id] })); };
@@ -20737,6 +20825,9 @@ function DonutChart({ rows, centerValue, centerLabel, emptyMsg = "표시할 데�
 // 생산실적 — 그 달 1일부터 오늘까지 하루하루 투입 실적 · 계획 막대와, 누계 실적 · 누계 계획 선.
 // 위에 누계 요약(실적 · 계획 · 달성율 · 차이)을 붙여 한눈에 앞서는지 뒤처지는지 보이게 해요.
 // 그래프 아래 숫자 — 하루 값은 소수 첫째 자리 톤, 누계는 100톤이 넘으면 정수 톤으로 (칸이 좁아서).
+// 시간당 투입량 (kg/hr) — 시간이나 양이 없으면 "–".
+const kgPerHr = (kg, min) => (kg > 0 && min > 0 ? kg / (min / 60) : null);
+const rateNum = (v) => (v == null ? "–" : v >= 10000 ? Math.round(v).toLocaleString("ko-KR") : String(Math.round(v)));
 const dachNum = (kg, cum) => {
   if (!kg) return "–";
   const t = kg / 1000;
@@ -20796,6 +20887,19 @@ function DailyAchieveChart({ days, selected }) {
             </div>
             <span className=${`ivs-dach-cum ${k === "act" && last.cumAct > 0 ? (last.cumAct >= last.cumPlan ? "up" : "down") : ""}`}>${last[ck] ? fmtTon(last[ck]) : "–"}</span>
           </div>`)}
+        <div className="ivs-dach-row ivs-dach-vrow rate" title="시간당 투입량 (kg/hr) = 그날 실적 ÷ 가동시간 (조업시간 − 비가동)">
+          <span className="ivs-dach-rh">kg/hr</span>
+          <div className="ivs-dach-vals">
+            ${days.map((d) => {
+              const v = kgPerHr(d.act, d.runMin);
+              const pr = kgPerHr(d.plan, d.planMin);
+              const tone = v != null && pr != null ? (v >= pr ? "up" : "down") : "";
+              return html`<span key=${d.date} className=${`${tone} ${d.date === selected ? "sel" : ""}`}
+                title=${`${d.date} 시간당 투입 ${v == null ? "–" : `${Math.round(v).toLocaleString("ko-KR")} kg/hr`} · 가동 ${fmtMin(d.runMin)}${pr != null ? ` · 계획 기준 ${Math.round(pr).toLocaleString("ko-KR")} kg/hr` : ""}${d.capa ? ` · 설비 능력 ${Number(d.capa).toLocaleString("ko-KR")} kg/hr` : ""}`}>${rateNum(v)}</span>`;
+            })}
+          </div>
+          <span className="ivs-dach-cum" title="기간 실적 ÷ 기간 가동시간">${rateNum(kgPerHr(last.cumAct, last.cumRun))}</span>
+        </div>
       </div>
       </div></div>
       <div className="ivs-legend" style=${{ marginTop: 8 }}>
@@ -20803,7 +20907,10 @@ function DailyAchieveChart({ days, selected }) {
         <span className="ivs-legend-row"><i className="ivs-legend-swatch" style=${{ background: "var(--dach-plan)" }}></i>하루 계획</span>
         <span className="ivs-legend-row"><i className="ivs-dach-ln act"></i>누계 실적</span>
         <span className="ivs-legend-row"><i className="ivs-dach-ln plan"></i>누계 계획</span>
-        <span className="ivs-section-hint ivs-keep">단위 톤 · 실적이 계획 이상이면 초록, 미달이면 빨강 · 오른쪽 끝은 누계</span>
+      </div>
+      <div className="ivs-chart-notes">
+        <div>단위 톤 · 실적이 계획 이상이면 초록, 미달이면 빨강 · 오른쪽 끝은 누계</div>
+        <div><b>kg/hr</b> = 시간당 투입량 (그날 실적 ÷ 가동시간, 가동시간 = 조업시간 − 비가동) · 계획 속도(계획량 ÷ 조업시간) 이상이면 초록 · 오른쪽 끝은 기간 평균</div>
       </div>
     </div>`;
 }

@@ -275,7 +275,9 @@
   .ivs-shiplist-bar .ivs-btn.on { border-color: var(--accent); color: var(--accent); }
   .ivs-shiplist-sum { font-size: 13px; color: var(--text-dim); margin-bottom: 10px; }
   .ivs-shiplist-sum b { color: var(--text); }
-  .ivs-table td.ivs-shiplist-trace { font-size: 12px; line-height: 1.5; }
+  .ivs-table td.ivs-shiplist-trace { font-size: 12px; line-height: 1.5; white-space: normal; }
+  .ivs-table td.ivs-shiplist-trace > div { max-width: 300px; min-width: 150px; }
+  .ivs-nw { white-space: nowrap; }
   .ivs-table .ivs-shiplist-chk { width: 34px; text-align: center; }
   .ivs-table tr.ivs-shiplist-off td:not(.ivs-shiplist-chk) { opacity: .42; }
   .ivs-table td.ivs-shiplist-note { white-space: normal; min-width: 140px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -8010,7 +8012,8 @@ function printDocument(title, bodyHtml, hfOpt) {
   table.ship td.lotc1, table.ship td.cd { font-family: "Consolas", "D2Coding", monospace; font-size: 7.5pt; white-space: nowrap; }
   table.ship td.it { font-size: 8pt; word-break: keep-all; overflow-wrap: anywhere; }
   table.ship tr.subt td { background: #F5F7FB; font-weight: 600; color: #374151; font-size: 8pt; }
-  table.ship td.trc { font-family: "Consolas", "D2Coding", monospace; font-size: 7pt; color: #374151; white-space: nowrap; }
+  table.ship td.trc { font-family: "Consolas", "D2Coding", monospace; font-size: 7pt; color: #374151; white-space: normal; }
+  table.ship td.trc .nw { white-space: nowrap; }
   table.ship td.trc .dim { color: #9CA3AF; }
   table.ship th.trh { background: #EEF2FA; }
   .halves { display: flex; gap: 6mm; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
@@ -8193,28 +8196,36 @@ const esc = (v) => String(v == null ? "" : v)
 // ---------- 인쇄용 Lot 묶기 ----------
 // 분말처럼 톤백이 하루 수십 개씩 들어가면 Lot 번호만으로 종이가 넘쳐요. 같은 품목 · 거래처 · 날짜로
 // 이어진 번호는 "SD-BASF-CP(P)-260930-1~20" 처럼 한 줄로 접고, 중간에 빠진 번호는 "1~6, 8~18" 로 남겨요.
+// 번호 뒤에 "(#1)" 같은 꼬리표를 붙여 쓰는 Lot도 있어요 ("EC-TS-CBM-261201-08 (#1)").
+// 꼬리표는 떼어 두었다가 같은 꼬리표끼리 묶고 맨 뒤에 한 번만 붙여요 → "EC-TS-CBM-261201-01~02, 06, 08 (#1)".
+// "08"처럼 앞에 0을 붙여 쓴 번호는 그 자릿수를 그대로 지켜요.
 const lotSeqOf = (no) => {
-  const m = /^(.*)-(\d+)$/.exec(String(no || ""));
-  return m ? { prefix: m[1], seq: Number(m[2]) } : { prefix: String(no || ""), seq: null };
+  const m = /^(.*)-(\d+)(\s*\([^()]*\))?$/.exec(String(no || "").trim());
+  return m ? { prefix: m[1], seq: Number(m[2]), width: m[2].length, tail: (m[3] || "").replace(/\s+/g, "") }
+    : { prefix: String(no || ""), seq: null, width: 0, tail: "" };
 };
+// 묶은 Lot 번호를 화면에 쓸 때 — 줄은 ", " 에서만 바뀌고 번호 한 토막 중간(하이픈)에서는 끊기지 않게.
+const lotSegs = (t) => String(t).split(", ").map((seg, i) => html`${i ? ", " : ""}<span key=${i} className="ivs-nw">${seg}</span>`);
 function compressLotNos(nos) {
   const by = new Map();
   (nos || []).forEach((no) => {
-    const { prefix, seq } = lotSeqOf(no);
-    if (!by.has(prefix)) by.set(prefix, { seqs: [], plain: false });
-    if (seq == null) by.get(prefix).plain = true; else by.get(prefix).seqs.push(seq);
+    const { prefix, seq, width, tail } = lotSeqOf(no);
+    const key = seq == null ? `plain\u0000${prefix}` : `${prefix}\u0000${tail}`;
+    if (!by.has(key)) by.set(key, { prefix, tail, seqs: [], width: 0, plain: seq == null });
+    const g = by.get(key);
+    if (seq != null) { g.seqs.push(seq); g.width = Math.max(g.width, width); }
   });
   const out = [];
-  by.forEach((v, prefix) => {
-    if (v.plain) out.push(prefix);
-    const seqs = Array.from(new Set(v.seqs)).sort((a, b) => a - b);
-    if (seqs.length === 0) return;
+  by.forEach((g) => {
+    if (g.plain) { out.push(g.prefix); return; }
+    const seqs = Array.from(new Set(g.seqs)).sort((a, b) => a - b);
     const ranges = [];
     seqs.forEach((n) => {
       const last = ranges[ranges.length - 1];
       if (last && n === last[1] + 1) last[1] = n; else ranges.push([n, n]);
     });
-    out.push(`${prefix}-${ranges.map(([a, b]) => (a === b ? `${a}` : `${a}~${b}`)).join(", ")}`);
+    const f = (n) => (g.width > 1 ? String(n).padStart(g.width, "0") : String(n));
+    out.push(`${g.prefix}-${ranges.map(([a, b]) => (a === b ? f(a) : `${f(a)}~${f(b)}`)).join(", ")}${g.tail ? ` ${g.tail.trim()}` : ""}`);
   });
   return out;
 }
@@ -9187,7 +9198,7 @@ function shipListHtml({ items, from, to, filterText, settings, mode = "done" }) 
   const traceW = (key) => Math.round(Math.min(170, Math.max(84, ...items.flatMap((x) => (x[key] || []).map((t) => String(t).length * 7 * 96 / 72 * 0.6 + 12)))));
   const fixed = [26, 42, monoW("lotNo", 70, 150), monoW("code", 54, 100), itemW, V, L, 66, traceW("rootNos")];
   const note = Math.max(90, 1031 - fixed.reduce((a, b) => a + b, 0));
-  const trCell = (list) => ((list || []).length ? list.map(esc).join("<br>") : `<span class="dim">-</span>`);
+  const trCell = (list) => ((list || []).length ? list.map((t) => String(t).split(", ").map((seg) => `<span class="nw">${esc(seg)}</span>`).join(", ")).join("<br>") : `<span class="dim">-</span>`);
   const cols = [...fixed, note], csum = cols.reduce((a, b) => a + b, 0);
   let no = 0;
   const body = groups.map(([d, list]) => {
@@ -13654,7 +13665,7 @@ function ShipListModal({ waitItems, doneItems, settings, onClose }) {
                     <td>${x.lot.vendor || "-"}</td>
                     <td>${cfg.loc(x.lot)}</td>
                     <td className="ivs-mono ivs-right">${fmtKg1(x.lot.qtyKg)}</td>
-                    <td className="ivs-mono ivs-shiplist-trace">${(x.rootNos || []).length ? x.rootNos.map((t) => html`<div key=${t}>${t}</div>`) : html`<span className="ivs-dim">-</span>`}</td>
+                    <td className="ivs-mono ivs-shiplist-trace">${(x.rootNos || []).length ? x.rootNos.map((t) => html`<div key=${t}>${lotSegs(t)}</div>`) : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-shiplist-note" title=${x.lot.note || ""}>${x.lot.note || ""}</td>
                   </tr>`)}
               </tbody>
@@ -15984,7 +15995,7 @@ function SoonTab({ title, step, lines }) {
 function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
   // 생산 Lot이 어느 원재료 입고 Lot에서 나왔는지 — 화면 · 엑셀 · 인쇄에 같이 적어요
   const rootsOf = (l) => (traceOf ? traceOf(l).rootNos : []);
-  const rootCell = (l) => { const r = rootsOf(l); return r.length ? r.map((t) => html`<div key=${t}>${t}</div>`) : html`<span className="ivs-dim">-</span>`; };
+  const rootCell = (l) => { const r = rootsOf(l); return r.length ? r.map((t) => html`<div key=${t}>${lotSegs(t)}</div>`) : html`<span className="ivs-dim">-</span>`; };
   const today = localDateStr();
   const [picked, setPicked] = useState(() => new Set());
   const [shipDate, setShipDate] = useState(today);

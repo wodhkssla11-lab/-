@@ -930,8 +930,10 @@
   .ivs-ut-noplan-fix { color: var(--text); }
   .ivs-chart-notes { margin-top: 6px; font-size: 12px; line-height: 1.55; color: var(--text-faint); word-break: keep-all; overflow-wrap: anywhere; }
   .ivs-chart-notes b { color: var(--text-dim); }
-  .ivs-dach-vrow.rate .ivs-dach-rh { font-size: 12px; }
-  .ivs-dach-vrow.rate .ivs-dach-vals span { color: var(--text); font-weight: 600; }
+  .ivs-dach-vrow.rate .ivs-dach-rh { font-size: 11.5px; line-height: 1.25; color: var(--info); font-weight: 600; }
+  .ivs-dach-vrow.rate .ivs-dach-vals span, .ivs-dach-vrow.rate .ivs-dach-cum { color: var(--info); font-weight: 600; }
+  .ivs-dach-vrow.rate .ivs-dach-cum { font-weight: 700; }
+  .ivs-dach-vrow.rate .ivs-dach-vals { align-self: center; } /* 두 줄 머리글 높이에 맞춰 숫자를 가운데로 */
   .ivs-dach-vals { display: flex; gap: 2px; }
   .ivs-dach-vals span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 12px; line-height: 1.5; color: var(--text-dim);
     font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.02em; }
@@ -1390,7 +1392,7 @@
   .ivs-ut-vrow.utilTime .ivs-dach-vals span, .ivs-ut-vrow.utilAll .ivs-dach-vals span { font-weight: 600; }
   .ivs-ut-vrow.utilAll { border-top: 1px solid var(--border-strong); }
   .ivs-ut-bad { color: #E5484D !important; }
-  .ivs-ut-v.perf, .ivs-ut-vrow.utilPerf .ivs-dach-rh { color: var(--info) !important; font-weight: 600; }
+  .ivs-ut-v.oee, .ivs-ut-vrow.utilAll .ivs-dach-rh { color: var(--info) !important; font-weight: 600; }
   .ivs-ut-lg-line { display: inline-block; width: 16px; height: 0; border-top: 2px solid #4C8DFF; margin-right: 5px; vertical-align: middle; position: relative; }
   .ivs-ut-lg-line::after { content: ""; position: absolute; left: 5px; top: -4.5px; width: 7px; height: 7px; border-radius: 50%; background: #4C8DFF; }
   .ivs-trend-grid { stroke: var(--border); stroke-width: .5; vector-effect: non-scaling-stroke; }
@@ -14424,9 +14426,9 @@ function UtilTrend({ rows, target }) {
           ${ROWS.map(([k, lab]) => html`
             <div key=${k} className=${`ivs-dach-row ivs-dach-vrow ivs-ut-vrow ${k}`}><span className="ivs-dach-rh">${lab}</span>
               <div className="ivs-dach-vals">
-                ${rows.map((r) => html`<span key=${r.date} className=${`ivs-ut-v ${k === "utilPerf" ? "perf" : tone(r[k])}`}>${f1(r[k])}</span>`)}
+                ${rows.map((r) => html`<span key=${r.date} className=${`ivs-ut-v ${k === "utilAll" ? "oee" : tone(r[k])}`}>${f1(r[k])}</span>`)}
               </div>
-              <span className=${`ivs-dach-cum ivs-ut-v ${k === "utilPerf" ? "perf" : tone(sum[k])}`}>${sum[k] == null ? "–" : `${f1(sum[k])}%`}</span>
+              <span className=${`ivs-dach-cum ivs-ut-v ${k === "utilAll" ? "oee" : tone(sum[k])}`}>${sum[k] == null ? "–" : `${f1(sum[k])}%`}</span>
             </div>`)}
         </div>
       </div></div>
@@ -14436,7 +14438,7 @@ function UtilTrend({ rows, target }) {
         <span className="ivs-legend-row"><i className="ivs-legend-swatch dash"></i>목표 ${target}%</span>
       </div>
       <div className="ivs-chart-notes">
-        <div>단위 % · 시간 · OEE 숫자는 초록 목표 이상 · 노랑 목표에서 10%p 이내 · 빨강 그 아래 · 성능 숫자는 선과 같은 파랑 · 오른쪽 끝은 누계 · 막대에 마우스를 올리면 그날 상세</div>
+        <div>단위 % · 시간 · 성능 숫자는 초록 목표 이상 · 노랑 목표에서 10%p 이내 · 빨강 그 아래 · OEE 숫자는 파랑 · 오른쪽 끝은 누계 · 막대에 마우스를 올리면 그날 상세</div>
       </div>
     </div>`;
 }
@@ -21090,15 +21092,14 @@ function DailyAchieveChart({ days, selected }) {
             </div>
             <span className=${`ivs-dach-cum ${k === "act" && last.cumAct > 0 ? (last.cumAct >= last.cumPlan ? "up" : "down") : ""}`}>${last[ck] ? fmtTon(last[ck]) : "–"}</span>
           </div>`)}
-        <div className="ivs-dach-row ivs-dach-vrow rate" title="시간당 투입량 (kg/hr) = 그날 실적 ÷ 가동시간 (조업시간 − 비가동)">
-          <span className="ivs-dach-rh">kg/hr</span>
+        <div className="ivs-dach-row ivs-dach-vrow rate" title="처리량 (kg/hr) = 그날 실적 ÷ 가동시간 (조업시간 − 비가동)">
+          <span className="ivs-dach-rh">처리량<br />(kg/hr)</span>
           <div className="ivs-dach-vals">
             ${days.map((d) => {
               const v = kgPerHr(d.act, d.runMin);
               const pr = kgPerHr(d.plan, d.planMin);
-              const tone = v != null && pr != null ? (v >= pr ? "up" : "down") : "";
-              return html`<span key=${d.date} className=${`${tone} ${d.date === selected ? "sel" : ""}`}
-                title=${`${d.date} 시간당 투입 ${v == null ? "–" : `${Math.round(v).toLocaleString("ko-KR")} kg/hr`} · 가동 ${fmtMin(d.runMin)}${pr != null ? ` · 계획 기준 ${Math.round(pr).toLocaleString("ko-KR")} kg/hr` : ""}${d.capa ? ` · 설비 능력 ${Number(d.capa).toLocaleString("ko-KR")} kg/hr` : ""}`}>${rateNum(v)}</span>`;
+              return html`<span key=${d.date} className=${d.date === selected ? "sel" : ""}
+                title=${`${d.date} 처리량 ${v == null ? "–" : `${Math.round(v).toLocaleString("ko-KR")} kg/hr`} · 가동 ${fmtMin(d.runMin)}${pr != null ? ` · 계획 기준 ${Math.round(pr).toLocaleString("ko-KR")} kg/hr` : ""}${d.capa ? ` · 설비 능력 ${Number(d.capa).toLocaleString("ko-KR")} kg/hr` : ""}`}>${rateNum(v)}</span>`;
             })}
           </div>
           <span className="ivs-dach-cum" title="기간 실적 ÷ 기간 가동시간">${rateNum(kgPerHr(last.cumAct, last.cumRun))}</span>
@@ -21113,7 +21114,7 @@ function DailyAchieveChart({ days, selected }) {
       </div>
       <div className="ivs-chart-notes">
         <div>단위 톤 · 실적이 계획 이상이면 초록, 미달이면 빨강 · 오른쪽 끝은 누계</div>
-        <div><b>kg/hr</b> = 시간당 투입량 (그날 실적 ÷ 가동시간, 가동시간 = 조업시간 − 비가동) · 계획 속도(계획량 ÷ 조업시간) 이상이면 초록 · 오른쪽 끝은 기간 평균</div>
+        <div><b>처리량(kg/hr)</b> = 그날 실적 ÷ 가동시간 (가동시간 = 조업시간 − 비가동) · 오른쪽 끝은 기간 평균 · 숫자에 마우스를 올리면 계획 속도와 설비 능력</div>
       </div>
     </div>`;
 }

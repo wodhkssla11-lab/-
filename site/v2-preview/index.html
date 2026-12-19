@@ -6437,7 +6437,7 @@ const stageLabels = (keys) => (keys || []).map((k) => getStage(k).label).join(" 
 // 그래프 축에 "언제"를 두 줄로 적어요 — 첫 줄은 몇 주차/며칠인지, 둘째 줄은 실제 날짜.
 const mmdd = (d) => (d ? d.slice(5).replace("-", "/") : "");
 const weekTag = (i) => `${i + 1}주차`;
-const weekAxis = (w, i) => `${weekTag(i)}\n${mmdd(w.from)}~${mmdd(w.to)}`;
+const weekAxis = (w, i) => `${w.tag || weekTag(i)}\n${mmdd(w.from)}~${mmdd(w.to)}`;
 const dayAxis = (r) => `${mmdd(r.date)}\n(${r.dow})`;
 const periodAxis = (isMonth, r, i) => (isMonth ? weekAxis(r, i) : dayAxis(r));
 
@@ -14336,6 +14336,23 @@ function groupWeeks(recs) {
     key: k,
   }));
 }
+// 보고서(월간) 주차 — 주간 보고와 같은 "금요일 ~ 목요일" 주로 묶어요 (그 주 목요일이 속한 달의 주차).
+// 달 안의 날만 들어가니 첫 주 · 끝 주는 짧을 수 있어요 (예: 12월 1주차 = 12/01 ~ 12/03).
+// 달 끝이 다음 달 1주차에 걸리면 그 조각은 "1월 1주차"처럼 달 이름을 붙여요.
+function groupReportWeeks(recs) {
+  const m = new Map();
+  recs.forEach((r) => {
+    const k = thursdayOf(r.date);
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(r);
+  });
+  const ym = recs.length ? recs[0].date.slice(0, 7) : "";
+  return Array.from(m.entries()).map(([k, rows]) => {
+    const w = weekOfDate(rows[0].date);
+    const tag = !w ? "" : w.ym === ym ? `${w.n}주차` : w.label;
+    return { ...rollupDays(rows, tag), key: rows[0].date, tag };
+  });
+}
 // 월 단위로 묶어요
 function groupMonths(recs) {
   const m = new Map();
@@ -15234,7 +15251,7 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
   const byMajor = groupDowns(dtRows, (r) => r.major);
   const byDetail = groupDowns(dtRows, (r) => r.detail);
   const byEq = groupDowns(dtRows, (r) => r.eqId);
-  const weeks = groupWeeks(recs);
+  const weeks = groupReportWeeks(recs); // 주간 보고와 같은 금 ~ 목 주차
   const label = cx.label || (isMonth ? from.slice(0, 7) : `${from} ~ ${to}`);
   // 재고 — 요약 장표(총 재고 · 공정별 · 업체별)와 재고 현황 장표가 같은 계산을 써요.
   const stockRpt = stockSrc && stockSrc.lots ? buildStockReport(isMonth, from, to, weeks, stockSrc, label) : null;
@@ -15527,7 +15544,7 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
       head: ["구분", "계획(톤)", "투입(톤)", "달성율", "비가동", "시간가동율", "성능가동율", "설비종합효율"],
       colRatio: [0.22, 0.11, 0.11, 0.11, 0.12, 0.11, 0.11, 0.11],
       rows: src.slice(0, 13).map((r, i) => [
-        isMonth ? `${weekTag(i)} ${mmdd(r.from)}~${mmdd(r.to)}` : `${mmdd(r.date)} (${r.dow})`,
+        isMonth ? `${r.tag || weekTag(i)} ${mmdd(r.from)}~${mmdd(r.to)}` : `${mmdd(r.date)} (${r.dow})`,
         fmtTon(r.planKg), fmtTon(r.inputKg), fmtPct(r.achieve),
         r.dtMin > 0 ? fmtMin(r.dtMin) : "-", fmtPct(r.utilTime), fmtPct(r.utilPerf), fmtPct(r.utilAll),
       ]),
@@ -15579,8 +15596,9 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
   const pts = [{ date: open, label: "기초" }];
   if (isMonth) {
     weeks.forEach((w, i) => {
-      const d = addDaysStr(w.key, 6) < end ? addDaysStr(w.key, 6) : end;
-      if (d >= from && !pts.some((p) => p.date === d)) pts.push({ date: d, label: `${weekTag(i)}\n~${mmdd(d)}` });
+      const wEnd = w.to || addDaysStr(w.key, 6);
+      const d = wEnd < end ? wEnd : end;
+      if (d >= from && !pts.some((p) => p.date === d)) pts.push({ date: d, label: `${w.tag || weekTag(i)}\n~${mmdd(d)}` });
     });
   } else {
     dateRange(from, end).forEach((d) => pts.push({ date: d, label: `${mmdd(d)}\n(${dowOf(d)})` }));

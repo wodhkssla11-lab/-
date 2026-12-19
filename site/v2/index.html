@@ -1102,6 +1102,27 @@
 
   /* ---------- 생산실적 ---------- */
   .ivs-run-inputs { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+  /* 공회전 회수 — 투입 없이 앞 실적에 이어 배출만 받는 교대 */
+  .ivs-run-inputs-acts { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .ivs-btn.ivs-idle-btn.on { background: color-mix(in srgb, #7C3AED 14%, var(--surface)); border-color: #7C3AED; color: #7C3AED; }
+  .ivs-idle-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650;
+    font-family: inherit; white-space: nowrap; vertical-align: 1px;
+    background: color-mix(in srgb, #7C3AED 13%, transparent); color: #7C3AED; }
+  .ivs-root[data-theme="dark"] .ivs-idle-tag, .ivs-root[data-theme="dark"] .ivs-btn.ivs-idle-btn.on { color: #C4B5FD; }
+  .ivs-idle-note { font-size: 11px; color: #7C3AED; white-space: nowrap; font-weight: 500; }
+  .ivs-root[data-theme="dark"] .ivs-idle-note { color: #C4B5FD; }
+  .ivs-idle-link { white-space: nowrap; }
+  .ivs-idle-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+  .ivs-idle-card { display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer; font: inherit;
+    padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); min-width: 0; }
+  .ivs-idle-card:hover { border-color: color-mix(in srgb, var(--c) 55%, var(--border)); }
+  .ivs-idle-card.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; background: color-mix(in srgb, var(--c) 8%, var(--surface)); }
+  .ivs-idle-card-top { display: flex; align-items: center; gap: 7px; font-size: 13px; flex-wrap: wrap; }
+  .ivs-idle-radio { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--border-strong, var(--text-faint));
+    display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .ivs-idle-card.on .ivs-idle-radio { background: var(--c); border-color: var(--c); color: #fff; }
+  .ivs-idle-card-sub { font-size: 12px; color: var(--text-dim); }
+  .ivs-idle-card-lots { font-size: 11.5px; color: var(--text-faint); font-family: ui-monospace, "SF Mono", Menlo, monospace; line-height: 1.45; }
   .ivs-chiprow { display: flex; flex-wrap: wrap; gap: 7px; }
   .ivs-lotchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
     background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
@@ -1860,6 +1881,7 @@
     .ivs-qrbar { align-items: stretch; }
     .ivs-qrbar-actions { justify-content: space-between; }
     .ivs-column { min-width: 62px; }
+    .ivs-columns { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; } /* 날이 많으면 차트 안에서만 옆으로 밀어요 (화면 전체가 밀리지 않게) */
   }
   /* ============================================================
      디자인 샘플 B (frontend-design) — 재료에서 가져온 색
@@ -8318,10 +8340,12 @@ function runIoRows(runs, lots) {
       const n = Math.max(gi.length, go.length, 1);
       const label = `${r.processLabel || proc.label || r.process || "-"}${r.rework ? " (재작업)" : ""}`;
       const noOut = proc.mode === "produce" && go.length === 0; // 투입만 등록 (배출 없음)
+      const idleTxt = r.idle ? `${mmdd(r.fromRunDate)} ${SHIFT_LABEL[r.fromRunShift] || ""} 투입분에 이어 회수` : "";
       for (let i = 0; i < n; i++) {
         // Lot 번호는 이어지는 연번을 묶어 짧게 (EC-CP-261125-25, 27~29)
         out.push({ date: r.date, runId: r.id, first: i === 0, process: label, shift: r.shift, crew: r.crew,
-          inVendor: gi[i] ? gi[i].vendor : "", inItem: gi[i] ? gi[i].item : "", inCat: gi[i] ? gi[i].cat : "", inKg: gi[i] ? gi[i].kg : null,
+          inVendor: gi[i] ? gi[i].vendor : "", inItem: gi[i] ? gi[i].item : (idleTxt && i === 0 ? idleTxt : ""),
+          inCat: gi[i] ? gi[i].cat : (idleTxt && i === 0 ? idleTxt : ""), inKg: gi[i] ? gi[i].kg : (idleTxt && i === 0 ? 0 : null),
           inLots: gi[i] ? compressLotNos(gi[i].nos) : [],
           outVendor: go[i] ? go[i].vendor : "", outItem: go[i] ? go[i].item : (noOut && i === 0 ? "배출 없음" : ""),
           outCat: go[i] ? go[i].label : (noOut && i === 0 ? "배출 없음" : ""), outKg: go[i] ? go[i].kg : null,
@@ -8343,10 +8367,24 @@ function runIoRows(runs, lots) {
 // 한 실적에 여러 업체 · 품목을 섞어 넣었으면, 배출을 투입 중량 비율로 나눠 각자에게 돌려요
 // (그래야 업체별 · 품목별 숫자를 더하면 전체와 딱 맞습니다).
 const RECOVERY_KINDS = ["bm", "cu", "al"];
+// 공회전 회수 — 투입 없이 앞 실적(예: 주간에 넣은 Lot)에 이어 배출만 받은 실적 (run.idle · run.fromRunId).
+// 회수율은 투입한 그 실적에 합쳐서 봐요. 같은 범위에 그 실적이 없으면 공회전 실적 날짜에 투입 0으로 따로 둡니다.
+function idleRootRun(run, runs) {
+  let r = run, n = 0;
+  while (r && r.idle && r.fromRunId && n < 20) { const id = r.fromRunId; r = (runs || []).find((x) => x.id === id); n += 1; }
+  return r && !r.idle ? r : null;
+}
+function idleKidsByRoot(runs) {
+  const m = new Map();
+  (runs || []).forEach((r) => { if (r.idle && r.fromRunId) m.set(r.fromRunId, [...(m.get(r.fromRunId) || []), r]); });
+  return m;
+}
 function recoveryRecords(runs, lots, opts) {
   const withFlow = !!(opts && opts.all);
   const byId = new Map((lots || []).map((l) => [l.id, l]));
   const recs = [], cd = [];
+  const runIds = new Set((runs || []).map((r) => r.id));
+  const idleKids = idleKidsByRoot(runs);
   (runs || []).forEach((r) => {
     const proc = processByKey[r.process] || {};
     if (r.process === "cdout") {
@@ -8355,15 +8393,19 @@ function recoveryRecords(runs, lots, opts) {
       return;
     }
     if (proc.mode !== "produce" && !(withFlow && proc.mode === "split")) return;
-    const ins = (r.inputs || []).filter((x) => (Number(x.qtyKg) || 0) > 0);
+    const idle = !!r.idle;
+    if (idle && runIds.has(r.fromRunId)) return; // 투입한 실적에 합쳐서 셉니다
+    // 공회전 회수인데 투입한 실적이 범위 밖이면 — 투입 0, 이어 붙인 투입 Lot 비율대로 배출을 나눠요
+    const ins = ((idle ? r.srcInputs : r.inputs) || []).filter((x) => (Number(x.qtyKg) || 0) > 0);
     const inKg = ins.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0);
     if (inKg <= 0) return;
     // 재투입으로 돌려보낸 양은 투입에서 빼요 — 다시 넣는 실적에서 셉니다.
-    const reScale = Math.max(0, inKg - runReKg(r)) / inKg;
-    if (reScale <= 0) return;
+    const reScale = idle ? 0 : Math.max(0, inKg - runReKg(r)) / inKg;
+    if (!idle && reScale <= 0) return;
     const outBy = { cell: 0, bm: 0, cu: 0, al: 0 };
+    const addOuts = (x) => (x.outputs || []).forEach((o) => { if (RECOVERY_KINDS.includes(o.kind)) outBy[o.kind] += Number(o.qtyKg) || 0; });
     if (proc.mode === "split") outBy.cell = (r.outputs || []).reduce((a, o) => a + (Number(o.qtyKg) || 0), 0);
-    else (r.outputs || []).forEach((o) => { if (RECOVERY_KINDS.includes(o.kind)) outBy[o.kind] += Number(o.qtyKg) || 0; });
+    else { addOuts(r); if (!idle) (idleKids.get(r.id) || []).forEach(addOuts); } // 이어 붙인 공회전 회수까지
     const groups = new Map();
     ins.forEach((x) => {
       const l = byId.get(x.lotId) || {};
@@ -8886,9 +8928,12 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
   const dtMin = dayDowns.reduce((a, d) => a + (Number(d.min) || 0), 0);
   // 회수율은 "넣어서 뽑아낸" 공정만 셉니다. 단계만 옮기는 공정(전기방전 등)과 응축액 출고를 섞으면
   // 분모·분자가 어긋나 엉뚱한 숫자가 나와요.
-  const madeRuns = dayRuns.filter((r) => (Number(r.inputKg) || 0) > 0 && (r.outputs || []).length > 0);
+  // 같은 날 이어 붙인 공회전 회수는 투입한 실적의 배출에 합쳐서 봐요.
+  const dayIdle = idleKidsByRoot(dayRuns);
+  const outWithIdle = (r) => runOutKg(r) + (dayIdle.get(r.id) || []).reduce((a, k) => a + runOutKg(k), 0);
+  const madeRuns = dayRuns.filter((r) => (Number(r.inputKg) || 0) > 0 && outWithIdle(r) > 0);
   const madeIn = madeRuns.reduce((a, r) => a + (Number(r.inputKg) || 0), 0);
-  const madeOut = madeRuns.reduce((a, r) => a + runOutKg(r), 0);
+  const madeOut = madeRuns.reduce((a, r) => a + outWithIdle(r), 0);
   const rate = madeIn > 0 ? ((madeOut / madeIn) * 100).toFixed(1) : "-";
   const crews = Array.from(new Set(dayRuns.map((r) => r.crew).filter(Boolean))).join(" · ") || "-";
   const d = new Date(`${date}T00:00:00`);
@@ -8930,9 +8975,11 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
     // 단계만 옮기는 공정(전기방전 · 해체)은 따로 나오는 Lot이 없어요 — 넣은 Lot이 그대로 다음 단계로 갑니다.
     const outs = (r.outputs || []).length > 0 ? r.outputs : (proc.mode === "move" && proc.to ? ins.map((x) => ({ ...x, stage: proc.to })) : []);
     const oKg = runOutKg(r);
-    const rr = Number(r.inputKg) > 0 && (r.outputs || []).length > 0 ? ` · 회수율 ${((oKg / Number(r.inputKg)) * 100).toFixed(1)}%` : "";
+    const oKg2 = outWithIdle(r);
+    const rr = Number(r.inputKg) > 0 && oKg2 > 0 ? ` · 회수율 ${((oKg2 / Number(r.inputKg)) * 100).toFixed(1)}%${oKg2 > oKg ? " (이어서 회수한 양 포함)" : ""}` : "";
     const head = `<tr class="grp"><td colspan="9">${esc(SHIFT_LABEL[r.shift] || r.shift || "-")} · ${esc(r.crew || "-")}조 · `
       + `<b>${esc(r.processLabel || proc.label || r.process || "-")}</b>${r.rework ? " <b>(재작업)</b>" : ""}`
+      + `${r.idle ? ` · ${esc(mmdd(r.fromRunDate))} ${esc(SHIFT_LABEL[r.fromRunShift] || "")} 투입분에 이어 회수 (투입 0 Kg)` : ""}`
       + `${r.workers ? ` · 인원 ${esc(r.workers)}명` : ""}${rr}${proc.mode === "produce" && (r.outputs || []).length === 0 ? " · <b>배출 없음</b>" : ""}${r.note ? ` · ${esc(r.note)}` : ""}</td></tr>`;
     const gi = groupSide(ins), go = groupSide(outs);
     const n = Math.max(gi.length, go.length, 1);
@@ -10681,8 +10728,15 @@ function InventorySystem() {
     const proc = processByKey[draft.process];
     if (!proc) { showToast("공정을 골라주세요.", "error"); return; }
     const date = draft.date;
-    const inputLots = lots.filter((l) => draft.inputIds.includes(l.id) && !l.closed);
-    if (proc.mode !== "cdout" && inputLots.length === 0) { showToast("이전 공정 Lot을 골라주세요.", "error"); return; }
+    // 공회전 회수 — 투입 없이 앞 실적(예: 주간에 넣은 Lot)에 이어 배출만 받은 교대. 이어 붙인 실적의 투입 Lot을 부모로 삼아요.
+    const idleFrom = proc.mode === "produce" && draft.idleFrom ? idleRootRun(runs.find((r) => r.id === draft.idleFrom), runs) : null;
+    if (proc.mode === "produce" && draft.idleFrom && !idleFrom) { showToast("이어서 회수할 실적을 찾을 수 없어요. 다시 골라주세요.", "error"); return; }
+    if (idleFrom && idleFrom.process !== proc.key) { showToast(`${proc.label} 실적에만 이어 붙일 수 있어요.`, "error"); return; }
+    const inputLots = idleFrom ? [] : lots.filter((l) => draft.inputIds.includes(l.id) && !l.closed);
+    if (!idleFrom && proc.mode !== "cdout" && inputLots.length === 0) { showToast("이전 공정 Lot을 골라주세요.", "error"); return; }
+    const idleSrc = idleFrom ? (idleFrom.inputs || []).map((i) => lots.find((l) => l.id === i.lotId)
+      || { id: i.lotId, lotNo: i.lotNo, code: i.code, name: i.name, categoryId: i.categoryId, vendor: i.vendor || idleFrom.vendor }) : [];
+    const srcLots = idleFrom ? idleSrc : inputLots; // 생산 Lot의 부모 · 거래처 · 품목을 따올 Lot
     // 일부 투입 — 파쇄 · 열분해에서 Lot 한 개를 주간 · 야간에 나눠 넣을 때. 비워두면 전량이에요.
     // 적은 양만큼만 투입되고 Lot은 남은 양으로 그 대기 칸에 그대로 남아 다음 교대에서 이어 넣어요.
     const usedQty = new Map();
@@ -10716,9 +10770,9 @@ function InventorySystem() {
       usedLotNos.add(t);
       return t;
     };
-    const base = inputLots[0] || {};
+    const base = srcLots[0] || {};
     // 업체를 따로 고르지 않았으면 투입 Lot의 거래처·출고지를 그대로 물려받아요.
-    const vendor = draft.vendor || base.vendor || "";
+    const vendor = draft.vendor || base.vendor || (idleFrom ? idleFrom.vendor || "" : "");
     const changedVendor = !!draft.vendor && draft.vendor !== (base.vendor || "");
     const vendorLoc = (master.vendors || []).find((v) => v.name === vendor);
     const shipLoc = changedVendor && vendorLoc ? vendorLoc.loc : (base.shipLoc || (vendorLoc ? vendorLoc.loc : ""));
@@ -10742,8 +10796,8 @@ function InventorySystem() {
         lastMove: date,
         origin: "production", // 밖에서 사온 게 아니라 우리 공정에서 나온 Lot
         runId, process: proc.key,
-        parentLotIds: inputLots.map((l) => l.id),
-        parentLotNos: inputLots.map((l) => l.lotNo),
+        parentLotIds: srcLots.map((l) => l.id),
+        parentLotNos: srcLots.map((l) => l.lotNo),
         ...(note ? { note } : {}), // 산출 줄에 적은 비고 — 재고현황 비고로 보여요
         prodShift: outShift || draft.shift || "day", // 배출 교대 (주간에 넣고 야간에 나온 톤백 등)
       };
@@ -10790,9 +10844,11 @@ function InventorySystem() {
       // 산출이 없어도 등록해요 (투입만 등록) — 설비 문제 등으로 아직 안 나왔으면 투입만 기록하고,
       // 나오면 원장의 ✎(실적 수정)에서 산출을 넣어요.
       // BM 줄은 넣은 품목에 따라 카테고리가 정해져요 (bmOutCatId — 블랙매스 / 셀 분말 / 혼합 분말).
-      const bmCat = categoryById[bmOutCatId(inputLots)];
+      const bmCat = categoryById[bmOutCatId(srcLots)];
+      if (idleFrom && rows.filter((r) => r.k.key !== "re").length === 0) { showToast("회수량을 넣어주세요.", "error"); return; }
       for (const r of rows) {
         if (r.k.key === "re") {
+          if (idleFrom) continue; // 공회전 회수에는 재투입이 없어요 (넣은 게 없으니까요)
           // 재투입 — 원래 Lot 품목 그대로, 그 Lot이 있던 대기 단계로 돌아가요.
           const src = inputLots.find((l) => l.id === r.srcLotId) || inputLots[0];
           if (!src) { showToast("재투입할 원래 Lot을 골라주세요.", "error"); return; }
@@ -10869,7 +10925,12 @@ function InventorySystem() {
       process: proc.key, processLabel: proc.label, route: proc.route, vendor,
       note: draft.note || "",
       // 재작업 — 이미 거친 공정을 다시 태운 투입이에요 (재파쇄 · 재선별 · 재건조). 양품율 계산에 들어갑니다.
-      rework: !!draft.rework,
+      rework: idleFrom ? false : !!draft.rework,
+      // 공회전 회수 — 투입 0, 이어 붙인 실적(투입한 실적)과 그 투입 Lot을 적어 둬요 (회수율은 그 실적에 합쳐서 봐요).
+      ...(idleFrom ? { idle: true, fromRunId: idleFrom.id, fromRunDate: idleFrom.date, fromRunShift: idleFrom.shift,
+        srcInputs: idleSrc.map((l) => ({ lotId: l.id, lotNo: l.lotNo, code: l.code || "", name: l.name || "",
+          categoryId: l.categoryId || "", vendor: l.vendor || "",
+          qtyKg: Number(((idleFrom.inputs || []).find((i) => i.lotId === l.id) || {}).qtyKg) || 0 })) } : {}),
       inputs: inputLots.map((l) => ({ lotId: l.id, lotNo: l.lotNo, code: l.code, name: l.name, stage: l.stage, qtyKg: useQ(l),
         ...(partialLots.has(l.id) ? { partial: true, lotQtyBefore: Number(l.qtyKg) || 0 } : {}) })),
       // 재투입으로 돌려보낸 양은 투입에서 빼요 (다시 넣을 때 그 실적에서 셉니다).
@@ -10885,7 +10946,9 @@ function InventorySystem() {
     setLots(nextLots); setMoves(nextMoves); setRuns(nextRuns);
     await writeAll({ lots: nextLots, moves: nextMoves, settings, master, mes, runs: nextRuns, downs });
     showToast(
-      proc.mode === "cdout"
+      idleFrom
+        ? `${proc.label} 회수 ${created.length}건 (${fmtKg(created.reduce((a, o) => a + (Number(o.qtyKg) || 0), 0))})을 등록했어요 — ${mmdd(idleFrom.date)} ${SHIFT_LABEL[idleFrom.shift] || ""} 실적에 이어 붙였어요`
+        : proc.mode === "cdout"
         ? `응축액 출고 ${fmtKg(created[0].qtyKg)}를 ${date}자로 기록했어요`
         : proc.mode === "move"
         ? `${proc.label} 실적을 등록했어요 — Lot ${inputLots.length}건이 ${getStage(proc.to).label}로 넘어갔어요`
@@ -10900,6 +10963,8 @@ function InventorySystem() {
     if (!canEdit) return;
     const run = runs.find((r) => r.id === runId);
     if (!run) return;
+    const idleKid = runs.find((r) => r.idle && r.fromRunId === runId);
+    if (idleKid) { showToast(`이 실적에 이어서 회수한 실적이 있어요 (${idleKid.date} ${SHIFT_LABEL[idleKid.shift] || ""}). 그 실적을 먼저 취소하세요.`, "error"); return; }
     const madeIds = new Set((run.outputs || []).map((o) => o.lotId));
     // 일부만 넣은 Lot — 남은 양을 그 뒤 다른 실적에서 다 넣었으면(닫힘) 되돌릴 자리가 없어요.
     const partIn = new Map((run.inputs || []).filter((i) => i.partial).map((i) => [i.lotId, i]));
@@ -10928,7 +10993,7 @@ function InventorySystem() {
     const nextRuns = runs.filter((r) => r.id !== runId);
     setLots(nextLots); setMoves(nextMoves); setRuns(nextRuns);
     await writeAll({ lots: nextLots, moves: nextMoves, settings, master, mes, runs: nextRuns, downs });
-    showToast("생산실적을 취소하고 투입 Lot을 되돌렸어요.", "success");
+    showToast(run.idle ? "회수 실적을 취소하고 만든 생산 Lot을 지웠어요." : "생산실적을 취소하고 투입 Lot을 되돌렸어요.", "success");
   };
 
   // 생산실적 수정 — 빠뜨린 투입 Lot · 산출(톤백)을 나중에 더하거나, 작업일 · 교대 · 인원 · 회수량을 고쳐요.
@@ -10947,8 +11012,8 @@ function InventorySystem() {
 
     // ---- 투입 Lot ----
     const oldIn = (run.inputs || []).map((i) => i.lotId);
-    const newIn = proc.mode === "cdout" ? [] : Array.from(new Set(ed.inputIds || oldIn));
-    if (proc.mode !== "cdout" && newIn.length === 0) { showToast("투입 Lot은 한 건 이상 있어야 해요.", "error"); return false; }
+    const newIn = proc.mode === "cdout" || run.idle ? [] : Array.from(new Set(ed.inputIds || oldIn));
+    if (proc.mode !== "cdout" && !run.idle && newIn.length === 0) { showToast("투입 Lot은 한 건 이상 있어야 해요.", "error"); return false; }
     const removedIn = oldIn.filter((id) => !newIn.includes(id));
     const addedIn = newIn.filter((id) => !oldIn.includes(id));
     for (const id of addedIn) {
@@ -10973,7 +11038,9 @@ function InventorySystem() {
     // 이미 넣어 둔 Lot은 실적에 적힌 양(일부 투입이면 그 양), 새로 더한 Lot은 전량
     const oldInQty = new Map((run.inputs || []).map((i) => [i.lotId, Number(i.qtyKg) || 0]));
     const inputKg = inLots.reduce((a, l) => a + (oldInQty.has(l.id) ? oldInQty.get(l.id) : (Number(l.qtyKg) || 0)), 0);
-    const base = inLots[0] || {};
+    // 공회전 회수는 투입이 없으니, 이어 붙인 실적의 투입 Lot에서 품목 · 거래처 · 부모를 따와요.
+    const srcLots = run.idle ? (run.srcInputs || []).map((i) => lotById.get(i.lotId) || { id: i.lotId, lotNo: i.lotNo, categoryId: i.categoryId, vendor: i.vendor }) : inLots;
+    const base = srcLots[0] || {};
 
     // ---- 산출 (생산 Lot) ----
     const usedNos = new Set(lots.map((l) => l.lotNo));
@@ -11017,6 +11084,7 @@ function InventorySystem() {
       if (usedNos.has(lotNo)) { showToast(`이미 쓰고 있는 생산 Lot 번호예요 — ${lotNo}`, "error"); return false; }
       usedNos.add(lotNo);
       if (k.key === "re") {
+        if (run.idle) continue; // 공회전 회수에는 재투입이 없어요
         const src = inLots.find((l) => l.id === o.srcLotId) || inLots[0];
         if (!src) { showToast("재투입할 원래 Lot을 골라주세요.", "error"); return false; }
         // 원래 Lot이 투입 전에 있던 단계로 (이미 닫힌 Lot이면 실적에 적어둔 단계)
@@ -11028,7 +11096,7 @@ function InventorySystem() {
         newOutLots.push({ ...reLot, kind: "re" });
         continue;
       }
-      const outCat = categoryById[k.key === "bm" && inLots.length ? bmOutCatId(inLots) : k.categoryId] || categoryById[k.categoryId];
+      const outCat = categoryById[k.key === "bm" && srcLots.length ? bmOutCatId(srcLots) : k.categoryId] || categoryById[k.categoryId];
       const catId = outCat ? outCat.id : k.categoryId;
       const mixed = isMixedCat(catId) || MIXED_KINDS.includes(k.key);
       newOutLots.push({
@@ -11042,10 +11110,10 @@ function InventorySystem() {
         prodShift: o.shift || ed.shift || run.shift || "day",
       });
     }
-    if (proc.mode !== "move" && proc.mode !== "produce" && keep.length + newOutLots.length === 0) {
+    if ((run.idle || (proc.mode !== "move" && proc.mode !== "produce")) && keep.length + newOutLots.length === 0) {
       showToast("산출(생산 Lot)은 한 건 이상 있어야 해요. 다 지우려면 실적을 취소하세요.", "error"); return false;
     }
-    const parentIds = inLots.map((l) => l.id), parentNos = inLots.map((l) => l.lotNo);
+    const parentIds = srcLots.map((l) => l.id), parentNos = srcLots.map((l) => l.lotNo);
 
     // ---- Lot 정리 ----
     const keepById = new Map(keep.map((x) => [x.prev.lotId, x]));
@@ -16255,6 +16323,27 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const [logYm, setLogYm] = useState(() => localDateStr().slice(0, 7));
 
   const proc = processByKey[form.process] || FLOW_PROCESSES[0];
+  const chosen = useMemo(() => lots.filter((l) => form.inputIds.includes(l.id)), [lots, form.inputIds]);
+  // 공회전 회수 — 투입 없이 앞 교대에 넣은 Lot에서 계속 나온 배출만 받아요 (예: 주간 투입 → 야간 공회전).
+  // 작업일과 그 앞 사흘 안의 파쇄 · 열분해 실적(투입한 실적) 가운데 하나에 이어 붙여요.
+  const idleOn = !!form.idleMode;
+  const idleCands = useMemo(() => {
+    if (!idleOn) return [];
+    const from = shiftDay(form.date, -3);
+    return (runs || []).filter((r) => !r.idle && (processByKey[r.process] || {}).mode === "produce"
+      && (r.inputs || []).length > 0 && r.date >= from && r.date <= form.date)
+      .sort((a, b) => b.date.localeCompare(a.date) || ((b.shift === "night") - (a.shift === "night")))
+      .slice(0, 8);
+  }, [idleOn, runs, form.date]);
+  const idleRun = idleOn ? (runs || []).find((r) => r.id === form.idleFrom) || null : null;
+  const idleSrc = useMemo(() => (idleRun ? (idleRun.inputs || []).map((i) => lots.find((l) => l.id === i.lotId) || { ...i, id: i.lotId }) : []), [idleRun, lots]);
+  const srcLots = idleOn ? idleSrc : chosen; // 생산 Lot의 품목 · 거래처 · 번호를 따올 Lot
+  const setIdle = (on) => { setOverride(false); setForm((f) => ({ ...f, idleMode: on, idleFrom: null, inputIds: [], inputQty: {}, rework: null,
+    outRows: on ? (f.outRows || []).filter((o) => o.kind !== "re") : f.outRows })); };
+  const pickIdle = (r) => setForm((f) => ({ ...f, idleFrom: r.id,
+    process: r.process, outRows: f.process === r.process ? (f.outRows || []).filter((o) => o.kind !== "re") : outRowsFor(r.process),
+    // 같은 날 주간 실적에 이어 붙이면 보통 야간이에요
+    ...(r.date === f.date && r.shift === "day" && f.shift === "day" ? { shift: "night", crewPick: null } : {}) }));
   // 저장 눌렀을 때 실제로 붙을 Lot 번호를 미리 그대로 계산해 보여줘요 (규칙은 저장 쪽과 같습니다).
   // 자동 생산 Lot 번호 미리보기 — 저장할 때(autoLotNo)와 같은 규칙: 이미 있는 Lot 번호와 앞 줄 번호는 건너뛰어요.
   // 칸을 누르면 이 번호가 채워져서, 날짜(예: 261120 → 261124)처럼 필요한 부분만 고칠 수 있어요.
@@ -16277,7 +16366,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const lotPartsOf = (o, i) => {
     const k = outputKindByKey[o.kind];
     if (!k) return null;
-    const ins = lots.filter((l) => form.inputIds.includes(l.id));
+    const ins = srcLots;
     const b = ins[0] || {};
     const catId = k.key === "bm" && ins.length > 0 ? bmOutCatId(ins) : k.categoryId;
     const rv = o.vendor || "";
@@ -16315,7 +16404,6 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   // 그 날 그 교대의 담당 조 — 교대표(패턴)대로 먼저 채우고, 대근 · 특근이면 직접 바꿔요 (form.crewPick).
   const autoCrew = shiftCrews(form.date, mes.shiftAnchor)[form.shift];
   const crew = form.crewPick || autoCrew;
-  const chosen = useMemo(() => lots.filter((l) => form.inputIds.includes(l.id)), [lots, form.inputIds]);
   // 고른 Lot 중 이 공정의 이전 공정이 아닌 것 — 있으면 한 번 더 확인을 받아요.
   const mismatch = useMemo(() => chosen.filter((l) => !proc.from.includes(l.stage)), [chosen, proc]);
   // 일부 투입 — 파쇄 · 열분해에서만. 비우면 전량, 적으면 그만큼만 넣고 나머지는 대기 칸에 남아요.
@@ -16359,6 +16447,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const viewRuns = useMemo(
     () => (procFilter === "all" ? monthRuns : monthRuns.filter((r) => (r.process || "crush") === procFilter)),
     [monthRuns, procFilter]);
+  const idleKids = useMemo(() => idleKidsByRoot(runs), [runs]); // 실적마다 이어 붙인 공회전 회수
   const months = useMemo(() => {
     const set = new Set(runs.map((r) => r.date.slice(0, 7)));
     set.add(today.slice(0, 7));
@@ -16487,7 +16576,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   }, [inputKey]);
 
   // 실제로 만들어질 품목 — 열분해처럼 품목을 그대로 들고 가는 공정이면 투입 Lot 것을 씁니다.
-  const outCatOf = (k) => categoryById[k.key === "bm" && chosen.length > 0 ? bmOutCatId(chosen) : k.categoryId] || categoryById[k.categoryId];
+  const outCatOf = (k) => categoryById[k.key === "bm" && srcLots.length > 0 ? bmOutCatId(srcLots) : k.categoryId] || categoryById[k.categoryId];
   const outCodeOf = (k) => (outCatOf(k) || {}).code || k.code;
   const outNameOf = (k) => autoItemName((outCatOf(k) || {}).id || k.categoryId);
   const outCatIdOf = (k) => (outCatOf(k) || {}).id || k.categoryId;
@@ -16521,14 +16610,15 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const reworkHint = chosen.filter((l) => l.stage === "usable" || l.process === proc.key);
   const reworkOn = form.rework == null ? reworkHint.length > 0 : !!form.rework;
 
-  const canSubmit = chosen.length > 0 && (proc.mode === "move" || proc.mode === "produce" || outSum > 0 || reSum > 0);
-  const inputOnly = proc.mode === "produce" && chosen.length > 0 && outSum <= 0 && reSum <= 0; // 투입만 등록
+  const canSubmit = idleOn ? (!!idleRun && proc.mode === "produce" && outSum > 0)
+    : chosen.length > 0 && (proc.mode === "move" || proc.mode === "produce" || outSum > 0 || reSum > 0);
+  const inputOnly = !idleOn && proc.mode === "produce" && chosen.length > 0 && outSum <= 0 && reSum <= 0; // 투입만 등록
   const doSubmit = async () => {
-    const { crewPick, ...rest } = form;
-    await onSave({ ...rest, crew, rework: reworkOn });
+    const { crewPick, idleMode, ...rest } = form;
+    await onSave({ ...rest, idleFrom: idleOn && idleRun ? idleRun.id : null, crew, rework: idleOn ? false : reworkOn });
     setOverride(false);
     setForm((f) => ({ ...f, note: "", inputIds: [], inputQty: {}, cellKg: "", cellLotNo: "", cellName: "", storageId: "",
-      outRows: outRowsFor(f.process), rework: null }));
+      outRows: outRowsFor(f.process), rework: null, idleMode: false, idleFrom: null }));
   };
   const submit = async () => {
     // 재작업은 원래 순서를 거스르는 게 당연하니, 출하대기에서 다시 태우는 Lot 은 확인창을 건너뛰어요.
@@ -16640,14 +16730,48 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           <div className="ivs-run-inputs">
             <div className="ivs-card-head-row" style=${{ marginBottom: 8 }}>
               <div className="ivs-chart-label" style=${{ marginBottom: 0 }}>
+                ${idleOn ? html`① 이어서 회수할 실적 고르기 — 투입 0 Kg` : html`
                 ① 이전 Lot 고르기 — ${chosen.length}건 · ${fmtKg(inputKg)}
-                ${canPartial && chosen.length ? html`<span className="ivs-section-hint" style=${{ marginLeft: 8 }}>Lot 하나를 주간 · 야간에 나눠 넣으면 "투입"에 이번 교대 양을 적어요 (비우면 전량)</span>` : null}
+                ${canPartial && chosen.length ? html`<span className="ivs-section-hint" style=${{ marginLeft: 8 }}>Lot 하나를 주간 · 야간에 나눠 넣으면 "투입"에 이번 교대 양을 적어요 (비우면 전량)</span>` : null}`}
               </div>
-              <button className="ivs-btn ivs-btn-sm" onClick=${() => setPickOpen(true)}>
-                <${Search} size=${12} /> 이전 lot 조회
-              </button>
+              <span className="ivs-run-inputs-acts">
+                ${idleOn ? null : html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setPickOpen(true)}>
+                  <${Search} size=${12} /> 이전 lot 조회
+                </button>`}
+                <button type="button" className=${`ivs-btn ivs-btn-sm ivs-idle-btn ${idleOn ? "on" : ""}`} onClick=${() => setIdle(!idleOn)}
+                  title="앞 교대에 넣은 Lot이 다 끝나 회수만 한 경우 — 투입 없이 배출만 등록해요">
+                  <${Icon} name=${idleOn ? "x" : "refresh-cw"} size=${12} /> ${idleOn ? "회수만 등록 취소" : "회수만 등록"}
+                </button>
+              </span>
             </div>
-            ${chosen.length === 0 ? html`
+            ${idleOn ? html`
+              ${idleCands.length === 0 ? html`
+                <div className="ivs-prod-empty">${mmdd(shiftDay(form.date, -3))} ~ ${mmdd(form.date)} 사이에 이어 붙일 파쇄 · 열분해 실적이 없어요. 작업일을 확인하세요.</div>
+              ` : html`
+                <div className="ivs-idle-list">
+                  ${idleCands.map((r) => {
+                    const rp = processByKey[r.process] || {};
+                    const on = form.idleFrom === r.id;
+                    const oKg = runOutKg(r);
+                    return html`<button type="button" key=${r.id} className=${`ivs-idle-card ${on ? "on" : ""}`}
+                      style=${{ "--c": procColor(rp) }} onClick=${() => pickIdle(r)}>
+                      <span className="ivs-idle-card-top">
+                        <span className="ivs-idle-radio">${on ? html`<${Icon} name="check" size=${11} />` : null}</span>
+                        <b>${mmdd(r.date)} ${SHIFT_LABEL[r.shift] || ""}</b>
+                        <span className="ivs-badge" style=${{ "--c": procColor(rp) }}>${rp.label || r.processLabel}</span>
+                        <span className="ivs-dim">${r.crew ? `${r.crew}조` : ""}</span>
+                      </span>
+                      <span className="ivs-idle-card-sub">투입 ${(r.inputs || []).length}건 · ${fmtKg(r.inputKg)} · ${oKg > 0 ? `배출 ${fmtKg(oKg)}` : "배출 없음"}</span>
+                      <span className="ivs-idle-card-lots">${compressLotNos((r.inputs || []).map((i) => i.lotNo)).map((t, j) => html`<span key=${j} className="ivs-nw">${t}${j < compressLotNos((r.inputs || []).map((i) => i.lotNo)).length - 1 ? ", " : ""}</span>`)}</span>
+                    </button>`;
+                  })}
+                </div>
+              `}
+              <div className="ivs-section-hint" style=${{ marginTop: 8 }}>
+                투입은 <b>0 Kg</b>으로 기록되고, 아래 ③에 회수량만 넣어요. 생산 Lot은 고른 실적의 투입 Lot을 이전 Lot으로 이어받고,${" "}
+                회수율은 그 실적과 <b>합쳐서</b> 계산해요 (회수율현황 · 제조일보).
+              </div>
+            ` : chosen.length === 0 ? html`
               <div className="ivs-prod-empty">아직 고른 Lot이 없어요. "이전 lot 조회"를 눌러 대기 중인 Lot을 고르세요.</div>
             ` : html`
               <div className="ivs-chiprow">
@@ -16673,8 +16797,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
             `}
           </div>
 
-          <div className="ivs-chart-label" style=${{ marginTop: 16 }}>② 후속공정 지정</div>
-          <div className="ivs-proctabs">
+          <div className="ivs-chart-label" style=${{ marginTop: 16 }}>② 후속공정 지정${idleOn ? " — 이어 붙인 실적의 공정 그대로" : ""}</div>
+          ${idleOn ? null : html`<div className="ivs-proctabs">
             ${FLOW_PROCESSES.map((pr) => html`
               <button key=${pr.key} type="button"
                 className=${`ivs-proctab ${pr.key === proc.key ? "on" : ""}`}
@@ -16684,7 +16808,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                 <span>${stageLabels(pr.from)} → ${getStage(pr.to).label}</span>
               </button>
             `)}
-          </div>
+          </div>`}
           <div className="ivs-routebar" style=${{ "--c": procColor(proc), marginTop: 0 }}>
             <span className="ivs-routebar-tag">${route.label}</span>
             <span className="ivs-routebar-flow">${route.flow}</span>
@@ -16783,7 +16907,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
             </div>
             <div className="ivs-section-hint" style=${{ marginBottom: 8 }}>
               한 줄이 생산 Lot 한 건이에요. 톤백을 여러 개 뽑았으면 오른쪽 <b>+</b>로 줄을 늘려 한 번에 등록하세요.${" "}
-              거래처를 비우면 투입 Lot 것을 그대로 씁니다${chosen.length ? ` (${chosen[0].vendor || "-"} · ${chosen[0].shipLoc || "-"})` : ""}.
+              거래처를 비우면 투입 Lot 것을 그대로 씁니다${srcLots.length ? ` (${srcLots[0].vendor || "-"} · ${srcLots[0].shipLoc || "-"})` : ""}.
               Cu-chip · Al-chip처럼 섞어서 배출하는 품목은 "${MIXED_VENDOR}"으로 두세요.
               <br />생산 Lot 번호는 <b className="ivs-mono">업체-변화값-품목-YYMMDD-연번</b> 순으로 저절로 붙어요.
               회색 글씨가 그대로 붙을 번호예요. <b>칸을 누르면 그 번호가 채워지니, 날짜(예: 261120 → 261124)처럼 바꿀 부분만 고치세요.</b>
@@ -16802,7 +16926,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                     if (!k) return null;
                     const v = Number(o.qty);
                     const isRe = o.kind === "re";
-                    const r = !isRe && netIn > 0 && Number.isFinite(v) && v > 0 ? (v / netIn) * 100 : null;
+                    const r = !idleOn && !isRe && netIn > 0 && Number.isFinite(v) && v > 0 ? (v / netIn) * 100 : null;
                     const reSrc = isRe ? reSrcOf(o) : null;
                     const first = isRe || (form.outRows || []).findIndex((x) => x.kind === o.kind) === i;
                     const many = (form.outRows || []).filter((x) => x.kind === o.kind).length > 1;
@@ -16840,7 +16964,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                           ${isRe || isMixedCat(outCatIdOf(k)) || o.vendor === MIXED_VENDOR ? html`
                             <span className="ivs-dim">-</span>
                           ` : html`
-                            <input className="ivs-input ivs-input-cell ivs-tag-input" placeholder=${srcTagOf(chosen[0] || {}, master) ? `예: ${srcTagOf(chosen[0] || {}, master)}` : "예: BASF"}
+                            <input className="ivs-input ivs-input-cell ivs-tag-input" placeholder=${srcTagOf(srcLots[0] || {}, master) ? `예: ${srcTagOf(srcLots[0] || {}, master)}` : "예: BASF"}
                               value=${o.srcTag == null ? "" : o.srcTag}
                               onChange=${(e) => setOutRow(o.rid, { srcTag: e.target.value })} />
                           `}
@@ -16900,7 +17024,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                   </tr></tfoot>` : null}
               </table>
             </div>
-            ${canReinput(proc) ? html`
+            ${canReinput(proc) && !idleOn ? html`
               <div className="ivs-re-bar">
                 <button type="button" className="ivs-btn ivs-btn-sm" disabled=${chosen.length === 0} onClick=${addReRow}
                   title=${chosen.length === 0 ? "투입 Lot을 먼저 고르세요" : ""}><${Plus} size=${13} /> 재투입 줄 추가</button>
@@ -16914,11 +17038,15 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           `}
 
           <div className="ivs-bulk-sum" style=${{ marginTop: 12 }}>
-            <span>투입 <b>${fmtKg(inputKg)}</b></span>
+            <span>투입 <b>${idleOn ? fmtKg(0) : fmtKg(inputKg)}</b></span>
             <span>산출 <b>${proc.mode === "move" ? "-" : fmtKg(outSum)}</b></span>
-            ${reSum > 0 ? html`<span>재투입 <b>${fmtKg(reSum)}</b></span>` : null}
-            <span className=${netIn > 0 && outSum > netIn ? "ivs-diff-loss" : "ivs-dim"}>
-              ${proc.mode === "move" ? `${getStage(proc.to).label}로 넘어가요 — 중량은 그대로예요`
+            ${reSum > 0 && !idleOn ? html`<span>재투입 <b>${fmtKg(reSum)}</b></span>` : null}
+            <span className=${!idleOn && netIn > 0 && outSum > netIn ? "ivs-diff-loss" : "ivs-dim"}>
+              ${idleOn ? (!idleRun ? "위에서 이어 붙일 실적을 고르세요"
+                  : outSum <= 0 ? "회수량을 넣으세요"
+                  : (() => { const tot = runOutKg(idleRun) + outSum;
+                      return `${mmdd(idleRun.date)} ${SHIFT_LABEL[idleRun.shift] || ""} 실적과 합친 회수율 ${idleRun.inputKg > 0 ? ((tot / idleRun.inputKg) * 100).toFixed(1) : "-"}% (투입 ${fmtKg(idleRun.inputKg)} · 배출 ${fmtKg(tot)})`; })())
+              : proc.mode === "move" ? `${getStage(proc.to).label}로 넘어가요 — 중량은 그대로예요`
                 : inputKg <= 0 ? "투입 Lot을 고르면 회수율이 계산돼요"
                 : inputOnly ? "산출 없이 등록하면 투입만 기록돼요 (배출 없음) — 나오면 원장의 ✎(실적 수정)에서 산출을 넣으세요"
                 : reSum > inputKg ? "⚠ 재투입이 투입보다 많아요 — 중량을 확인해주세요"
@@ -16926,16 +17054,16 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                 : `총 회수율 ${((outSum / netIn) * 100).toFixed(1)}%${reSum > 0 ? " (재투입 제외)" : ""} · 공정손실 ${fmtKg(netIn - outSum)}`}
             </span>
             <div className="ivs-spacer" />
-            <label className=${`ivs-rework ${reworkOn ? "on" : ""}`}
+            ${idleOn ? null : html`<label className=${`ivs-rework ${reworkOn ? "on" : ""}`}
               title="이미 거친 공정을 다시 태운 투입이면 체크하세요 (재파쇄 · 재선별 · 재건조). 가동율 현황의 양품율 = 100 − 재작업율 로 들어갑니다.">
               <input type="checkbox" checked=${reworkOn}
                 onChange=${(e) => setForm({ ...form, rework: e.target.checked })} />
               재작업 투입
               ${form.rework == null && reworkHint.length > 0
                 ? html`<span className="ivs-dim"> · 다시 태우는 Lot ${reworkHint.length}건이라 자동으로 체크했어요</span>` : null}
-            </label>
+            </label>`}
             <button className="ivs-btn ivs-btn-primary" onClick=${submit} disabled=${!canSubmit}>
-              ${inputOnly ? `${proc.label} 투입만 등록` : `${proc.label} 실적 등록`}
+              ${idleOn ? `${proc.label} 회수 등록` : inputOnly ? `${proc.label} 투입만 등록` : `${proc.label} 실적 등록`}
             </button>
           </div>
         </div>
@@ -17092,6 +17220,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                   const rp = processByKey[r.process || "crush"] || FLOW_PROCESSES[0];
                   const outs = r.outputs || [];
                   const outKg = runOutKg(r);
+                  // 이어 붙인 공회전 회수까지 합친 배출 (투입한 실적 줄에만)
+                  const idleKg = (idleKids.get(r.id) || []).reduce((a, k) => a + runOutKg(k), 0);
                   const reKg = runReKg(r);
                   const get = (k) => outs.filter((o) => o.kind === k).reduce((a, o) => a + o.qtyKg, 0);
                   return html`
@@ -17103,9 +17233,15 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         <td><span className="ivs-badge" style=${{ "--c": procColor(rp) }}>${rp.label}</span></td>
                         <td className="ivs-mono ivs-right">${r.workers || "-"}</td>
                         <td className="ivs-mono ivs-right" title=${reKg > 0 ? `넣은 양 ${fmtKg(r.grossKg || (r.inputKg + reKg))} − 재투입 ${fmtKg(reKg)}` : ""}>
-                          ${r.inputKg ? fmtKg(r.inputKg) : "-"}${reKg > 0 ? html`<div className="ivs-re-note">재투입 ${fmtKg(reKg)} 제외</div>` : null}</td>
+                          ${r.idle ? html`<span title="투입 없이 회수만 등록한 실적이에요">${fmtKg(0)}</span>`
+                            : r.inputKg ? fmtKg(r.inputKg) : "-"}${reKg > 0 ? html`<div className="ivs-re-note">재투입 ${fmtKg(reKg)} 제외</div>` : null}</td>
                         <td>
-                          ${(r.inputs || []).length === 0 ? html`<span className="ivs-dim">-</span>` : html`
+                          ${r.idle ? html`
+                            <button className="ivs-linkbtn ivs-idle-link" title="이어 붙인 실적 — 그 실적의 투입 Lot을 이전 Lot으로 이어받았어요"
+                              onClick=${() => setTrace(trace === r.id ? null : r.id)}>
+                              ↳ ${mmdd(r.fromRunDate)} ${SHIFT_LABEL[r.fromRunShift] || ""} ${trace === r.id ? "▴" : "▾"}
+                            </button>`
+                          : (r.inputs || []).length === 0 ? html`<span className="ivs-dim">-</span>` : html`
                             <button className="ivs-linkbtn" onClick=${() => setTrace(trace === r.id ? null : r.id)}>
                               ${(r.inputs || []).length}건 ${trace === r.id ? "▴" : "▾"}
                             </button>`}
@@ -17116,13 +17252,15 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             : outs.map((o) => `${o.lotNo}${isReOut(o) ? " (재투입)" : ""}${o.shift && o.shift !== r.shift ? ` (${SHIFT_LABEL[o.shift]} 배출)` : ""}`).join(", ")}
                         </td>
                         ${OUTPUT_KINDS.map((k) => html`<td key=${k.key} className="ivs-mono ivs-right">${get(k.key) ? fmtKg(get(k.key)) : "-"}</td>`)}
-                        <td className="ivs-mono ivs-right"><b>${r.inputKg > 0 && outKg > 0 ? `${((outKg / r.inputKg) * 100).toFixed(1)}%` : "-"}</b></td>
+                        <td className="ivs-mono ivs-right" title=${idleKg > 0 ? `이 실적 배출 ${fmtKg(outKg)} + 이어서 회수 ${fmtKg(idleKg)} — 투입 ${fmtKg(r.inputKg)} 대비` : r.idle ? "회수율은 이어 붙인 실적에 합쳐서 봐요" : ""}>
+                          <b>${r.inputKg > 0 && outKg + idleKg > 0 ? `${(((outKg + idleKg) / r.inputKg) * 100).toFixed(1)}%` : "-"}</b>
+                          ${idleKg > 0 ? html`<div className="ivs-idle-note">이어 회수 ${fmtKg(idleKg)} 포함</div>` : null}</td>
                         <td className="ivs-row-menu-cell">
                           ${canEdit ? html`
                             <span className="ivs-run-acts">
                             ${onUpdate ? html`<button className="ivs-icon-btn" title="이 실적 수정 — 빠뜨린 투입 Lot · 산출 추가, 날짜 · 회수량 고치기"
                               onClick=${() => setEditTarget(r)}><${Pencil} size=${14} /></button>` : null}
-                            <button className="ivs-icon-btn ivs-menu-danger" title="이 실적을 취소하고 투입 Lot을 되돌려요"
+                            <button className="ivs-icon-btn ivs-menu-danger" title=${r.idle ? "이 회수 실적을 취소해요 (만든 생산 Lot을 지워요)" : "이 실적을 취소하고 투입 Lot을 되돌려요"}
                               onClick=${() => setDelTarget(r)}><${Trash2} size=${14} /></button>
                             </span>
                           ` : null}
@@ -17133,9 +17271,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                           <td colSpan=${12 + OUTPUT_KINDS.length}>
                             <div className="ivs-trace">
                               <div>
-                                <div className="ivs-chart-label">투입한 이전 공정 Lot</div>
+                                <div className="ivs-chart-label">${r.idle ? `이어 붙인 실적 (${r.fromRunDate} ${SHIFT_LABEL[r.fromRunShift] || ""})의 투입 Lot` : "투입한 이전 공정 Lot"}</div>
                                 <div className="ivs-chiprow">
-                                  ${(r.inputs || []).map((i) => html`
+                                  ${(r.idle ? r.srcInputs || [] : r.inputs || []).map((i) => html`
                                     <span className="ivs-lotchip" key=${i.lotId}>
                                       ${i.stage ? html`<span className="ivs-badge-dot" style=${{ background: getStage(i.stage).color }} />` : null}
                                       <b>${i.lotNo}</b> ${i.name || i.code} · ${fmtKg(i.qtyKg)}
@@ -17194,7 +17332,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
         <${ConfirmModal}
           icon=${html`<${AlertTriangle} size=${18} />`}
           title=${`${delTarget.date} ${SHIFT_LABEL[delTarget.shift]} ${(processByKey[delTarget.process || "crush"] || FLOW_PROCESSES[0]).label} 실적을 취소할까요?`}
-          body="이 실적으로 만들어진 Lot이 지워지고, 투입했던 Lot이 원래 공정으로 되돌아가요."
+          body=${delTarget.idle ? "회수해 만든 생산 Lot이 지워져요. 투입한 Lot은 없어서 되돌릴 것은 없어요."
+            : "이 실적으로 만들어진 Lot이 지워지고, 투입했던 Lot이 원래 공정으로 되돌아가요."}
           confirmLabel="실적 취소"
           danger=${true}
           onCancel=${() => setDelTarget(null)}
@@ -17229,7 +17368,8 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   const [saving, setSaving] = useState(false);
 
   const canAddOut = !["move", "split", "cdout"].includes(proc.mode);
-  const kinds = [...procOutputs(proc), ...(canReinput(proc) ? [REINPUT_KIND] : [])];
+  const idle = !!run.idle; // 공회전 회수 — 투입 없이 앞 실적에 이어 붙인 배출
+  const kinds = [...procOutputs(proc), ...(canReinput(proc) && !idle ? [REINPUT_KIND] : [])];
   const oldIn = useMemo(() => new Map((run.inputs || []).map((i) => [i.lotId, i])), [run]);
   const inRows = inputIds.map((id) => {
     const l = lotById.get(id);
@@ -17240,7 +17380,9 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
       added: !was, fixed: !!was && !!l && (was.partial ? !!l.closed : !inputStillHere(l, run.id)) };
   });
   const inLots = inputIds.map((id) => lotById.get(id)).filter(Boolean);
-  const base = inLots[0] || {};
+  // 품목 · 거래처를 따올 Lot — 공회전 회수면 이어 붙인 실적의 투입 Lot
+  const srcLots = idle ? (run.srcInputs || []).map((i) => lotById.get(i.lotId) || { id: i.lotId, lotNo: i.lotNo, categoryId: i.categoryId, vendor: i.vendor }) : inLots;
+  const base = srcLots[0] || {};
   const vendor = run.vendor || base.vendor || "";
   const inputKg = inRows.reduce((a, r) => a + r.qty, 0);
   // 조 — 저장해 둔 조를 그대로 들고 와요 (교대 기준일을 나중에 바꿔도 옛 실적의 조가 저절로 바뀌지 않게).
@@ -17259,7 +17401,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
   const partsFor = (kind) => {
     const k = outputKindByKey[kind];
     if (!k) return null;
-    const catId = k.key === "bm" && inLots.length ? bmOutCatId(inLots) : k.categoryId;
+    const catId = k.key === "bm" && srcLots.length ? bmOutCatId(srcLots) : k.categoryId;
     const mixed = isMixedCat(catId) || MIXED_KINDS.includes(k.key);
     return { vendorCode: mixed ? "" : vendorCodeOf(master, vendor), srcTag: "", itemCode: lotCodeOf(catId) }; // 변화값은 기본 빈칸
   };
@@ -17286,7 +17428,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
       return { label: "재투입", sub: src ? `${src.name || src.code}${st ? ` · ${getStage(st).label}로` : ""}` : "", color: REINPUT_KIND.color };
     }
     if (r.lotId) return { label: k ? k.label : (r.name || r.code), sub: r.name, color: k ? k.color : getStage(proc.to).color };
-    const catId = k && k.key === "bm" && inLots.length ? bmOutCatId(inLots) : (k || {}).categoryId;
+    const catId = k && k.key === "bm" && srcLots.length ? bmOutCatId(srcLots) : (k || {}).categoryId;
     return { label: k ? k.label : "-", sub: catId ? autoItemName(catId) : "", color: k ? k.color : "#8494AC" };
   };
   const setRow = (rid, patch) => setRows((rs) => rs.map((r) => (r.rid === rid ? { ...r, ...patch } : r)));
@@ -17318,7 +17460,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
         <div className="ivs-modal-body">
           <div className="ivs-section-hint" style=${{ marginBottom: 10 }}>
             빠뜨린 투입 Lot이나 산출 톤백을 더하고, 작업일 · 교대 · 인원 · 회수량을 고칠 수 있어요.${" "}
-            ${canReinput(proc) ? html`덜 처리돼 다시 넣어야 하는 양은 산출 품목에서 <b>재투입</b>을 고르면 원래 품목 그대로 대기 단계로 돌아가요 (회수율에서는 빠져요). `: null}
+            ${canReinput(proc) && !idle ? html`덜 처리돼 다시 넣어야 하는 양은 산출 품목에서 <b>재투입</b>을 고르면 원래 품목 그대로 대기 단계로 돌아가요 (회수율에서는 빠져요). `: null}
             이미 다음 공정에 넣었거나 출하한 생산 Lot은 <span className="ivs-run-lock">잠김</span>으로 표시되고 그대로 둡니다.
           </div>
           <div className="ivs-run-edit-head">
@@ -17344,7 +17486,16 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
             작업일을 바꿔도 이미 붙은 생산 Lot 번호는 그대로예요. 번호의 날짜도 바꾸려면 아래 생산 Lot 번호 칸에서 고치세요.
           </div>` : null}
 
-          ${proc.mode === "cdout" ? null : html`
+          ${idle ? html`
+            <div className="ivs-run-edit-sec">
+              <div className="ivs-chart-label" style=${{ margin: 0 }}>
+                투입 0 Kg · ${run.fromRunDate} ${SHIFT_LABEL[run.fromRunShift] || ""} ${proc.label} 실적에 이어 붙인 회수예요
+              </div>
+            </div>
+            <div className="ivs-chiprow">
+              ${(run.srcInputs || []).map((i) => html`<span className="ivs-lotchip" key=${i.lotId}><b>${i.lotNo}</b> ${i.name || i.code}</span>`)}
+            </div>
+          ` : proc.mode === "cdout" ? null : html`
             <div className="ivs-run-edit-sec">
               <div className="ivs-chart-label" style=${{ margin: 0 }}>투입 Lot ${inRows.length}건 · ${fmtKg(inputKg)}</div>
               <button type="button" className="ivs-btn ivs-btn-sm" onClick=${() => setPickOpen(true)}>

@@ -12152,10 +12152,11 @@ function InventorySystem() {
       ${importOpen ? html`
         <${ImportLotsModal} lots=${lots} master=${master} onCancel=${() => setImportOpen(false)} onConfirm=${handleImportLots} />
       ` : null}
+      ${/* 출하 리스트 — 공정에 투입돼 다음 Lot으로 바뀐(닫힌) Lot은 빼요. 투입 Lot은 단계가 "출하대기"로 바뀐 채 닫혀서, 걸러내지 않으면 출하대기 목록에 섞여 나와요. */ ""}
       ${shipListOpen ? html`
         <${ShipListModal} settings=${settings} onClose=${() => setShipListOpen(false)}
-          waitItems=${lots.filter((l) => l.stage === "usable").map((l) => ({ lot: l, date: l.receivedDate || "", ...shipTraceOf(l, lotsById, lotsByNo) }))}
-          doneItems=${lots.filter((l) => l.stage === "shipped").map((l) => ({ lot: l, date: shipDateOf(l), ...shipTraceOf(l, lotsById, lotsByNo) }))} />
+          waitItems=${openLots.filter((l) => l.stage === "usable").map((l) => ({ lot: l, date: l.receivedDate || "", ...shipTraceOf(l, lotsById, lotsByNo) }))}
+          doneItems=${openLots.filter((l) => l.stage === "shipped").map((l) => ({ lot: l, date: shipDateOf(l), ...shipTraceOf(l, lotsById, lotsByNo) }))} />
       ` : null}
       ${bulkShipOpen ? html`
         <${BulkShipModal} lots=${selectedLots}

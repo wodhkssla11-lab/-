@@ -5452,10 +5452,12 @@ function seedData() {
     twin.lotTag = "#1";
     lots.push({ ...twin, id: `${twin.id}-t2`, lotTag: "#2", qtyKg: Math.round(twin.qtyKg * 0.8) });
   }
+  // 원재료는 예전 방식대로 번호 끝에 "(#1)"을 붙여 둬요 — 불러올 때 Lot분류 칸으로 옮겨지는지 보려고
   const rawTwin = lots.find((l) => !l.closed && l.stage === "raw_in");
   if (rawTwin) {
-    rawTwin.lotTag = "#1";
-    lots.push({ ...rawTwin, id: `${rawTwin.id}-t2`, lotTag: "#2" });
+    const no = rawTwin.lotNo;
+    rawTwin.lotNo = `${no} (#1)`;
+    lots.push({ ...rawTwin, id: `${rawTwin.id}-t2`, lotNo: `${no}(#2)` });
   }
   return lots;
 }
@@ -6441,6 +6443,21 @@ function lotTagOf(l) { return String((l && l.lotTag) || "").trim(); }
 // 화면 · 인쇄에서 한 칸에 같이 적을 때: "261125-26 #1"
 function lotNoTagged(l) { const t = lotTagOf(l); return t ? `${(l && l.lotNo) || ""} ${t}` : ((l && l.lotNo) || ""); }
 // 같은 Lot인지 가릴 때 쓰는 열쇠 — Lot 번호 + Lot분류
+// 예전처럼 Lot 번호 끝에 꼬리표를 붙여 적은 것 → 번호와 Lot분류로 나눠요.
+//   "EC-TS-CBM-261201-08 (#1)" · "…-08(#1)" · "…-08 #1"  →  { lotNo: "EC-TS-CBM-261201-08", tag: "#1" }
+// 꼬리표가 없으면 tag는 빈칸이고 번호는 그대로예요.
+function splitLotTag(no) {
+  const raw = String(no || "").trim();
+  const m = /^(.*?\S)\s*\(\s*#\s*(\d+)\s*\)$/.exec(raw) || /^(.*?\S)\s+#\s*(\d+)$/.exec(raw);
+  return m ? { lotNo: m[1].trim(), tag: `#${Number(m[2])}` } : { lotNo: raw, tag: "" };
+}
+// Lot 번호 → Lot 찾기표. 꼬리표를 떼기 전 옛 번호("…-08 (#1)")로도 찾을 수 있게 같이 넣어요
+// (예전에 만든 생산 Lot은 바로 앞 Lot을 옛 번호로 기억하고 있어요).
+function lotNoIndex(lots) {
+  const m = new Map();
+  (lots || []).forEach((l) => { if (!l) return; m.set(l.lotNo, l); if (l.lotNoOrig) m.set(l.lotNoOrig, l); });
+  return m;
+}
 function lotKeyOf(no, tag) { return `${String(no || "").trim()}\u0001${String(tag || "").trim()}`; }
 
 function lotTrace(lot, byId, byNo) {
@@ -6740,6 +6757,11 @@ function normalizeLots(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.filter(Boolean).map((l) => {
     let x = l.stage === "consumed" ? { ...l, closed: true } : l;
+    // Lot 번호 끝의 "(#1)" → Lot분류 칸으로 옮겨요 (한 번 옮겨 저장되면 다시 손대지 않아요). 옛 번호는 lotNoOrig에 남겨요.
+    if (!lotTagOf(x)) {
+      const sp = splitLotTag(x.lotNo);
+      if (sp.tag) x = { ...x, lotNo: sp.lotNo, lotTag: sp.tag, lotNoOrig: x.lotNo };
+    }
     // 지운 중복 품목으로 적힌 Lot → 남는 품목으로 (품목코드도 그 품목 것으로)
     const to = CAT_ALIAS[x.categoryId] && categoryById[CAT_ALIAS[x.categoryId]];
     if (to) {
@@ -6973,7 +6995,7 @@ const lotEndDate = (l) => l.shippedDate || l.lastMove || l.receivedDate || "";
 function keepLotIds(doc) {
   const lots = Object.keys(doc.lots || {}).map((k) => doc.lots[k]);
   const byId = new Map(lots.map((l) => [l.id, l]));
-  const byNo = new Map(lots.map((l) => [l.lotNo, l]));
+  const byNo = lotNoIndex(lots);
   const keep = new Set();
   const walk = (l, d) => {
     if (!l || d > 12 || keep.has(l.id)) return;
@@ -7834,7 +7856,8 @@ const scanTagOf = (m) => (m && m[5] ? String(m[5]).split("|")[1] || "" : "").tri
 function parseScanLines(text) {
   return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => SCAN_RE.test(l)).map((l) => {
     const m = SCAN_RE.exec(l);
-    return { lotNo: m[1], lotTag: scanTagOf(m), code: m[2], qtyKg: String(m[3]).replace(/kg$/i, ""), receivedDate: m[4] };
+    const sp = splitLotTag(m[1]);
+    return { lotNo: sp.lotNo, lotTag: scanTagOf(m) || sp.tag, code: m[2], qtyKg: String(m[3]).replace(/kg$/i, ""), receivedDate: m[4] };
   });
 }
 
@@ -10628,9 +10651,11 @@ function InventorySystem() {
       return;
     }
     if (formModal.mode === "add" && !values.vendor) { showToast("거래처를 골라주세요.", "error"); return; }
+    // Lot 번호 끝에 "(#1)"을 적었고 Lot분류가 비어 있으면, 꼬리표를 Lot분류로 옮겨요.
+    const sp = String(values.lotTag || "").trim() ? null : splitLotTag(values.lotNo);
     const payload = {
       ...values,
-      lotTag: String(values.lotTag || "").trim(),
+      ...(sp && sp.tag ? { lotNo: sp.lotNo, lotTag: sp.tag } : { lotTag: String(values.lotTag || "").trim() }),
       qtyKg,
       waterKg: values.waterKg === "" ? null : Number(values.waterKg),
       excludeKg: values.excludeKg === "" ? null : Number(values.excludeKg),
@@ -11324,7 +11349,7 @@ function InventorySystem() {
   const stockSrc = useMemo(() => ({ lots: lotsAll, moves: movesAll }), [lotsAll, movesAll]);
   // Lot 추적용 색인 — 닫힌 로트도 들어있어야 출하대기 Lot에서 원입고 Lot까지 거슬러 갈 수 있어요.
   const lotsById = useMemo(() => new Map(lotsAll.map((l) => [l.id, l])), [lotsAll]);
-  const lotsByNo = useMemo(() => new Map(lotsAll.map((l) => [l.lotNo, l])), [lotsAll]);
+  const lotsByNo = useMemo(() => lotNoIndex(lotsAll), [lotsAll]);
   const runById = useMemo(() => new Map(runs.map((r) => [r.id, r])), [runs]);
   // 출하일: 로트에 적혀 있으면 그걸 쓰고, 없으면 "출하완료로 넘어간" 이동 기록에서 찾아요.
   const shipDateByLot = useMemo(() => {
@@ -13250,8 +13275,10 @@ function buildImportRows(table, existingLots, master) {
   const rows = body.map((r, i) => {
     const errs = [];
     const warns = [];
-    const lotNo = pick(r, "lotNo");
-    const lotTag = pick(r, "lotTag");
+    // Lot분류 칸이 비어 있고 번호 끝에 "(#1)"이 붙어 있으면 나눠서 넣어요.
+    const sp0 = pick(r, "lotTag") ? null : splitLotTag(pick(r, "lotNo"));
+    const lotNo = sp0 ? sp0.lotNo : pick(r, "lotNo");
+    const lotTag = sp0 ? sp0.tag : pick(r, "lotTag");
     const lk = lotKeyOf(lotNo, lotTag);
     if (!lotNo) errs.push("입고 Lot 없음");
     else if (usedLotNos.has(lk)) errs.push("이미 등록된 Lot");
@@ -13339,9 +13366,10 @@ function parseScanOne(raw, dflt) {
   const m = SCAN_RE.exec(line);
   if (m) {
     const cat = CATEGORIES.find((c) => c.code === m[2]);
+    const sp = splitLotTag(m[1]); // 옛 라벨은 번호 끝에 "(#1)"이 붙어 있어요
     return {
-      lotNo: m[1].trim(),
-      lotTag: scanTagOf(m),
+      lotNo: sp.lotNo,
+      lotTag: scanTagOf(m) || sp.tag,
       code: cat ? cat.code : m[2],
       categoryId: cat ? cat.id : dflt.categoryId,
       name: cat ? autoItemName(cat.id) : dflt.name,
@@ -16213,9 +16241,11 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
     const raw = String(text || "").trim();
     if (!raw) return;
     const m = SCAN_RE.exec(raw);
-    const lotNo = m ? m[1].trim() : raw.split(/[\t,;]/)[0].trim();
+    // 옛 라벨은 번호 끝에 "(#1)"이 붙어 있어요 → 번호와 Lot분류로 나눠 찾아요.
+    const sp = splitLotTag(m ? m[1] : raw.split(/[\t,;]/)[0]);
+    const lotNo = sp.lotNo;
     // Lot분류가 찍힌 라벨이면 그 분류까지 맞는 Lot을, 아니면 같은 번호 중 아직 안 고른 것을 먼저 잡아요.
-    const tag = scanTagOf(m);
+    const tag = scanTagOf(m) || sp.tag;
     const same = waiting.filter((l) => l.lotNo === lotNo && (!tag || lotTagOf(l) === tag));
     const hit = same.find((l) => !picked.has(l.id)) || same[0];
     if (!hit) {

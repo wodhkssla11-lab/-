@@ -301,6 +301,20 @@
     border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); border-radius: var(--radius-sm);
     padding: 9px 13px; margin-bottom: 12px; font-size: 13px; flex-wrap: wrap; }
 
+  /* Lot분류 칸 — 누르면 그 자리에서 적어요 */
+  .ivs-th-lottag { white-space: nowrap; }
+  .ivs-lottag-cell { white-space: nowrap; }
+  .ivs-lottag, .ivs-lottag-btn { display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 999px;
+    font: 600 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: nowrap; text-align: center;
+    background: var(--accent-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .ivs-lottag-btn { cursor: pointer; }
+  .ivs-lottag-btn:hover { border-color: var(--accent); }
+  .ivs-lottag-btn.empty { background: transparent; border: 1px dashed var(--border); color: var(--text-faint, var(--text-dim)); font-weight: 400; }
+  .ivs-lottag-btn.empty:hover { border-color: var(--accent); color: var(--text); }
+  .ivs-lottag-input { width: 70px; min-width: 0; padding: 3px 6px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+  .ivs-bulk-tag { display: inline-flex; align-items: center; gap: 6px; }
+  .ivs-lottag-sm { margin-left: 5px; font: 600 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent); white-space: nowrap; }
+
   /* ---------- 표 ---------- */
   .ivs-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface); box-shadow: var(--shadow-sm); }
@@ -1294,7 +1308,7 @@
   .ivs-eqfilter-on svg { color: var(--accent); }
   .ivs-dtcode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px;
     padding: 10px 12px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; }
-  .ivs-dtcode-code { font-family: var(--mono, ui-monospace, monospace); font-weight: 700; color: var(--c);
+  .ivs-dtcode-code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 700; color: var(--c);
     padding: 2px 8px; border-radius: 6px; border: 1px solid var(--c); }
   .ivs-dtcode-desc { color: var(--text); flex: 1 1 260px; min-width: 0; }
   .ivs-dtcode-eq { flex-basis: 100%; font-size: 11.5px; color: var(--text-faint); }
@@ -5431,6 +5445,19 @@ function seedData() {
       lots.push(l);
     });
   });
+  // Lot분류 미리보기 — 같은 Lot 번호를 톤백 #1 · #2로 나눠 적은 모습 (미리보기 데이터에만 있어요)
+  const twin = lots.find((l) => !l.closed && l.stage === "usable");
+  if (twin) {
+    twin.lotTag = "#1";
+    lots.push({ ...twin, id: `${twin.id}-t2`, lotTag: "#2", qtyKg: Math.round(twin.qtyKg * 0.8) });
+  }
+  // 원재료는 예전 방식대로 번호 끝에 "(#1)"을 붙여 둬요 — 불러올 때 Lot분류 칸으로 옮겨지는지 보려고
+  const rawTwin = lots.find((l) => !l.closed && l.stage === "raw_in");
+  if (rawTwin) {
+    const no = rawTwin.lotNo;
+    rawTwin.lotNo = `${no} (#1)`;
+    lots.push({ ...rawTwin, id: `${rawTwin.id}-t2`, lotNo: `${no}(#2)` });
+  }
   return lots;
 }
 
@@ -6409,6 +6436,29 @@ function wrapLabel(text, limit) {
 // 생산 Lot이 어떤 Lot에서 나왔는지 거슬러 올라가요.
 //  direct : 바로 앞 공정에서 투입된 Lot
 //  roots  : 더 거슬러 올라갈 데가 없는 최초 입고 Lot
+// Lot분류 — 같은 Lot 번호 안에서 톤백 등을 나눠 적는 꼬리표 (예: #1, #2). 비어 있으면 나눌 필요가 없는 Lot이에요.
+// Lot 번호에 "(#1)"을 일일이 붙이지 않아도 되게, 번호와 따로 들고 있어요 (엑셀에서 Lot 번호로 묶어 보기 쉽게).
+function lotTagOf(l) { return String((l && l.lotTag) || "").trim(); }
+// 화면 · 인쇄에서 한 칸에 같이 적을 때: "261125-26 #1"
+function lotNoTagged(l) { const t = lotTagOf(l); return t ? `${(l && l.lotNo) || ""} ${t}` : ((l && l.lotNo) || ""); }
+// 같은 Lot인지 가릴 때 쓰는 열쇠 — Lot 번호 + Lot분류
+// 예전처럼 Lot 번호 끝에 꼬리표를 붙여 적은 것 → 번호와 Lot분류로 나눠요.
+//   "EC-TS-CBM-261201-08 (#1)" · "…-08(#1)" · "…-08 #1"  →  { lotNo: "EC-TS-CBM-261201-08", tag: "#1" }
+// 꼬리표가 없으면 tag는 빈칸이고 번호는 그대로예요.
+function splitLotTag(no) {
+  const raw = String(no || "").trim();
+  const m = /^(.*?\S)\s*\(\s*#\s*(\d+)\s*\)$/.exec(raw) || /^(.*?\S)\s+#\s*(\d+)$/.exec(raw);
+  return m ? { lotNo: m[1].trim(), tag: `#${Number(m[2])}` } : { lotNo: raw, tag: "" };
+}
+// Lot 번호 → Lot 찾기표. 꼬리표를 떼기 전 옛 번호("…-08 (#1)")로도 찾을 수 있게 같이 넣어요
+// (예전에 만든 생산 Lot은 바로 앞 Lot을 옛 번호로 기억하고 있어요).
+function lotNoIndex(lots) {
+  const m = new Map();
+  (lots || []).forEach((l) => { if (!l) return; m.set(l.lotNo, l); if (l.lotNoOrig) m.set(l.lotNoOrig, l); });
+  return m;
+}
+function lotKeyOf(no, tag) { return `${String(no || "").trim()}\u0001${String(tag || "").trim()}`; }
+
 function lotTrace(lot, byId, byNo) {
   const parentsOf = (l) => {
     const out = [];
@@ -6706,6 +6756,11 @@ function normalizeLots(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.filter(Boolean).map((l) => {
     let x = l.stage === "consumed" ? { ...l, closed: true } : l;
+    // Lot 번호 끝의 "(#1)" → Lot분류 칸으로 옮겨요 (한 번 옮겨 저장되면 다시 손대지 않아요). 옛 번호는 lotNoOrig에 남겨요.
+    if (!lotTagOf(x)) {
+      const sp = splitLotTag(x.lotNo);
+      if (sp.tag) x = { ...x, lotNo: sp.lotNo, lotTag: sp.tag, lotNoOrig: x.lotNo };
+    }
     // 지운 중복 품목으로 적힌 Lot → 남는 품목으로 (품목코드도 그 품목 것으로)
     const to = CAT_ALIAS[x.categoryId] && categoryById[CAT_ALIAS[x.categoryId]];
     if (to) {
@@ -6939,7 +6994,7 @@ const lotEndDate = (l) => l.shippedDate || l.lastMove || l.receivedDate || "";
 function keepLotIds(doc) {
   const lots = Object.keys(doc.lots || {}).map((k) => doc.lots[k]);
   const byId = new Map(lots.map((l) => [l.id, l]));
-  const byNo = new Map(lots.map((l) => [l.lotNo, l]));
+  const byNo = lotNoIndex(lots);
   const keep = new Set();
   const walk = (l, d) => {
     if (!l || d > 12 || keep.has(l.id)) return;
@@ -7727,6 +7782,8 @@ function parseDelimited(text, delim) {
 // ---------- 표의 열을 우리 항목에 맞춰 짝지어요 ----------
 const norm = (t) => String(t || "").replace(/[\s()（）·.]/g, "").toLowerCase();
 const COLUMN_ALIASES = {
+  // Lot분류는 Lot 번호보다 먼저 봐요 — "Lot분류"가 "lot"으로 시작해서 Lot 번호 칸으로 잘못 읽히지 않게.
+  lotTag:       ["lot분류", "로트분류", "lottag"],
   lotNo:        ["입고lot", "로트번호", "롯트번호", "lot", "lotno", "로트", "lot번호"],
   code:         ["품목코드", "코드", "code", "itemcode"],
   name:         ["품목명", "품명", "name", "item"],
@@ -7793,10 +7850,13 @@ const truthy = (v) => ["y", "yes", "o", "true", "1", "예", "네", "톨링", "�
 
 // QR 라벨기로 찍은 파일: 라벨에 심어둔 "DRT|입고Lot|품목코드|중량kg|입고일|생산일" 한 줄씩.
 const SCAN_RE = /^DRT\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|?(.*)$/;
+// Lot분류가 있는 Lot은 QR 맨 끝에 한 칸 더 붙여요 ("…|생산일|#1"). 옛 라벨에는 없어요 → 빈칸.
+const scanTagOf = (m) => (m && m[5] ? String(m[5]).split("|")[1] || "" : "").trim();
 function parseScanLines(text) {
   return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => SCAN_RE.test(l)).map((l) => {
     const m = SCAN_RE.exec(l);
-    return { lotNo: m[1], code: m[2], qtyKg: String(m[3]).replace(/kg$/i, ""), receivedDate: m[4] };
+    const sp = splitLotTag(m[1]);
+    return { lotNo: sp.lotNo, lotTag: scanTagOf(m) || sp.tag, code: m[2], qtyKg: String(m[3]).replace(/kg$/i, ""), receivedDate: m[4] };
   });
 }
 
@@ -8040,6 +8100,7 @@ function printDocument(title, bodyHtml, hfOpt) {
   table.ship td.trc .nw { white-space: nowrap; }
   table.ship td.trc .dim { color: #9CA3AF; }
   table.ship th.trh { background: #EEF2FA; }
+  table.ship th.tgh { white-space: nowrap; }
   .halves { display: flex; gap: 6mm; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
   .halves .half { flex: 1; min-width: 0; }
   .kpi.kpi-names { flex: 1.6; }
@@ -9238,14 +9299,15 @@ function shipListHtml({ items, from, to, filterText, settings, mode = "done" }) 
   const kg = (v) => (Math.round((Number(v) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const total = items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
   const groups = shipListGroups(items, mode);
-  // 열: No · 출하일 · Lot 번호 · 품목코드 · 품목명 · 거래처 · 출고지 · 중량 · 최초 입고 Lot · 비고 (A4 가로 1031px)
+  // 열: No · 출하일 · Lot분류 · Lot 번호 · 품목코드 · 품목명 · 거래처 · 출고지 · 중량 · 최초 입고 Lot · 비고 (A4 가로 1031px)
   // 거래처 · 출고지 · Lot 번호 · 품목코드 · 품목명 · 추적 Lot은 실제 글자 길이에 맞춰 넓혀요 — 줄이 바뀌거나 낱말이 끊기지 않게. 남는 폭은 비고로.
   const V = vendorColPx(items.map((x) => x.lot.vendor || "-"), 8, 56, 150);
   const L = vendorColPx(items.map((x) => cfg.loc(x.lot)), 8, 56, 150);
   const monoW = (key, min, max) => Math.round(Math.min(max, Math.max(min, ...items.map((x) => String(x.lot[key] || "").length * 7.5 * 96 / 72 * 0.6 + 12))));
   const itemW = Math.round(Math.min(150, Math.max(64, ...items.map((x) => printTextW(x.lot.name || shipCatOf(x.lot), 8) * 1.06 + 12))));
   const traceW = (key) => Math.round(Math.min(170, Math.max(84, ...items.flatMap((x) => (x[key] || []).map((t) => String(t).length * 7 * 96 / 72 * 0.6 + 12)))));
-  const fixed = [26, 42, monoW("lotNo", 70, 150), monoW("code", 54, 100), itemW, V, L, 66, traceW("rootNos")];
+  const tagW = Math.round(Math.min(80, Math.max(56, ...items.map((x) => lotTagOf(x.lot).length * 7.5 * 96 / 72 * 0.6 + 14))));
+  const fixed = [26, 42, tagW, monoW("lotNo", 70, 150), monoW("code", 54, 100), itemW, V, L, 66, traceW("rootNos")];
   const note = Math.max(90, 1031 - fixed.reduce((a, b) => a + b, 0));
   const trCell = (list) => ((list || []).length ? list.map((t) => String(t).split(", ").map((seg) => `<span class="nw">${esc(seg)}</span>`).join(", ")).join("<br>") : `<span class="dim">-</span>`);
   const cols = [...fixed, note], csum = cols.reduce((a, b) => a + b, 0);
@@ -9254,7 +9316,7 @@ function shipListHtml({ items, from, to, filterText, settings, mode = "done" }) 
     const rows = list.map((x, i) => {
       const l = x.lot; no += 1;
       const dc = mode === "wait" ? mmdd(x.date) : (i === 0 ? mmdd(d) : "");
-      return `<tr><td class="c">${no}</td><td class="c">${esc(dc)}</td><td class="lotc1">${esc(l.lotNo || "")}</td>`
+      return `<tr><td class="c">${no}</td><td class="c">${esc(dc)}</td><td class="lotc1">${esc(lotTagOf(l))}</td><td class="lotc1">${esc(l.lotNo || "")}</td>`
         + `<td class="cd">${esc(l.code || "")}</td><td class="it">${esc(nbHyphen(l.name || shipCatOf(l)))}</td>`
         + `<td class="vd">${esc(l.vendor || "-")}</td><td class="vd">${esc(cfg.loc(l))}</td>`
         + `<td class="n">${kg(l.qtyKg)}</td><td class="trc">${trCell(x.rootNos)}</td>`
@@ -9262,13 +9324,13 @@ function shipListHtml({ items, from, to, filterText, settings, mode = "done" }) 
     }).join("");
     const sub = list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
     return rows + (groups.length > 1
-      ? `<tr class="subt"><td colspan="7">${esc(mode === "wait" ? d : mmdd(d))} 소계 · ${list.length}건</td><td class="n">${kg(sub)}</td><td></td><td class="nt"></td></tr>` : "");
+      ? `<tr class="subt"><td colspan="8">${esc(mode === "wait" ? d : mmdd(d))} 소계 · ${list.length}건</td><td class="n">${kg(sub)}</td><td></td><td class="nt"></td></tr>` : "");
   }).join("");
   const mainT = items.length === 0 ? `<div class="empty">${cfg.empty}</div>`
     : `<table class="t ship"><colgroup>${cols.map((w) => `<col style="width:${Math.round((w / csum) * 10000) / 100}%">`).join("")}</colgroup>`
-      + `<thead><tr><th class="c">No</th><th class="c">${cfg.dateH}</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>${cfg.locH}</th><th class="n">중량(Kg)</th>`
+      + `<thead><tr><th class="c">No</th><th class="c">${cfg.dateH}</th><th class="tgh">Lot분류</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>${cfg.locH}</th><th class="n">중량(Kg)</th>`
       + `<th class="trh">최초 입고 Lot</th><th>비고</th></tr></thead>`
-      + `<tbody>${body}</tbody><tfoot><tr><td colspan="7">합계 ${items.length}건</td><td class="n">${kg(total)}</td><td></td><td class="nt"></td></tr></tfoot></table>`;
+      + `<tbody>${body}</tbody><tfoot><tr><td colspan="8">합계 ${items.length}건</td><td class="n">${kg(total)}</td><td></td><td class="nt"></td></tr></tfoot></table>`;
   const sumT = (title, list) => `<div class="half"><h2>${title}</h2><table class="t"><thead><tr><th>${title.replace("별 합계", "")}</th><th class="n">건수</th><th class="n">중량(Kg)</th><th class="n">비중</th></tr></thead>`
     + `<tbody>${list.map((g) => `<tr><td>${esc(g.key)}</td><td class="n">${g.n}</td><td class="n">${kg(g.kg)}</td><td class="n">${total > 0 ? ((g.kg / total) * 100).toFixed(1) : "0.0"}%</td></tr>`).join("")}</tbody>`
     + `<tfoot><tr><td>합계</td><td class="n">${items.length}</td><td class="n">${kg(total)}</td><td class="n">100%</td></tr></tfoot></table></div>`;
@@ -9297,31 +9359,31 @@ ${items.length ? `<div class="halves">${sumT("품목별 합계", shipListTotals(
 function shipListSheet({ items, from, to, filterText, settings, mode = "done" }) {
   const cfg = SHIP_LIST_CFG[mode];
   const H = (v, st) => ({ v, s: st });
-  const head = ["No", cfg.dateH, "Lot 번호", "품목코드", "품목명", "카테고리", "거래처", cfg.locH, "중량(Kg)", "최초 입고 Lot", "비고"];
+  const head = ["No", cfg.dateH, "Lot분류", "Lot 번호", "품목코드", "품목명", "카테고리", "거래처", cfg.locH, "중량(Kg)", "최초 입고 Lot", "비고"];
   const groups = shipListGroups(items, mode);
   const data = []; const plain = []; let no = 0;
   groups.forEach(([d, list]) => {
     list.forEach((x) => {
       const l = x.lot; no += 1;
-      const r = [no, mode === "wait" ? (x.date || "") : d, l.lotNo || "", l.code || "", l.name || "", shipCatOf(l), l.vendor || "", cfg.loc(l), Math.round((Number(l.qtyKg) || 0) * 10) / 10,
+      const r = [no, mode === "wait" ? (x.date || "") : d, lotTagOf(l), l.lotNo || "", l.code || "", l.name || "", shipCatOf(l), l.vendor || "", cfg.loc(l), Math.round((Number(l.qtyKg) || 0) * 10) / 10,
         (x.rootNos || []).join(", "), l.note || ""];
       plain.push(r);
-      data.push(r.map((v, i) => H(v, i === 8 ? "num1" : i <= 1 ? "txtC" : "txt")));
+      data.push(r.map((v, i) => H(v, i === 9 ? "num1" : i <= 2 ? "txtC" : "txt")));
     });
     if (groups.length > 1) {
       const sub = Math.round(list.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0) * 10) / 10;
-      data.push([H(`${d} 소계 · ${list.length}건`, "grpTxt"), ...Array(7).fill(0).map(() => H("", "grpTxt")), H(sub, "sumNum1"), H("", "grpTxt"), H("", "grpTxt")]);
+      data.push([H(`${d} 소계 · ${list.length}건`, "grpTxt"), ...Array(8).fill(0).map(() => H("", "grpTxt")), H(sub, "sumNum1"), H("", "grpTxt"), H("", "grpTxt")]);
     }
   });
   const total = Math.round(items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0) * 10) / 10;
-  const foot = [H(`합계 ${items.length}건`, "totTxt"), ...Array(7).fill(0).map(() => H("", "totTxt")), H(total, "totNum1"), H("", "totTxt"), H("", "totTxt")];
+  const foot = [H(`합계 ${items.length}건`, "totTxt"), ...Array(8).fill(0).map(() => H("", "totTxt")), H(total, "totNum1"), H("", "totTxt"), H("", "totTxt")];
   const period = from === to ? from : `${from} ~ ${to}`;
-  const merges = ["A1:K1"];
-  let rIdx = 5; groups.forEach(([, list]) => { rIdx += list.length; if (groups.length > 1) { merges.push(`A${rIdx}:H${rIdx}`); rIdx += 1; } });
-  merges.push(`A${rIdx}:H${rIdx}`);
+  const merges = ["A1:L1"];
+  let rIdx = 5; groups.forEach(([, list]) => { rIdx += list.length; if (groups.length > 1) { merges.push(`A${rIdx}:I${rIdx}`); rIdx += 1; } });
+  merges.push(`A${rIdx}:I${rIdx}`);
   const sheet1 = { name: cfg.sheet, rows: [[H(cfg.sheet, "title")], [], [], head.map((h) => H(h, "hdrNavy")), ...data, foot],
     widths: xlAutoWidths(head, plain, { filter: true, wide: ["비고", "최초 입고 Lot"] }), freezeRow: 4,
-    autoFilter: plain.length ? `A4:K${4 + data.length}` : null, merges };
+    autoFilter: plain.length ? `A4:L${4 + data.length}` : null, merges };
   const sumRows = (list) => list.map((g) => [H(g.key, "txt"), H(g.n, "num"), H(Math.round(g.kg * 10) / 10, "num1"), H(total > 0 ? Math.round((g.kg / total) * 1000) / 1000 : 0, "pct")]);
   const cat = shipListTotals(items, shipCatOf), ven = shipListTotals(items, (l) => l.vendor || "-");
   const sh = ["구분", "건수", "중량(Kg)", "비중"].map((h) => H(h, "hdrNavy"));
@@ -10349,6 +10411,7 @@ function InventorySystem() {
   const [traceLotId, setTraceLotId] = useState(null); // 재고 표에서 펼쳐본 생산 Lot 추적
 
   const [formModal, setFormModal] = useState(null); // { mode: 'add'|'edit', values }
+  const [bulkTag, setBulkTag] = useState(""); // 고른 Lot에 한꺼번에 붙일 Lot분류
   const [moveModal, setMoveModal] = useState(null); // lot
   const [bulkShipOpen, setBulkShipOpen] = useState(false); // 고른 로트를 한 번에 출하완료
   const [shipListOpen, setShipListOpen] = useState(false); // 출하 리스트 (인쇄 · PDF · 엑셀)
@@ -10587,8 +10650,11 @@ function InventorySystem() {
       return;
     }
     if (formModal.mode === "add" && !values.vendor) { showToast("거래처를 골라주세요.", "error"); return; }
+    // Lot 번호 끝에 "(#1)"을 적었고 Lot분류가 비어 있으면, 꼬리표를 Lot분류로 옮겨요.
+    const sp = String(values.lotTag || "").trim() ? null : splitLotTag(values.lotNo);
     const payload = {
       ...values,
+      ...(sp && sp.tag ? { lotNo: sp.lotNo, lotTag: sp.tag } : { lotTag: String(values.lotTag || "").trim() }),
       qtyKg,
       waterKg: values.waterKg === "" ? null : Number(values.waterKg),
       excludeKg: values.excludeKg === "" ? null : Number(values.excludeKg),
@@ -10602,6 +10668,19 @@ function InventorySystem() {
       showToast("로트 정보를 수정했어요.", "success");
     }
     setFormModal(null);
+  };
+
+  // Lot분류 — 표에서 바로 고치거나, 고른 Lot에 한꺼번에 붙여요 (#1, #2 …). 빈칸이면 지워요.
+  const saveLotTags = async (ids, tag) => {
+    if (!canEdit || !ids || ids.length === 0) return;
+    const t = String(tag || "").trim();
+    const idSet = new Set(ids);
+    const hit = lots.filter((l) => idSet.has(l.id) && lotTagOf(l) !== t);
+    if (hit.length === 0) return;
+    await persist(lots.map((l) => (idSet.has(l.id) ? { ...l, lotTag: t } : l)));
+    showToast(ids.length === 1
+      ? (t ? `${hit[0].lotNo} — Lot분류를 "${t}"(으)로 적었어요.` : `${hit[0].lotNo} — Lot분류를 지웠어요.`)
+      : (t ? `${hit.length}건의 Lot분류를 "${t}"(으)로 적었어요.` : `${hit.length}건의 Lot분류를 지웠어요.`), "success");
   };
 
   const handleImportLots = async (newLots) => {
@@ -11269,7 +11348,7 @@ function InventorySystem() {
   const stockSrc = useMemo(() => ({ lots: lotsAll, moves: movesAll }), [lotsAll, movesAll]);
   // Lot 추적용 색인 — 닫힌 로트도 들어있어야 출하대기 Lot에서 원입고 Lot까지 거슬러 갈 수 있어요.
   const lotsById = useMemo(() => new Map(lotsAll.map((l) => [l.id, l])), [lotsAll]);
-  const lotsByNo = useMemo(() => new Map(lotsAll.map((l) => [l.lotNo, l])), [lotsAll]);
+  const lotsByNo = useMemo(() => lotNoIndex(lotsAll), [lotsAll]);
   const runById = useMemo(() => new Map(runs.map((r) => [r.id, r])), [runs]);
   // 출하일: 로트에 적혀 있으면 그걸 쓰고, 없으면 "출하완료로 넘어간" 이동 기록에서 찾아요.
   const shipDateByLot = useMemo(() => {
@@ -11325,7 +11404,7 @@ function InventorySystem() {
     let rows = lots.filter((l) => {
       if (l.closed) return false; // 공정에 투입돼 다음 Lot으로 바뀐 로트 — 재고에는 없어요
       if (words.length) {
-        const hay = [l.code, l.name, categoryById[l.categoryId]?.label, l.vendor, l.shipLoc, l.lotNo]
+        const hay = [l.code, l.name, categoryById[l.categoryId]?.label, l.vendor, l.shipLoc, l.lotNo, lotTagOf(l)]
           .join(" ").toLowerCase();
         if (!words.every((w) => hay.includes(w))) return false;
       }
@@ -11354,7 +11433,9 @@ function InventorySystem() {
       const bv = keyOf(b);
       if (av == null) return 1;
       if (bv == null) return -1;
-      return av > bv ? dir : av < bv ? -dir : 0;
+      // 같은 Lot 번호끼리는 Lot분류 순 (#1 → #2 …)
+      return av > bv ? dir : av < bv ? -dir
+        : a.lotNo === b.lotNo ? lotTagOf(a).localeCompare(lotTagOf(b), "en", { numeric: true }) : 0;
     });
     return rows;
   }, [lots, filters, sort, stockById]);
@@ -11460,7 +11541,7 @@ function InventorySystem() {
   // ---------- 엑셀(.xlsx)로 내보내기 ----------
   const exportCsv = () => {
     // 최근 처리 공정 = 이 Lot이 마지막으로 거친 생산실적의 공정 (생산 Lot이면 만든 공정, 입고 Lot이면 예: 전기방전)
-    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 번호", "입고/생산", "직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)", "최근 처리 공정", "주차", "현재공정", "중량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고", "비고2"];
+    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot분류", "Lot 번호", "입고/생산", "직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)", "최근 처리 공정", "주차", "현재공정", "중량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고", "비고2"];
     const rows = filtered.map((l) => {
       // 우리가 만든 Lot이면 어떤 Lot에서 나왔는지 같이 적어요 (직전 투입 Lot → 최초 입고 Lot).
       const made = l.origin === "production";
@@ -11468,10 +11549,10 @@ function InventorySystem() {
       const pr = l.process ? (processByKey[l.process] || {}).label || "" : "";
       const st = stockById.get(l.id);
       return [
-        lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "", l.vendor, l.shipLoc, l.lotNo, made ? "생산" : "입고",
-        tr.direct.map((x) => x.lotNo).join(", "),
+        lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "", l.vendor, l.shipLoc, lotTagOf(l), l.lotNo, made ? "생산" : "입고",
+        tr.direct.map(lotNoTagged).join(", "),
         // 입고 Lot은 자기 자신이 최초 입고 Lot이에요
-        made ? tr.roots.map((x) => x.lotNo).join(", ") : l.lotNo,
+        made ? tr.roots.map(lotNoTagged).join(", ") : lotNoTagged(l),
         made ? Array.from(new Set(tr.roots.map((x) => x.receivedDate).filter(Boolean))).join(", ") : (l.receivedDate || ""),
         // 최초 입고 중량 — 생산 Lot이면 거슬러 올라간 원재료 입고 Lot들의 입고 중량 합계 (투입돼 재고에서 빠진 Lot도 포함)
         made ? (tr.roots.length ? tr.roots.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0) : "") : (Number(l.qtyKg) || 0),
@@ -11928,6 +12009,13 @@ function InventorySystem() {
               <span className="ivs-bulk-note">
                 출하대기 Lot만 출하완료할 수 있어요${offStage.length ? ` — 고른 것 중 ${offStage.length}건이 ${stageLabels(Array.from(new Set(offStage.map((l) => l.stage))))} 단계예요` : ""}
               </span>`}
+            <span className="ivs-bulk-tag">
+              <input className="ivs-input ivs-lottag-input" value=${bulkTag} maxLength=${12} placeholder="#1"
+                onChange=${(e) => setBulkTag(e.target.value)}
+                onKeyDown=${(e) => { if (e.key === "Enter") { saveLotTags(Array.from(selected), bulkTag); setBulkTag(""); } }} />
+              <button className="ivs-btn" onClick=${() => { saveLotTags(Array.from(selected), bulkTag); setBulkTag(""); }}
+                title="고른 Lot에 Lot분류를 한꺼번에 적어요 (빈칸으로 누르면 지워요)">Lot분류 적용</button>
+            </span>
             <button className="ivs-btn ivs-btn-danger" onClick=${() => setDeleteTarget("bulk")}>
               <${Trash2} size=${13} /> 선택 삭제
             </button>
@@ -11948,6 +12036,7 @@ function InventorySystem() {
                 <th>카테고리</th>
                 <th>거래처</th>
                 <th>출고지</th>
+                <th className="ivs-th-lottag" title="같은 Lot 번호를 나눠 적는 칸 (예: #1, #2) — 칸을 눌러 바로 적어요">Lot분류</th>
                 <th>Lot 번호</th>
                 <th>주차</th>
                 <th>현재공정</th>
@@ -11964,7 +12053,7 @@ function InventorySystem() {
             </thead>
             <tbody>
               ${filtered.length === 0 ? html`
-                <tr><td colSpan=${19} className="ivs-empty">조건에 맞는 로트가 없어요. 필터를 조정해보세요.</td></tr>
+                <tr><td colSpan=${20} className="ivs-empty">조건에 맞는 로트가 없어요. 필터를 조정해보세요.</td></tr>
               ` : paged.map((l) => {
                 const cat = categoryById[l.categoryId];
                 const stage = getStage(l.stage);
@@ -11983,6 +12072,7 @@ function InventorySystem() {
                     <td>${cat ? html`<span className="ivs-badge" style=${{ "--c": cat.color }}>${cat.label}</span>` : html`<span className="ivs-dim">-</span>`}</td>
                     <td>${l.vendor}</td>
                     <td>${l.shipLoc}</td>
+                    <td className="ivs-lottag-cell"><${LotTagCell} lot=${l} canEdit=${canEdit} onSave=${(t) => saveLotTags([l.id], t)} /></td>
                     <td className="ivs-mono">
                       ${made ? html`
                         <button className="ivs-linkbtn" onClick=${() => setTraceLotId(open ? null : l.id)}
@@ -12029,7 +12119,7 @@ function InventorySystem() {
                   </tr>
                   ${open && tr ? html`
                     <tr className="ivs-trace-row">
-                      <td colSpan=${19}>
+                      <td colSpan=${20}>
                         <div className="ivs-trace">
                           <div>
                             <div className="ivs-chart-label">최초 입고 Lot</div>
@@ -12039,7 +12129,7 @@ function InventorySystem() {
                                 : tr.roots.map((rl) => html`
                                   <span className="ivs-lotchip" key=${rl.id}>
                                     <span className="ivs-badge-dot" style=${{ background: getStage("raw_in").color }} />
-                                    <b>${rl.lotNo}</b> ${rl.name} · ${fmtKg(rl.qtyKg)}
+                                    <b>${lotNoTagged(rl)}</b> ${rl.name} · ${fmtKg(rl.qtyKg)}
                                     <span className="ivs-dim"> · ${rl.vendor || "-"} · ${rl.receivedDate} 입고</span>
                                   </span>`)}
                             </div>
@@ -12053,7 +12143,7 @@ function InventorySystem() {
                                 : tr.direct.map((pl) => html`
                                   <span className="ivs-lotchip" key=${pl.id}>
                                     <span className="ivs-badge-dot" style=${{ background: getStage(pl.stage).color }} />
-                                    <b>${pl.lotNo}</b> ${pl.name} · ${fmtKg(pl.qtyKg)}
+                                    <b>${lotNoTagged(pl)}</b> ${pl.name} · ${fmtKg(pl.qtyKg)}
                                   </span>`)}
                             </div>
                           </div>
@@ -12063,7 +12153,7 @@ function InventorySystem() {
                             <div className="ivs-chiprow">
                               <span className="ivs-lotchip">
                                 <span className="ivs-badge-dot" style=${{ background: stage.color }} />
-                                <b>${l.lotNo}</b> ${l.name} · ${fmtKg(l.qtyKg)}
+                                <b>${lotNoTagged(l)}</b> ${l.name} · ${fmtKg(l.qtyKg)}
                               </span>
                             </div>
                             <div className="ivs-trace-note">
@@ -12739,6 +12829,28 @@ function StorageSelect({ value, onChange, emptyLabel = "지정 안 함", classNa
   </select>`;
 }
 
+// Lot 번호 옆에 작게 붙이는 Lot분류 (좁은 표 · 고르기 목록용) — 없으면 아무것도 안 그려요
+function tagSm(l) { const t = lotTagOf(l); return t ? html`<span className="ivs-lottag-sm">${t}</span>` : null; }
+
+// 재고현황 표의 Lot분류 칸 — 누르면 그 자리에서 적고, Enter 또는 칸 밖을 누르면 저장 (Esc는 취소).
+function LotTagCell({ lot, canEdit, onSave }) {
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState("");
+  const cur = lotTagOf(lot);
+  const done = useRef(false);
+  const open = () => { if (!canEdit) return; done.current = false; setVal(cur); setEdit(true); };
+  const commit = () => { if (done.current) return; done.current = true; setEdit(false); if (val.trim() !== cur) onSave(val); };
+  const cancel = () => { done.current = true; setEdit(false); };
+  if (edit) {
+    return html`<input className="ivs-input ivs-lottag-input" autoFocus value=${val} maxLength=${12}
+      placeholder="#1" onChange=${(e) => setVal(e.target.value)} onBlur=${commit}
+      onKeyDown=${(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") cancel(); }} />`;
+  }
+  return canEdit
+    ? html`<button className=${`ivs-lottag-btn${cur ? "" : " empty"}`} onClick=${open} title="눌러서 Lot분류 적기 (예: #1)">${cur || "+"}</button>`
+    : (cur ? html`<span className="ivs-lottag">${cur}</span>` : html`<span className="ivs-dim">-</span>`);
+}
+
 function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster }) {
   const [v, setV] = useState(initial);
   const vendors = master.vendors || [];
@@ -12830,6 +12942,9 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
           <${Field} label=${`입고 Lot *${auto ? " — 업체 · 변화값 · 품목 Lot 코드까지 자동" : vendorCodeOf(master, v.vendor) ? " — 거래처와 변화값에 따라 자동" : ""}`}>
             <input className="ivs-input ivs-mono" value=${v.lotNo} onChange=${onLotNoChange}
               placeholder=${joinLotParts([vendorCodeOf(master, v.vendor) || "업체", itemOf(v.categoryId)], "") || "업체 LOT"} />
+          <//>
+          <${Field} label="Lot분류 (예: #1 · 나눌 때만)">
+            <input className="ivs-input ivs-mono" value=${v.lotTag || ""} onChange=${set("lotTag")} maxLength=${12} placeholder="비워두면 분류 없음" />
           <//>
           <${Field} label="현재공정">
             <select className="ivs-select ivs-select-full" value=${v.stage} onChange=${set("stage")}>
@@ -13138,7 +13253,7 @@ function MoveStageModal({ lot, onCancel, onConfirm }) {
 // 여러 로트를 한 번에 다음 공정으로 보낼 때 쓰는 창.
 // 단계를 하나 고르면, 고른 로트마다 "이동 후 배출 수량"을 따로 손볼 수 있어요 (기본값은 지금 수량 그대로).
 // 파일에서 읽은 표를 우리 로트 형태로 바꾸고, 넣어도 되는지 하나씩 따져봐요.
-const IMPORT_HEADERS = ["입고 Lot", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고일", "현재공정", "보관장소", "중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고"];
+const IMPORT_HEADERS = ["입고 Lot", "Lot분류", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고일", "현재공정", "보관장소", "중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고"];
 
 function buildImportRows(table, existingLots, master) {
   if (!table || table.length === 0) return { rows: [], error: "파일에서 읽을 내용이 없어요." };
@@ -13149,7 +13264,8 @@ function buildImportRows(table, existingLots, master) {
   const body = table.slice(1);
   const pick = (r, f) => (map[f] === undefined ? "" : String(r[map[f]] ?? "").trim());
   const seen = new Set();
-  const usedLotNos = new Set(existingLots.map((l) => l.lotNo));
+  // 같은 Lot 번호라도 Lot분류(#1, #2 …)가 다르면 다른 Lot이에요.
+  const usedLotNos = new Set(existingLots.map((l) => lotKeyOf(l.lotNo, lotTagOf(l))));
   const vendorNames = (master.vendors || []).map((v) => v.name);
   const stageByLabel = Object.fromEntries(STAGES.map((s) => [s.label, s.key]));
   const catByLabel = Object.fromEntries(CATEGORIES.map((c) => [c.label, c]));
@@ -13158,11 +13274,15 @@ function buildImportRows(table, existingLots, master) {
   const rows = body.map((r, i) => {
     const errs = [];
     const warns = [];
-    const lotNo = pick(r, "lotNo");
+    // Lot분류 칸이 비어 있고 번호 끝에 "(#1)"이 붙어 있으면 나눠서 넣어요.
+    const sp0 = pick(r, "lotTag") ? null : splitLotTag(pick(r, "lotNo"));
+    const lotNo = sp0 ? sp0.lotNo : pick(r, "lotNo");
+    const lotTag = sp0 ? sp0.tag : pick(r, "lotTag");
+    const lk = lotKeyOf(lotNo, lotTag);
     if (!lotNo) errs.push("입고 Lot 없음");
-    else if (usedLotNos.has(lotNo)) errs.push("이미 등록된 Lot");
-    else if (seen.has(lotNo)) errs.push("파일 내 중복 Lot");
-    seen.add(lotNo);
+    else if (usedLotNos.has(lk)) errs.push("이미 등록된 Lot");
+    else if (seen.has(lk)) errs.push("파일 내 중복 Lot");
+    seen.add(lk);
 
     const qtyRaw = pick(r, "qtyKg").replace(/,/g, "").replace(/kg$/i, "").trim();
     const qtyKg = Number(qtyRaw);
@@ -13212,6 +13332,7 @@ function buildImportRows(table, existingLots, master) {
         vendor,
         shipLoc: pick(r, "shipLoc"),
         lotNo,
+        lotTag,
         receivedDate,
         stage,
         qtyKg: Number.isFinite(qtyKg) ? qtyKg : 0,
@@ -13244,8 +13365,10 @@ function parseScanOne(raw, dflt) {
   const m = SCAN_RE.exec(line);
   if (m) {
     const cat = CATEGORIES.find((c) => c.code === m[2]);
+    const sp = splitLotTag(m[1]); // 옛 라벨은 번호 끝에 "(#1)"이 붙어 있어요
     return {
-      lotNo: m[1].trim(),
+      lotNo: sp.lotNo,
+      lotTag: scanTagOf(m) || sp.tag,
       code: cat ? cat.code : m[2],
       categoryId: cat ? cat.id : dflt.categoryId,
       name: cat ? autoItemName(cat.id) : dflt.name,
@@ -13309,16 +13432,18 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
     if (mode === "scan") inputRef.current?.focus();
   }, [mode]);
 
-  const existing = useMemo(() => new Set(lots.map((l) => l.lotNo)), [lots]);
+  // 같은 Lot 번호라도 Lot분류가 다르면 다른 Lot이에요.
+  const existing = useMemo(() => new Set(lots.map((l) => lotKeyOf(l.lotNo, lotTagOf(l)))), [lots]);
+  const keyOfRow = (r) => lotKeyOf(r.lotNo, lotTagOf(r));
   const decorate = (list) => {
     const seen = new Set();
     return list.map((r, i) => {
       const errs = [];
       if (!r.lotNo) errs.push("Lot 번호 없음");
       else if (/[|\t]/.test(r.lotNo)) errs.push("Lot 번호에 이상한 문자가 섞였어요");
-      else if (existing.has(r.lotNo)) errs.push("이미 등록된 Lot");
-      else if (seen.has(r.lotNo)) errs.push("이번 목록에서 중복");
-      seen.add(r.lotNo);
+      else if (existing.has(keyOfRow(r))) errs.push("이미 등록된 Lot");
+      else if (seen.has(keyOfRow(r))) errs.push("이번 목록에서 중복");
+      seen.add(keyOfRow(r));
       if (!(effKg(r) > 0)) errs.push("중량 없음");
       return { ...r, key: `s-${i}-${r.lotNo}`, kg: effKg(r), errs };
     });
@@ -13331,8 +13456,8 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
   const pushScan = (text) => {
     const parsed = parseScanOne(text, dflt);
     if (!parsed || !parsed.lotNo) { setFlash({ ok: false, text: "읽지 못했어요" }); return; }
-    if (existing.has(parsed.lotNo) || rows.some((r) => r.lotNo === parsed.lotNo)) {
-      setFlash({ ok: false, text: `${parsed.lotNo} — 이미 있어요` });
+    if (existing.has(keyOfRow(parsed)) || rows.some((r) => keyOfRow(r) === keyOfRow(parsed))) {
+      setFlash({ ok: false, text: `${lotNoTagged(parsed)} — 이미 있어요` });
       return;
     }
     setRows((prev) => [parsed, ...prev]);
@@ -13543,12 +13668,12 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
     const cat = CATEGORIES[0];
     const vendor = (master.vendors || [])[0];
     const sample = [
-      "SB-BM260907-1", cat.code, cat.label, cat.label,
+      "SB-BM260907-1", "", cat.code, cat.label, cat.label,
       vendor ? vendor.name : "", vendor ? (vendor.loc || "") : "",
       localDateStr(), STAGES[0].label, LOCATIONS[0] ? LOCATIONS[0].code || LOCATIONS[0].name : "", 900, "", "", "", "", "",
     ];
     downloadXlsx("입고Lot_업로드양식.xlsx", "업로드 양식", [IMPORT_HEADERS, sample],
-      [16, 11, 18, 14, 20, 12, 12, 14, 12, 12, 13, 14, 9, 7, 24]);
+      [16, 9, 11, 18, 14, 20, 12, 12, 14, 12, 12, 13, 14, 9, 7, 24]);
   };
 
   const okRows = (rows || []).filter((r) => r.errs.length === 0);
@@ -13608,7 +13733,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
                             ? html`<span className="ivs-chip accent">${r.warns.join(" · ")}</span>`
                             : html`<span className="ivs-chip ok"><${Check} size=${11} /> 확인</span>`}
                       </td>
-                      <td className="ivs-mono">${r.lot.lotNo || "-"}</td>
+                      <td className="ivs-mono">${r.lot.lotNo || "-"}${tagSm(r.lot)}</td>
                       <td>${r.lot.code} ${r.lot.name ? `· ${r.lot.name}` : ""}</td>
                       <td className="ivs-mono">${r.lot.receivedDate}</td>
                       <td>${getStage(r.lot.stage).label}</td>
@@ -13642,7 +13767,8 @@ const shipListOrder = (a, b) => {
   const c = (x, y) => (x === y ? 0 : x < y ? -1 : 1);
   return c(a.date || "", b.date || "")
     || c(a.lot.receivedDate || "", b.lot.receivedDate || "")
-    || String(a.lot.lotNo || "").localeCompare(String(b.lot.lotNo || ""), "en", { numeric: true });
+    || String(a.lot.lotNo || "").localeCompare(String(b.lot.lotNo || ""), "en", { numeric: true })
+    || lotTagOf(a.lot).localeCompare(lotTagOf(b.lot), "en", { numeric: true });
 };
 // 중량 소수 첫째 자리 고정 (예: 2,600.0 Kg) — 출하 리스트
 const fmtKg1 = (n) => (n == null ? "-" : `${(Math.round((Number(n) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Kg`);
@@ -13680,7 +13806,7 @@ function ShipListModal({ waitItems, doneItems, settings, onClose }) {
   const allOn = shown.length > 0 && shown.every((x) => !off.has(x.lot.id));
   const toggleAll = () => setOff((o) => { const n = new Set(o); shown.forEach((x) => (allOn ? n.add(x.lot.id) : n.delete(x.lot.id))); return n; });
   const toggle = (id) => setOff((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const cols = wait ? 10 : 9;
+  const cols = wait ? 11 : 10;
   return html`
     <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
       <div className="ivs-modal ivs-modal-xl ivs-shiplist" onClick=${(e) => e.stopPropagation()}>
@@ -13723,13 +13849,14 @@ function ShipListModal({ waitItems, doneItems, settings, onClose }) {
             <table className="ivs-table" style=${{ minWidth: 0 }}>
               <thead><tr>
                 ${wait ? html`<th className="ivs-shiplist-chk"><input type="checkbox" checked=${allOn} onChange=${toggleAll} title="모두 넣기 / 빼기" /></th>` : null}
-                <th>${cfg.dateH}</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>${cfg.locH}</th><th className="ivs-right">중량(Kg)</th>
+                <th>${cfg.dateH}</th><th className="ivs-th-lottag">Lot분류</th><th>Lot 번호</th><th>품목코드</th><th>품목명</th><th>거래처</th><th>${cfg.locH}</th><th className="ivs-right">중량(Kg)</th>
                 <th title="거슬러 올라간 원재료 입고 Lot (입고 Lot이면 자기 자신)">최초 입고 Lot</th><th>비고</th></tr></thead>
               <tbody>
                 ${shown.length === 0 ? html`<tr><td colSpan=${cols} className="ivs-empty">${wait ? "지금 출하대기에 있는 Lot이 없어요." : "이 기간에 출하된 Lot이 없어요. 기간을 바꿔 보세요."}</td></tr>`
                   : shown.map((x) => html`<tr key=${x.lot.id} className=${wait && off.has(x.lot.id) ? "ivs-shiplist-off" : ""}>
                     ${wait ? html`<td className="ivs-shiplist-chk"><input type="checkbox" checked=${!off.has(x.lot.id)} onChange=${() => toggle(x.lot.id)} /></td>` : null}
                     <td className="ivs-mono">${x.date || "-"}</td>
+                    <td className="ivs-lottag-cell">${lotTagOf(x.lot) ? html`<span className="ivs-lottag">${lotTagOf(x.lot)}</span>` : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-mono">${x.lot.lotNo}</td>
                     <td className="ivs-mono">${x.lot.code}</td>
                     <td>${x.lot.name}</td>
@@ -13789,7 +13916,7 @@ function BulkShipModal({ lots, onCancel, onConfirm }) {
                   <tr><td colSpan=${5} className="ivs-empty">출하대기 단계의 Lot이 없어요.</td></tr>
                 ` : targets.map((l) => html`
                   <tr key=${l.id}>
-                    <td className="ivs-mono">${l.lotNo}</td>
+                    <td className="ivs-mono">${l.lotNo}${tagSm(l)}</td>
                     <td>${l.code} · ${l.name}</td>
                     <td>${l.vendor || "-"}</td>
                     <td><span className="ivs-badge" style=${{ "--c": getStage(l.stage).color }}>${getStage(l.stage).label}</span></td>
@@ -16086,7 +16213,7 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
   const shown = useMemo(() => {
     const w = q.trim().toLowerCase();
     if (!w) return waiting;
-    return waiting.filter((l) => [l.lotNo, l.code, l.name, l.vendor, l.shipLoc].some((v) => String(v || "").toLowerCase().includes(w)));
+    return waiting.filter((l) => [l.lotNo, lotTagOf(l), l.code, l.name, l.vendor, l.shipLoc].some((v) => String(v || "").toLowerCase().includes(w)));
   }, [waiting, q]);
 
   // 출하일 기준으로 얼마나 나갔는지 — 출하일이 없는 옛 데이터는 마지막 이동일로 봐요.
@@ -16113,8 +16240,13 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
     const raw = String(text || "").trim();
     if (!raw) return;
     const m = SCAN_RE.exec(raw);
-    const lotNo = m ? m[1].trim() : raw.split(/[\t,;]/)[0].trim();
-    const hit = waiting.find((l) => l.lotNo === lotNo);
+    // 옛 라벨은 번호 끝에 "(#1)"이 붙어 있어요 → 번호와 Lot분류로 나눠 찾아요.
+    const sp = splitLotTag(m ? m[1] : raw.split(/[\t,;]/)[0]);
+    const lotNo = sp.lotNo;
+    // Lot분류가 찍힌 라벨이면 그 분류까지 맞는 Lot을, 아니면 같은 번호 중 아직 안 고른 것을 먼저 잡아요.
+    const tag = scanTagOf(m) || sp.tag;
+    const same = waiting.filter((l) => l.lotNo === lotNo && (!tag || lotTagOf(l) === tag));
+    const hit = same.find((l) => !picked.has(l.id)) || same[0];
     if (!hit) {
       const elsewhere = lots.find((l) => l.lotNo === lotNo);
       setFlash({ ok: false, text: elsewhere ? `${lotNo} — 지금 "${getStage(elsewhere.stage).label}" 상태예요` : `${lotNo} — 못 찾았어요` });
@@ -16215,7 +16347,7 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
                     const age = ageOf(l);
                     return html`<tr key=${l.id} className=${picked.has(l.id) ? "ivs-row-on" : ""}>
                       <td className="ivs-th-check"><input type="checkbox" checked=${picked.has(l.id)} onChange=${() => toggle(l.id)} /></td>
-                      <td className="ivs-mono">${l.lotNo}</td>
+                      <td className="ivs-mono">${l.lotNo}${tagSm(l)}</td>
                       <td className="ivs-mono ivs-shiplist-trace">${rootCell(l)}</td>
                       <td>${l.code} · ${l.name}</td>
                       <td className="ivs-dim">${l.vendor || "-"}</td>
@@ -16237,12 +16369,12 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
               ${monthOptions.map((m) => html`<option key=${m} value=${m}>${m}</option>`)}
             </select>
             <button className="ivs-btn ivs-btn-sm" disabled=${monthShipped.length === 0} onClick=${() => {
-              const rows = [["출하일자", "생산 Lot", "입고 Lot", "품목코드", "품목명", "거래처", "출고지", "중량(Kg)"]];
+              const rows = [["출하일자", "Lot분류", "생산 Lot", "입고 Lot", "품목코드", "품목명", "거래처", "출고지", "중량(Kg)"]];
               [...monthShipped].sort((a, b) => String(shipDayOf(a)).localeCompare(String(shipDayOf(b))))
-                .forEach((l) => rows.push([shipDayOf(l), l.lotNo, rootsOf(l).join(", "), l.code, l.name, l.vendor || "", l.shipLoc || "", Number(l.qtyKg) || 0]));
-              rows.push(["합계", "", "", "", "", "", "", sumBy(monthShipped, "qtyKg")]);
-              const lotW = Math.min(40, Math.max(14, ...rows.slice(1).map((r) => xlTextW(r[2]) + 2)));
-              downloadXlsx(`출하이력_${ym}.xlsx`, "출하이력", rows, [13, 18, lotW, 12, 18, 18, 14, 12]);
+                .forEach((l) => rows.push([shipDayOf(l), lotTagOf(l), l.lotNo, rootsOf(l).join(", "), l.code, l.name, l.vendor || "", l.shipLoc || "", Number(l.qtyKg) || 0]));
+              rows.push(["합계", "", "", "", "", "", "", "", sumBy(monthShipped, "qtyKg")]);
+              const lotW = Math.min(40, Math.max(14, ...rows.slice(1).map((r) => xlTextW(r[3]) + 2)));
+              downloadXlsx(`출하이력_${ym}.xlsx`, "출하이력", rows, [13, 9, 18, lotW, 12, 18, 18, 14, 12]);
             }}>
               <${Icon} name="download" size=${13} /> 엑셀 내려받기
             </button>
@@ -16268,7 +16400,7 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
                 : [...monthShipped].sort((a, b) => String(shipDayOf(b)).localeCompare(String(shipDayOf(a)))).map((l) => html`
                     <tr key=${l.id}>
                       <td className="ivs-mono">${shipDayOf(l)}</td>
-                      <td className="ivs-mono">${l.lotNo}</td>
+                      <td className="ivs-mono">${l.lotNo}${tagSm(l)}</td>
                       <td className="ivs-mono ivs-shiplist-trace">${rootCell(l)}</td>
                       <td>${l.code} · ${l.name}</td>
                       <td className="ivs-dim">${l.vendor || "-"}</td>
@@ -16786,7 +16918,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                   return html`
                   <span className=${`ivs-lotchip ${proc.from.includes(l.stage) ? "" : "warn"} ${part ? "part" : ""}`} key=${l.id}>
                     <span className="ivs-badge-dot" style=${{ background: getStage(l.stage).color }} />
-                    <b>${l.lotNo}</b> ${getStage(l.stage).label} · ${fmtKg(l.qtyKg)}
+                    <b>${l.lotNo}</b>${tagSm(l)} ${getStage(l.stage).label} · ${fmtKg(l.qtyKg)}
                     ${canPartial ? html`
                       <label className="ivs-lotchip-q" title="비우면 전량 투입 · 일부만 넣으면 남은 양은 대기 칸에 그대로 남아 다음 교대에서 이어 넣어요">
                         투입 <input className=${`ivs-input ivs-mono ${bad ? "ivs-input-bad" : ""}`} inputMode="decimal" value=${raw}
@@ -16846,7 +16978,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                   <thead><tr><th>Lot 번호</th><th>업체</th><th>품목</th><th className="ivs-right">입고 중량</th><th>보관장소</th><th>처리 후</th></tr></thead>
                   <tbody>
                     ${chosen.map((l) => html`<tr key=${l.id}>
-                      <td className="ivs-mono"><b>${l.lotNo}</b></td><td>${l.vendor || "-"}</td><td>${l.name}</td>
+                      <td className="ivs-mono"><b>${l.lotNo}</b>${tagSm(l)}</td><td>${l.vendor || "-"}</td><td>${l.name}</td>
                       <td className="ivs-right ivs-mono">${fmtKg(l.qtyKg)}</td>
                       <td>${storageLabel(l.storageId) || html`<span className="ivs-dim">-</span>`}</td>
                       <td><span className="ivs-badge-dot" style=${{ background: getStage(proc.to).color }} /> ${getStage(proc.to).label} → 해체에서 선택</td>
@@ -17011,7 +17143,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             <span className="ivs-dim">다시 넣을 원래 Lot</span>
                             ${chosen.map((l) => html`<button type="button" key=${l.id}
                               className=${`ivs-re-chip ${reSrc && reSrc.id === l.id ? "on" : ""}`}
-                              onClick=${() => setOutRow(o.rid, { srcLotId: l.id, lotNo: "" })}>${l.lotNo}</button>`)}
+                              onClick=${() => setOutRow(o.rid, { srcLotId: l.id, lotNo: "" })}>${lotNoTagged(l)}</button>`)}
                           </span>
                         </td></tr>` : null}
                     <//>`;
@@ -17567,7 +17699,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
                               ${r.kind === "re" && inLots.length > 1 ? html`
                                 <select className="ivs-select ivs-input-cell ivs-re-src" value=${(srcOf(r) || {}).id || ""} title="어느 Lot을 다시 넣을지"
                                   onChange=${(e) => setRow(r.rid, { srcLotId: e.target.value, lotNo: "" })}>
-                                  ${inLots.map((l) => html`<option key=${l.id} value=${l.id}>${l.lotNo}</option>`)}
+                                  ${inLots.map((l) => html`<option key=${l.id} value=${l.id}>${lotNoTagged(l)}</option>`)}
                                 </select>` : null}
                               ${kn.sub ? html`<span className="ivs-dim">→ ${kn.sub}</span>` : null}
                             </span>
@@ -17667,7 +17799,7 @@ function MismatchConfirmModal({ proc, lots, onCancel, onConfirm }) {
             ${lots.map((l) => html`
               <span className="ivs-lotchip warn" key=${l.id}>
                 <span className="ivs-badge-dot" style=${{ background: getStage(l.stage).color }} />
-                <b>${l.lotNo}</b> ${getStage(l.stage).label} · ${fmtKg(l.qtyKg)}
+                <b>${l.lotNo}</b>${tagSm(l)} ${getStage(l.stage).label} · ${fmtKg(l.qtyKg)}
               </span>`)}
           </div>
         </div>
@@ -17766,7 +17898,7 @@ function LotPickerModal({ lots, proc, selected, onToggle, onSetSelected, onClose
     [lots, view.key]);
   const rows = useMemo(() => {
     const w = q.trim().toLowerCase();
-    const hit = w ? pool.filter((l) => [l.lotNo, l.code, l.name, l.vendor].join(" ").toLowerCase().includes(w)) : pool;
+    const hit = w ? pool.filter((l) => [l.lotNo, lotTagOf(l), l.code, l.name, l.vendor].join(" ").toLowerCase().includes(w)) : pool;
     return sortLotPick(hit, sort);
   }, [pool, q, sort]);
   // 대기 Lot이 수천 건이면 한 번에 다 그리느라 창이 멈춰서, 200건씩 끊어 보여주고 "더 보기"로 늘려요.
@@ -17846,7 +17978,7 @@ function LotPickerModal({ lots, proc, selected, onToggle, onSetSelected, onClose
                 ` : shown.map((l) => html`
                   <tr key=${l.id}>
                     <td><input type="checkbox" checked=${selSet.has(l.id)} onChange=${() => onToggle(l.id)} /></td>
-                    <td className="ivs-mono">${l.lotNo}</td>
+                    <td className="ivs-mono">${l.lotNo}${tagSm(l)}</td>
                     <td>${l.code} · ${l.name}</td>
                     <td>${l.vendor || "-"}</td>
                     <td><span className="ivs-badge" style=${{ "--c": getStage(l.stage).color }}>${getStage(l.stage).label}</span></td>
@@ -20142,7 +20274,7 @@ function ProductionTab({ lots, moves, canEdit, settings, onSaveSettings, onClear
             <div className="ivs-prod-empty">이 날 등록된 신규 입고가 없습니다.</div>
           ` : dayReceipts.map((l) => html`
             <div className="ivs-prod-row" key=${l.id}>
-              ${l.code} · ${l.name} · ${l.lotNo} · ${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}Kg${l.carriedOver ? " (이월재고)" : ""}
+              ${l.code} · ${l.name} · ${lotNoTagged(l)} · ${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}Kg${l.carriedOver ? " (이월재고)" : ""}
             </div>
           `)}
         </div>
@@ -20822,7 +20954,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
                 ${stockWatch.slice(0, 10).map((x) => html`<tr key=${x.lot.id}>
                   <td><span className="ivs-stock" style=${{ "--c": x.st.status.color }}><i />${x.st.status.label}</span></td>
                   <td><span className="ivs-lotcls" style=${{ "--c": x.st.cls.color }}>${x.st.cls.label}</span></td>
-                  <td className="ivs-mono">${x.lot.lotNo}</td>
+                  <td className="ivs-mono">${x.lot.lotNo}${tagSm(x.lot)}</td>
                   <td>${x.lot.name}</td>
                   <td><span className="ivs-badge" style=${{ "--c": getStage(x.lot.stage).color }}>${getStage(x.lot.stage).label}</span></td>
                   <td className="ivs-right ivs-mono">${Number(x.kg).toLocaleString("ko-KR")}</td>
@@ -21162,7 +21294,8 @@ function qrSvg(text) {
 // QR에 담는 값 — 한글을 넣으면 글자당 3바이트라 QR이 커지고, 17mm 라벨에서는 스캔이 잘 안 돼요.
 // 그래서 QR은 짧은 ASCII로 두고(휴대폰으로 찍어도 입고 Lot가 그대로 읽혀요), 한글 정보는 라벨에 글자로 인쇄해요.
 function labelPayload(lot, manager, prodDate) {
-  return `DRT|${lot.lotNo}|${lot.code}|${lot.qtyKg}kg|${lot.receivedDate}|${prodDate}`;
+  const tag = lotTagOf(lot);
+  return `DRT|${lot.lotNo}|${lot.code}|${lot.qtyKg}kg|${lot.receivedDate}|${prodDate}${tag ? `|${tag}` : ""}`;
 }
 
 // 생산일: 마지막 공정이동일이 있으면 그 날, 아직 이동이 없으면 입고일을 그대로 써요.
@@ -21238,7 +21371,7 @@ function LabelModal({ lots, runs, manager, onClose }) {
                 <div className="ivs-label" key=${l.id}>
                   <div className="ivs-label-top">
                     <div className="ivs-label-cap">Lot.</div>
-                    <div className="ivs-label-lot" data-fit="8,5">${l.lotNo}</div>
+                    <div className="ivs-label-lot" data-fit="8,5">${lotNoTagged(l)}</div>
                   </div>
                   <div className="ivs-label-kg">${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}<em>kg</em></div>
                   <div className="ivs-label-qr" dangerouslySetInnerHTML=${{ __html: qrSvg(labelPayload(l, manager, prod)) }} />

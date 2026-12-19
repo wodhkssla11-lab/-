@@ -8339,14 +8339,14 @@ function runIoRows(runs, lots) {
       const outs = (r.outputs || []).length > 0 ? r.outputs : (proc.mode === "move" && proc.to ? ins.map((x) => ({ ...x, stage: proc.to })) : []);
       const gi = group(ins, r, false), go = group(outs, r, (r.outputs || []).length > 0);
       const n = Math.max(gi.length, go.length, 1);
-      const label = `${r.processLabel || proc.label || r.process || "-"}${r.rework ? " (재작업)" : ""}${r.idle ? " (공회전)" : ""}`;
+      const label = `${r.processLabel || proc.label || r.process || "-"}${r.rework ? " (재작업)" : ""}`;
       const noOut = proc.mode === "produce" && go.length === 0; // 투입만 등록 (배출 없음)
-      const idleTxt = r.idle ? `공회전 · ${mmdd(r.fromRunDate)} ${SHIFT_LABEL[r.fromRunShift] || ""} 투입분` : "";
+      const idleTxt = r.idle ? `${mmdd(r.fromRunDate)} ${SHIFT_LABEL[r.fromRunShift] || ""} 투입분에 이어 회수` : "";
       for (let i = 0; i < n; i++) {
         // Lot 번호는 이어지는 연번을 묶어 짧게 (EC-CP-261125-25, 27~29)
         out.push({ date: r.date, runId: r.id, first: i === 0, process: label, shift: r.shift, crew: r.crew,
           inVendor: gi[i] ? gi[i].vendor : "", inItem: gi[i] ? gi[i].item : (idleTxt && i === 0 ? idleTxt : ""),
-          inCat: gi[i] ? gi[i].cat : (idleTxt && i === 0 ? idleTxt : ""), inKg: gi[i] ? gi[i].kg : null,
+          inCat: gi[i] ? gi[i].cat : (idleTxt && i === 0 ? idleTxt : ""), inKg: gi[i] ? gi[i].kg : (idleTxt && i === 0 ? 0 : null),
           inLots: gi[i] ? compressLotNos(gi[i].nos) : [],
           outVendor: go[i] ? go[i].vendor : "", outItem: go[i] ? go[i].item : (noOut && i === 0 ? "배출 없음" : ""),
           outCat: go[i] ? go[i].label : (noOut && i === 0 ? "배출 없음" : ""), outKg: go[i] ? go[i].kg : null,
@@ -8977,10 +8977,10 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
     const outs = (r.outputs || []).length > 0 ? r.outputs : (proc.mode === "move" && proc.to ? ins.map((x) => ({ ...x, stage: proc.to })) : []);
     const oKg = runOutKg(r);
     const oKg2 = outWithIdle(r);
-    const rr = Number(r.inputKg) > 0 && oKg2 > 0 ? ` · 회수율 ${((oKg2 / Number(r.inputKg)) * 100).toFixed(1)}%${oKg2 > oKg ? " (공회전 회수 포함)" : ""}` : "";
+    const rr = Number(r.inputKg) > 0 && oKg2 > 0 ? ` · 회수율 ${((oKg2 / Number(r.inputKg)) * 100).toFixed(1)}%${oKg2 > oKg ? " (이어서 회수한 양 포함)" : ""}` : "";
     const head = `<tr class="grp"><td colspan="9">${esc(SHIFT_LABEL[r.shift] || r.shift || "-")} · ${esc(r.crew || "-")}조 · `
       + `<b>${esc(r.processLabel || proc.label || r.process || "-")}</b>${r.rework ? " <b>(재작업)</b>" : ""}`
-      + `${r.idle ? ` · <b>공회전 회수</b> (${esc(mmdd(r.fromRunDate))} ${esc(SHIFT_LABEL[r.fromRunShift] || "")} 투입분 · 투입 없음)` : ""}`
+      + `${r.idle ? ` · ${esc(mmdd(r.fromRunDate))} ${esc(SHIFT_LABEL[r.fromRunShift] || "")} 투입분에 이어 회수 (투입 0 Kg)` : ""}`
       + `${r.workers ? ` · 인원 ${esc(r.workers)}명` : ""}${rr}${proc.mode === "produce" && (r.outputs || []).length === 0 ? " · <b>배출 없음</b>" : ""}${r.note ? ` · ${esc(r.note)}` : ""}</td></tr>`;
     const gi = groupSide(ins), go = groupSide(outs);
     const n = Math.max(gi.length, go.length, 1);
@@ -10846,7 +10846,7 @@ function InventorySystem() {
       // 나오면 원장의 ✎(실적 수정)에서 산출을 넣어요.
       // BM 줄은 넣은 품목에 따라 카테고리가 정해져요 (bmOutCatId — 블랙매스 / 셀 분말 / 혼합 분말).
       const bmCat = categoryById[bmOutCatId(srcLots)];
-      if (idleFrom && rows.filter((r) => r.k.key !== "re").length === 0) { showToast("공회전으로 회수한 양을 넣어주세요.", "error"); return; }
+      if (idleFrom && rows.filter((r) => r.k.key !== "re").length === 0) { showToast("회수량을 넣어주세요.", "error"); return; }
       for (const r of rows) {
         if (r.k.key === "re") {
           if (idleFrom) continue; // 공회전 회수에는 재투입이 없어요 (넣은 게 없으니까요)
@@ -10948,7 +10948,7 @@ function InventorySystem() {
     await writeAll({ lots: nextLots, moves: nextMoves, settings, master, mes, runs: nextRuns, downs });
     showToast(
       idleFrom
-        ? `${proc.label} 공회전 회수 ${created.length}건 (${fmtKg(created.reduce((a, o) => a + (Number(o.qtyKg) || 0), 0))})을 등록했어요 — ${mmdd(idleFrom.date)} ${SHIFT_LABEL[idleFrom.shift] || ""} 실적에 이어 붙였어요`
+        ? `${proc.label} 회수 ${created.length}건 (${fmtKg(created.reduce((a, o) => a + (Number(o.qtyKg) || 0), 0))})을 등록했어요 — ${mmdd(idleFrom.date)} ${SHIFT_LABEL[idleFrom.shift] || ""} 실적에 이어 붙였어요`
         : proc.mode === "cdout"
         ? `응축액 출고 ${fmtKg(created[0].qtyKg)}를 ${date}자로 기록했어요`
         : proc.mode === "move"
@@ -10965,7 +10965,7 @@ function InventorySystem() {
     const run = runs.find((r) => r.id === runId);
     if (!run) return;
     const idleKid = runs.find((r) => r.idle && r.fromRunId === runId);
-    if (idleKid) { showToast(`이 실적에 이어 붙인 공회전 회수(${idleKid.date} ${SHIFT_LABEL[idleKid.shift] || ""})가 있어요. 그 실적을 먼저 취소하세요.`, "error"); return; }
+    if (idleKid) { showToast(`이 실적에 이어서 회수한 실적이 있어요 (${idleKid.date} ${SHIFT_LABEL[idleKid.shift] || ""}). 그 실적을 먼저 취소하세요.`, "error"); return; }
     const madeIds = new Set((run.outputs || []).map((o) => o.lotId));
     // 일부만 넣은 Lot — 남은 양을 그 뒤 다른 실적에서 다 넣었으면(닫힘) 되돌릴 자리가 없어요.
     const partIn = new Map((run.inputs || []).filter((i) => i.partial).map((i) => [i.lotId, i]));
@@ -10994,7 +10994,7 @@ function InventorySystem() {
     const nextRuns = runs.filter((r) => r.id !== runId);
     setLots(nextLots); setMoves(nextMoves); setRuns(nextRuns);
     await writeAll({ lots: nextLots, moves: nextMoves, settings, master, mes, runs: nextRuns, downs });
-    showToast(run.idle ? "공회전 회수 실적을 취소하고 만든 생산 Lot을 지웠어요." : "생산실적을 취소하고 투입 Lot을 되돌렸어요.", "success");
+    showToast(run.idle ? "회수 실적을 취소하고 만든 생산 Lot을 지웠어요." : "생산실적을 취소하고 투입 Lot을 되돌렸어요.", "success");
   };
 
   // 생산실적 수정 — 빠뜨린 투입 Lot · 산출(톤백)을 나중에 더하거나, 작업일 · 교대 · 인원 · 회수량을 고쳐요.
@@ -16731,7 +16731,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           <div className="ivs-run-inputs">
             <div className="ivs-card-head-row" style=${{ marginBottom: 8 }}>
               <div className="ivs-chart-label" style=${{ marginBottom: 0 }}>
-                ${idleOn ? html`① 이어서 회수할 실적 고르기 <span className="ivs-idle-tag">공회전 · 투입 없음</span>` : html`
+                ${idleOn ? html`① 이어서 회수할 실적 고르기 — 투입 0 Kg` : html`
                 ① 이전 Lot 고르기 — ${chosen.length}건 · ${fmtKg(inputKg)}
                 ${canPartial && chosen.length ? html`<span className="ivs-section-hint" style=${{ marginLeft: 8 }}>Lot 하나를 주간 · 야간에 나눠 넣으면 "투입"에 이번 교대 양을 적어요 (비우면 전량)</span>` : null}`}
               </div>
@@ -16740,8 +16740,8 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                   <${Search} size=${12} /> 이전 lot 조회
                 </button>`}
                 <button type="button" className=${`ivs-btn ivs-btn-sm ivs-idle-btn ${idleOn ? "on" : ""}`} onClick=${() => setIdle(!idleOn)}
-                  title="앞 교대에 넣은 Lot이 다 끝나 공회전만 돌리고 회수만 한 경우 — 투입 없이 배출만 등록해요">
-                  <${Icon} name=${idleOn ? "x" : "refresh-cw"} size=${12} /> ${idleOn ? "공회전 회수 그만두기" : "회수만 등록 (공회전)"}
+                  title="앞 교대에 넣은 Lot이 다 끝나 회수만 한 경우 — 투입 없이 배출만 등록해요">
+                  <${Icon} name=${idleOn ? "x" : "refresh-cw"} size=${12} /> ${idleOn ? "회수만 등록 취소" : "회수만 등록"}
                 </button>
               </span>
             </div>
@@ -16769,7 +16769,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                 </div>
               `}
               <div className="ivs-section-hint" style=${{ marginTop: 8 }}>
-                투입은 <b>0</b>으로 기록되고, 아래 ③에 공회전으로 나온 회수량만 넣어요. 생산 Lot은 고른 실적의 투입 Lot을 이전 Lot으로 이어받고,${" "}
+                투입은 <b>0 Kg</b>으로 기록되고, 아래 ③에 회수량만 넣어요. 생산 Lot은 고른 실적의 투입 Lot을 이전 Lot으로 이어받고,${" "}
                 회수율은 그 실적과 <b>합쳐서</b> 계산해요 (회수율현황 · 제조일보).
               </div>
             ` : chosen.length === 0 ? html`
@@ -17039,12 +17039,12 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           `}
 
           <div className="ivs-bulk-sum" style=${{ marginTop: 12 }}>
-            <span>투입 <b>${idleOn ? "0 (공회전)" : fmtKg(inputKg)}</b></span>
+            <span>투입 <b>${idleOn ? fmtKg(0) : fmtKg(inputKg)}</b></span>
             <span>산출 <b>${proc.mode === "move" ? "-" : fmtKg(outSum)}</b></span>
             ${reSum > 0 && !idleOn ? html`<span>재투입 <b>${fmtKg(reSum)}</b></span>` : null}
             <span className=${!idleOn && netIn > 0 && outSum > netIn ? "ivs-diff-loss" : "ivs-dim"}>
               ${idleOn ? (!idleRun ? "위에서 이어 붙일 실적을 고르세요"
-                  : outSum <= 0 ? "공회전으로 나온 회수량을 넣으세요"
+                  : outSum <= 0 ? "회수량을 넣으세요"
                   : (() => { const tot = runOutKg(idleRun) + outSum;
                       return `${mmdd(idleRun.date)} ${SHIFT_LABEL[idleRun.shift] || ""} 실적과 합친 회수율 ${idleRun.inputKg > 0 ? ((tot / idleRun.inputKg) * 100).toFixed(1) : "-"}% (투입 ${fmtKg(idleRun.inputKg)} · 배출 ${fmtKg(tot)})`; })())
               : proc.mode === "move" ? `${getStage(proc.to).label}로 넘어가요 — 중량은 그대로예요`
@@ -17064,7 +17064,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                 ? html`<span className="ivs-dim"> · 다시 태우는 Lot ${reworkHint.length}건이라 자동으로 체크했어요</span>` : null}
             </label>`}
             <button className="ivs-btn ivs-btn-primary" onClick=${submit} disabled=${!canSubmit}>
-              ${idleOn ? `${proc.label} 공회전 회수 등록` : inputOnly ? `${proc.label} 투입만 등록` : `${proc.label} 실적 등록`}
+              ${idleOn ? `${proc.label} 회수 등록` : inputOnly ? `${proc.label} 투입만 등록` : `${proc.label} 실적 등록`}
             </button>
           </div>
         </div>
@@ -17234,7 +17234,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                         <td><span className="ivs-badge" style=${{ "--c": procColor(rp) }}>${rp.label}</span></td>
                         <td className="ivs-mono ivs-right">${r.workers || "-"}</td>
                         <td className="ivs-mono ivs-right" title=${reKg > 0 ? `넣은 양 ${fmtKg(r.grossKg || (r.inputKg + reKg))} − 재투입 ${fmtKg(reKg)}` : ""}>
-                          ${r.idle ? html`<span className="ivs-idle-tag" title="투입 없이 공회전으로 회수만 한 교대예요">공회전</span>`
+                          ${r.idle ? html`<span title="투입 없이 회수만 등록한 실적이에요">${fmtKg(0)}</span>`
                             : r.inputKg ? fmtKg(r.inputKg) : "-"}${reKg > 0 ? html`<div className="ivs-re-note">재투입 ${fmtKg(reKg)} 제외</div>` : null}</td>
                         <td>
                           ${r.idle ? html`
@@ -17253,15 +17253,15 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             : outs.map((o) => `${o.lotNo}${isReOut(o) ? " (재투입)" : ""}${o.shift && o.shift !== r.shift ? ` (${SHIFT_LABEL[o.shift]} 배출)` : ""}`).join(", ")}
                         </td>
                         ${OUTPUT_KINDS.map((k) => html`<td key=${k.key} className="ivs-mono ivs-right">${get(k.key) ? fmtKg(get(k.key)) : "-"}</td>`)}
-                        <td className="ivs-mono ivs-right" title=${idleKg > 0 ? `이 실적 배출 ${fmtKg(outKg)} + 공회전 회수 ${fmtKg(idleKg)} — 투입 ${fmtKg(r.inputKg)} 대비` : r.idle ? "회수율은 이어 붙인 실적에 합쳐서 봐요" : ""}>
+                        <td className="ivs-mono ivs-right" title=${idleKg > 0 ? `이 실적 배출 ${fmtKg(outKg)} + 이어서 회수 ${fmtKg(idleKg)} — 투입 ${fmtKg(r.inputKg)} 대비` : r.idle ? "회수율은 이어 붙인 실적에 합쳐서 봐요" : ""}>
                           <b>${r.inputKg > 0 && outKg + idleKg > 0 ? `${(((outKg + idleKg) / r.inputKg) * 100).toFixed(1)}%` : "-"}</b>
-                          ${idleKg > 0 ? html`<div className="ivs-idle-note">공회전 ${fmtKg(idleKg)} 포함</div>` : null}</td>
+                          ${idleKg > 0 ? html`<div className="ivs-idle-note">이어 회수 ${fmtKg(idleKg)} 포함</div>` : null}</td>
                         <td className="ivs-row-menu-cell">
                           ${canEdit ? html`
                             <span className="ivs-run-acts">
                             ${onUpdate ? html`<button className="ivs-icon-btn" title="이 실적 수정 — 빠뜨린 투입 Lot · 산출 추가, 날짜 · 회수량 고치기"
                               onClick=${() => setEditTarget(r)}><${Pencil} size=${14} /></button>` : null}
-                            <button className="ivs-icon-btn ivs-menu-danger" title=${r.idle ? "이 공회전 회수 실적을 취소해요 (만든 생산 Lot을 지워요)" : "이 실적을 취소하고 투입 Lot을 되돌려요"}
+                            <button className="ivs-icon-btn ivs-menu-danger" title=${r.idle ? "이 회수 실적을 취소해요 (만든 생산 Lot을 지워요)" : "이 실적을 취소하고 투입 Lot을 되돌려요"}
                               onClick=${() => setDelTarget(r)}><${Trash2} size=${14} /></button>
                             </span>
                           ` : null}
@@ -17333,7 +17333,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
         <${ConfirmModal}
           icon=${html`<${AlertTriangle} size=${18} />`}
           title=${`${delTarget.date} ${SHIFT_LABEL[delTarget.shift]} ${(processByKey[delTarget.process || "crush"] || FLOW_PROCESSES[0]).label} 실적을 취소할까요?`}
-          body=${delTarget.idle ? "공회전으로 회수해 만든 생산 Lot이 지워져요. 투입한 Lot은 없어서 되돌릴 것은 없어요."
+          body=${delTarget.idle ? "회수해 만든 생산 Lot이 지워져요. 투입한 Lot은 없어서 되돌릴 것은 없어요."
             : "이 실적으로 만들어진 Lot이 지워지고, 투입했던 Lot이 원래 공정으로 되돌아가요."}
           confirmLabel="실적 취소"
           danger=${true}
@@ -17490,8 +17490,7 @@ function RunEditModal({ run, lots, master, mes, onClose, onSave }) {
           ${idle ? html`
             <div className="ivs-run-edit-sec">
               <div className="ivs-chart-label" style=${{ margin: 0 }}>
-                <span className="ivs-idle-tag">공회전 · 투입 없음</span>${" "}
-                ${run.fromRunDate} ${SHIFT_LABEL[run.fromRunShift] || ""} ${proc.label} 실적에 이어 붙인 회수예요
+                투입 0 Kg · ${run.fromRunDate} ${SHIFT_LABEL[run.fromRunShift] || ""} ${proc.label} 실적에 이어 붙인 회수예요
               </div>
             </div>
             <div className="ivs-chiprow">

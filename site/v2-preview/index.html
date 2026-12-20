@@ -333,6 +333,10 @@
   .ivs-lottag-btn.empty:hover { border-color: var(--accent); color: var(--text); }
   .ivs-lottag-input { width: 70px; min-width: 0; padding: 3px 6px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
   .ivs-bulk-tag { display: inline-flex; align-items: center; gap: 6px; }
+  /* 출하처리 — Lot 분류 칸 (입고 Lot 분류는 입고 Lot 줄과 나란히 가도록 줄을 접지 않아요) */
+  .ivs-ship-tag { font-weight: 700; color: var(--accent); white-space: nowrap; }
+  .ivs-table td.ivs-ship-trace > div { white-space: nowrap; max-width: none; min-width: 0; }
+  .ivs-table th.ivs-ship-th-root { color: var(--accent); }
   .ivs-lottag-sm { margin-left: 5px; font: 600 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent); white-space: nowrap; }
 
   /* ---------- 표 ---------- */
@@ -16509,6 +16513,9 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
   const rootsOf = (l) => (traceOf ? traceOf(l).rootNos : []);
   const rootTagsOf = (l) => (traceOf ? rootTagsShown(traceOf(l)) : []);
   const rootCell = (l) => { const r = rootsOf(l); return r.length ? r.map((t) => html`<div key=${t}>${lotSegs(t)}</div>`) : html`<span className="ivs-dim">-</span>`; };
+  // Lot 분류 칸 — 생산 Lot 앞 · 입고 Lot 앞에 따로 둬요 (입고 Lot 분류는 입고 Lot 줄마다 나란히)
+  const tagCell = (l) => { const t = lotTagOf(l); return t ? html`<span className="ivs-ship-tag">${t}</span>` : html`<span className="ivs-dim">-</span>`; };
+  const rootTagCell = (l) => { const t = rootTagsOf(l); return t.length ? t.map((x, i) => html`<div key=${i} className=${x === "-" ? "ivs-dim" : "ivs-ship-tag"}>${x}</div>`) : html`<span className="ivs-dim">-</span>`; };
   const today = localDateStr();
   const [picked, setPicked] = useState(() => new Set());
   const [shipDate, setShipDate] = useState(today);
@@ -16652,18 +16659,21 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
           <table className="ivs-table">
             <thead><tr>
               <th className="ivs-th-check"></th>
-              <th>생산 Lot</th><th title="이 생산 Lot이 나온 원재료 입고 Lot">입고 Lot</th><th>품목</th><th>거래처</th>
+              <th className="ivs-center ivs-nw">Lot 분류</th><th>생산 Lot</th>
+              <th className="ivs-center ivs-nw ivs-ship-th-root">입고 Lot 분류</th><th className="ivs-ship-th-root" title="이 생산 Lot이 나온 원재료 입고 Lot">입고 Lot</th><th>품목</th><th>거래처</th>
               <th className="ivs-right">중량(Kg)</th><th>출하대기 된 날</th><th className="ivs-right">대기일수</th>
             </tr></thead>
             <tbody>
               ${shown.length === 0
-                ? html`<tr><td colSpan=${8} className="ivs-prod-empty center">출하대기 중인 Lot이 없어요.</td></tr>`
+                ? html`<tr><td colSpan=${10} className="ivs-prod-empty center">출하대기 중인 Lot이 없어요.</td></tr>`
                 : shown.map((l) => {
                     const age = ageOf(l);
                     return html`<tr key=${l.id} className=${picked.has(l.id) ? "ivs-row-on" : ""}>
                       <td className="ivs-th-check"><input type="checkbox" checked=${picked.has(l.id)} onChange=${() => toggle(l.id)} /></td>
-                      <td className="ivs-mono">${l.lotNo}${tagSm(l)}</td>
-                      <td className="ivs-mono ivs-shiplist-trace">${rootCell(l)}</td>
+                      <td className="ivs-mono ivs-center">${tagCell(l)}</td>
+                      <td className="ivs-mono ivs-nw">${l.lotNo}</td>
+                      <td className="ivs-mono ivs-shiplist-trace ivs-ship-trace ivs-center">${rootTagCell(l)}</td>
+                      <td className="ivs-mono ivs-shiplist-trace ivs-ship-trace">${rootCell(l)}</td>
                       <td>${l.code} · ${l.name}</td>
                       <td className="ivs-dim">${l.vendor || "-"}</td>
                       <td className="ivs-mono ivs-right">${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}</td>
@@ -16707,23 +16717,26 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
         <div className="ivs-table-wrap">
           <table className="ivs-table">
             <thead><tr>
-              <th>출하일자</th><th>생산 Lot</th><th title="이 생산 Lot이 나온 원재료 입고 Lot">입고 Lot</th><th>품목</th><th>거래처</th><th className="ivs-right">중량(Kg)</th>
+              <th>출하일자</th><th className="ivs-center ivs-nw">Lot 분류</th><th>생산 Lot</th>
+              <th className="ivs-center ivs-nw ivs-ship-th-root">입고 Lot 분류</th><th className="ivs-ship-th-root" title="이 생산 Lot이 나온 원재료 입고 Lot">입고 Lot</th><th>품목</th><th>거래처</th><th className="ivs-right">중량(Kg)</th>
             </tr></thead>
             <tbody>
               ${monthShipped.length === 0
-                ? html`<tr><td colSpan=${6} className="ivs-prod-empty center">${ym}에 출하한 기록이 없어요.</td></tr>`
+                ? html`<tr><td colSpan=${8} className="ivs-prod-empty center">${ym}에 출하한 기록이 없어요.</td></tr>`
                 : [...monthShipped].sort((a, b) => String(shipDayOf(b)).localeCompare(String(shipDayOf(a)))).map((l) => html`
                     <tr key=${l.id}>
                       <td className="ivs-mono">${shipDayOf(l)}</td>
-                      <td className="ivs-mono">${l.lotNo}${tagSm(l)}</td>
-                      <td className="ivs-mono ivs-shiplist-trace">${rootCell(l)}</td>
+                      <td className="ivs-mono ivs-center">${tagCell(l)}</td>
+                      <td className="ivs-mono ivs-nw">${l.lotNo}</td>
+                      <td className="ivs-mono ivs-shiplist-trace ivs-ship-trace ivs-center">${rootTagCell(l)}</td>
+                      <td className="ivs-mono ivs-shiplist-trace ivs-ship-trace">${rootCell(l)}</td>
                       <td>${l.code} · ${l.name}</td>
                       <td className="ivs-dim">${l.vendor || "-"}</td>
                       <td className="ivs-mono ivs-right">${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}</td>
                     </tr>`)}
             </tbody>
             ${monthShipped.length > 0 ? html`<tfoot><tr className="ivs-tablefoot">
-              <td colSpan=${5}>${ym} 합계 · ${monthShipped.length} lot</td>
+              <td colSpan=${7}>${ym} 합계 · ${monthShipped.length} lot</td>
               <td className="ivs-mono ivs-right">${sumBy(monthShipped, "qtyKg").toLocaleString("ko-KR", { maximumFractionDigits: 1 })}</td>
             </tr></tfoot>` : null}
           </table>

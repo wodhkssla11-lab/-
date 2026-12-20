@@ -6488,18 +6488,44 @@ function splitLotTag(no) {
 // (예전에 만든 생산 Lot은 바로 앞 Lot을 옛 번호로 기억하고 있어요).
 function lotNoIndex(lots) {
   const m = new Map();
-  (lots || []).forEach((l) => { if (!l) return; m.set(l.lotNo, l); if (l.lotNoOrig) m.set(l.lotNoOrig, l); });
+  // 같은 Lot 번호를 톤백별 Lot 분류(#1 · #2 …)로 나눠 쓰면 번호 하나에 Lot이 여럿이에요 → multi 에 모두 모아 둬요.
+  m.multi = new Map();
+  const add = (k, l) => { if (!k) return; if (!m.multi.has(k)) m.multi.set(k, []); if (!m.multi.get(k).includes(l)) m.multi.get(k).push(l); };
+  (lots || []).forEach((l) => { if (!l) return; m.set(l.lotNo, l); add(l.lotNo, l); if (l.lotNoOrig) { m.set(l.lotNoOrig, l); add(l.lotNoOrig, l); } });
   return m;
+}
+// Lot 번호로 부모 Lot 고르기 — 같은 번호가 여럿(#1 · #2 …)이면 아무거나 잡지 않아요.
+//   ① 번호에 꼬리표(#n)가 붙어 있으면 그 분류  ② 그 실적(child.runId)에 실제로 들어간 Lot  ③ 자식과 같은 Lot 분류
+//   셋 다로도 하나로 못 좁히면 고르지 않아요 (엉뚱한 분류가 끼는 것보다 비워두는 게 맞아요).
+function pickLotByNo(no, child, byNo) {
+  const all = (byNo.multi && byNo.multi.get(no)) || (byNo.get(no) ? [byNo.get(no)] : []);
+  if (all.length <= 1) return all[0] || null;
+  const one = (list) => (list.length === 1 ? list[0] : null);
+  const exact = all.filter((x) => x.lotNoOrig === no);
+  if (exact.length === 1) return exact[0];
+  const tg = splitLotTag(no).tag;
+  if (tg) { const r = one(all.filter((x) => lotTagOf(x) === tg)); if (r) return r; }
+  const rid = child && child.runId;
+  if (rid) { const r = one(all.filter((x) => x.closedRunId === rid || (x.partialRuns || []).includes(rid))); if (r) return r; }
+  const ct = child ? lotTagOf(child) : "";
+  if (ct) { const r = one(all.filter((x) => lotTagOf(x) === ct)); if (r) return r; }
+  return null;
+}
+// 부모 Lot 목록 — id로 적힌 부모를 먼저 믿고, id로 못 찾은 자리만 같은 순서의 Lot 번호로 찾아요.
+// (예전엔 id로 찾은 뒤 번호로 한 번 더 찾아서, 같은 번호의 다른 분류 Lot(#2)이 #3 생산 Lot의 뿌리로 끼어들었어요)
+function lotParentsOf(l, byId, byNo) {
+  const ids = l.parentLotIds || [], nos = l.parentLotNos || [];
+  const out = [];
+  for (let i = 0; i < Math.max(ids.length, nos.length); i++) {
+    const p = (ids[i] && byId.get(ids[i])) || (nos[i] ? pickLotByNo(nos[i], l, byNo) : null);
+    if (p && p.id !== l.id && !out.includes(p)) out.push(p);
+  }
+  return out;
 }
 function lotKeyOf(no, tag) { return `${String(no || "").trim()}\u0001${String(tag || "").trim()}`; }
 
 function lotTrace(lot, byId, byNo) {
-  const parentsOf = (l) => {
-    const out = [];
-    (l.parentLotIds || []).forEach((id) => { const p = byId.get(id); if (p) out.push(p); });
-    (l.parentLotNos || []).forEach((no) => { const p = byNo.get(no); if (p && !out.includes(p)) out.push(p); });
-    return out;
-  };
+  const parentsOf = (l) => lotParentsOf(l, byId, byNo);
   const direct = parentsOf(lot);
   const roots = [];
   const seen = new Set([lot.id]);
@@ -8887,10 +8913,7 @@ function receiptHistorySheet(allLots) {
   const byNo = lotNoIndex(allLots);
   const addKid = (p, l) => { if (!p) return; if (!kids.has(p.id)) kids.set(p.id, []); if (!kids.get(p.id).includes(l)) kids.get(p.id).push(l); };
   const byIdR = new Map(allLots.map((x) => [x.id, x]));
-  allLots.forEach((l) => {
-    (l.parentLotIds || []).forEach((pid) => addKid(byIdR.get(pid), l));
-    (l.parentLotNos || []).forEach((no) => addKid(byNo.get(no), l));
-  });
+  allLots.forEach((l) => lotParentsOf(l, byIdR, byNo).forEach((p) => addKid(p, l)));
   // 만들어진 Lot 두 칸은 참고용이라 비고 뒤에 두고 머리를 회색으로 구분해요
   const KID = ["만들어진 Lot 분류", "만들어진 Lot"];
   const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "입고 Lot", "입고 중량(Kg)",

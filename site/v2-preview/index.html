@@ -285,6 +285,7 @@
   .ivs-table td.ivs-shiplist-trace { font-size: 12px; line-height: 1.5; white-space: normal; }
   .ivs-table td.ivs-shiplist-trace > div { max-width: 300px; min-width: 150px; }
   .ivs-nw { white-space: nowrap; }
+  .ivs-table th.ivs-center, .ivs-table td.ivs-center { text-align: center; }
   .ivs-table .ivs-shiplist-chk { width: 34px; text-align: center; }
   .ivs-table tr.ivs-shiplist-off td:not(.ivs-shiplist-chk) { opacity: .42; }
   .ivs-table td.ivs-shiplist-note { white-space: normal; min-width: 140px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -12227,7 +12228,7 @@ function InventorySystem() {
                 <${Th} label="출하일" sortKey="shippedDate" sort=${sort} onSort=${toggleSort} />
                 <th className="ivs-hide-sm">최근 이동일</th>
                 <th className="ivs-hide-sm">보관장소</th>
-                <th className="ivs-hide-sm ivs-right">제외중량</th>
+                <th className="ivs-hide-sm ivs-center ivs-nw">임가공 구분</th>
                 <th className="ivs-hide-sm">비고</th>
                 <th className="ivs-th-actions"></th>
               </tr>
@@ -12275,7 +12276,7 @@ function InventorySystem() {
                     <td className="ivs-mono">${shipDateOf(l) || html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-dim ivs-hide-sm">${l.lastMove ?? "-"}</td>
                     <td className="ivs-hide-sm ivs-storage">${l.storageId ? html`<span className="ivs-storage-code" title=${storageName(l.storageId)}>${storageCode(l.storageId)}</span>` : html`<span className="ivs-dim">-</span>`}</td>
-                    <td className="ivs-mono ivs-right ivs-hide-sm">${fmtKg(l.excludeKg)}</td>
+                    <td className="ivs-hide-sm ivs-center">${l.tolling ? html`<span className="ivs-chip accent ivs-nw">임가공</span>` : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-hide-sm">${l.note ? html`<span className="ivs-lot-note" title=${l.note}>${l.note}</span>` : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-row-menu-cell">
                       ${canEdit ? html`

@@ -285,6 +285,7 @@
   .ivs-table td.ivs-shiplist-trace { font-size: 12px; line-height: 1.5; white-space: normal; }
   .ivs-table td.ivs-shiplist-trace > div { max-width: 300px; min-width: 150px; }
   .ivs-nw { white-space: nowrap; }
+  .ivs-table th.ivs-center, .ivs-table td.ivs-center { text-align: center; }
   .ivs-table .ivs-shiplist-chk { width: 34px; text-align: center; }
   .ivs-table tr.ivs-shiplist-off td:not(.ivs-shiplist-chk) { opacity: .42; }
   .ivs-table td.ivs-shiplist-note { white-space: normal; min-width: 140px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -608,13 +609,13 @@
     .ivs-catgrid-head { display: none; }
     .ivs-catgrid { grid-template-columns: 1fr 1fr; gap: 6px 8px; }
   }
-  .ivs-daylog { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  .ivs-daylog { display: flex; justify-content: flex-start; align-items: center; gap: 10px 16px; flex-wrap: wrap;
     background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
     border-radius: var(--radius); padding: 12px 15px; margin-bottom: 14px; box-shadow: var(--shadow-sm); }
-  .ivs-daylog-txt { flex: 1 1 380px; min-width: 0; }
-  .ivs-daylog-txt b { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 650; margin-bottom: 3px; }
+  .ivs-daylog-txt { flex: 1 1 100%; min-width: 0; }
+  .ivs-daylog-txt b { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 650; white-space: nowrap; }
   .ivs-daylog-txt span { display: block; font-size: 12px; line-height: 1.6; color: var(--text-dim); }
-  .ivs-daylog-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; }
+  .ivs-daylog-act { display: flex; align-items: center; justify-content: flex-start; gap: 6px; flex-wrap: wrap; flex: 1 1 100%; min-width: 0; }
   @media (max-width: 640px) { .ivs-daylog-act { flex: 1 1 100%; min-width: 0; } }
   .ivs-daylog-act .ivs-input { width: 148px; }
   .ivs-master-act { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
@@ -5286,6 +5287,12 @@ const DEFAULT_VENDORS = [
   { name: "새빗켐", loc: "", code: "SB" },
 ];
 const VENDORS = DEFAULT_VENDORS; // 샘플 데이터 생성용
+// 임가공 거래처 — 이 거래처 Lot은 임가공으로 봐요 (새빗켐 · 에코프로 CnG). 띄어쓰기 · (주) 표기는 가리지 않아요.
+// "에코프로머티리얼즈" 같은 다른 에코프로 회사는 해당하지 않아요.
+const isTollVendor = (name) => {
+  const n = String(name || "").replace(/\s|\(주\)|㈜|주식회사/g, "").toLowerCase();
+  return n.includes("새빗켐") || /에코프로(cng|씨엔지)/.test(n);
+};
 // 엑셀 장부 "비고2" — Lot 번호의 (P)는 열분해(Pyrolysis)를 거친 품목 코드라, 열처리 후 Lot이라고 적어요.
 // ("비고"는 새 로트 추가 · 로트 수정에서 적은 글이 그대로 나가요.)
 const lotRemark = (l) => (/\(P\)/i.test(String((l && l.lotNo) || "")) ? "열처리 후" : "");
@@ -5353,7 +5360,7 @@ const MENU_GROUPS = [
     { key: "dashboard", label: "재고집계", icon: "package" },
     { key: "production", label: "공정이동 현황", icon: "arrow-right-circle" },
     { key: "ship", label: "출하처리", icon: "truck" },
-    { key: "tolling", label: "톨링품 재고현황", icon: "users" },
+    { key: "tolling", label: "임가공 재고현황", icon: "users" },
     { key: "down", label: "비가동집계", icon: "alert-triangle" },
   ] },
   { title: "분석", items: [
@@ -6783,6 +6790,9 @@ function normalizeLots(raw) {
       const sp = splitLotTag(x.lotNo);
       if (sp.tag) x = { ...x, lotNo: sp.lotNo, lotTag: sp.tag, lotNoOrig: x.lotNo };
     }
+    // 임가공 거래처(새빗켐 · 에코프로 CnG) Lot은 임가공으로 — 입고 Lot도, 그걸로 만든 생산 Lot도.
+    // Lot 수정에서 임가공 체크를 직접 바꾼 Lot(tollingSet)은 그 선택을 그대로 둬요.
+    if (!x.tolling && !x.tollingSet && isTollVendor(x.vendor)) x = { ...x, tolling: true };
     // 지운 중복 품목으로 적힌 Lot → 남는 품목으로 (품목코드도 그 품목 것으로)
     const to = CAT_ALIAS[x.categoryId] && categoryById[CAT_ALIAS[x.categoryId]];
     if (to) {
@@ -7817,7 +7827,7 @@ const COLUMN_ALIASES = {
   qtyKg:        ["수량kg", "수량", "중량kg", "중량", "qty", "weight", "수량포함"],
   waterKg:      ["물중량kg", "물중량", "수분"],
   excludeKg:    ["제외무게kg", "제외무게", "제외중량"],
-  tolling:      ["톨링품", "톨링", "tolling"],
+  tolling:      ["임가공구분", "임가공", "임가공품", "톨링품", "톨링", "tolling"],
   carriedOver:  ["이월", "이월재고", "carryover"],
   note:         ["비고", "메모", "note", "remark"],
   storageId:    ["보관장소", "보관위치", "보관구역", "구역", "storage"],
@@ -7868,7 +7878,7 @@ function toDateStr(v) {
   if (m2) return `${m2[1]}-${m2[2]}-${m2[3]}`;
   return raw;
 }
-const truthy = (v) => ["y", "yes", "o", "true", "1", "예", "네", "톨링", "이월"].includes(String(v || "").trim().toLowerCase());
+const truthy = (v) => ["y", "yes", "o", "true", "1", "예", "네", "톨링", "임가공", "이월"].includes(String(v || "").trim().toLowerCase());
 
 // QR 라벨기로 찍은 파일: 라벨에 심어둔 "DRT|입고Lot|품목코드|중량kg|입고일|생산일" 한 줄씩.
 const SCAN_RE = /^DRT\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|?(.*)$/;
@@ -8871,7 +8881,7 @@ function receiptHistorySheet(allLots) {
     kids.get(pid).push(l.lotNo);
   }));
   const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고 Lot", "입고 중량(Kg)",
-    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "톨링품", "상태", "현재공정", "투입일", "투입 공정", "만들어진 Lot", "구역", "보관장소", "비고"];
+    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "임가공 구분", "상태", "현재공정", "투입일", "투입 공정", "만들어진 Lot", "구역", "보관장소", "비고"];
   const rows = allLots.filter((l) => l.origin !== "production")
     .slice().sort((a, b) => String(a.receivedDate || "").localeCompare(String(b.receivedDate || "")) || String(a.lotNo).localeCompare(String(b.lotNo)))
     .map((l) => {
@@ -8880,7 +8890,7 @@ function receiptHistorySheet(allLots) {
       return [
         l.receivedDate || "", weekLabel(l.receivedDate), lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "",
         l.vendor || "", l.shipLoc || "", l.lotNo, Number(l.qtyKg) || 0, l.waterKg ?? "", l.excludeKg ?? "", lotNetKg(l),
-        l.tolling ? "Y" : "",
+        l.tolling ? "임가공" : "",
         used ? "투입 완료" : l.stage === "shipped" ? "출하" : "재고 중",
         used ? "-" : getStage(l.stage).label,
         used ? (l.closedDate || l.lastMove || "") : "",
@@ -8893,7 +8903,7 @@ function receiptHistorySheet(allLots) {
     widths: xlAutoWidths(head, rows, { filter: true, wide: ["만들어진 Lot", "비고"] }), freezeRow: 1,
     autoFilter: `A1:${colLetter(head.length - 1)}${rows.length + 1}` };
 }
-// 원재료 입고집계 시트 — 원재료 입고현황 시트를 입고월 · 거래처 · 카테고리 · 품목명 · 상태 · 톨링품별로 묶어요.
+// 원재료 입고집계 시트 — 원재료 입고현황 시트를 입고월 · 거래처 · 카테고리 · 품목명 · 상태 · 임가공별로 묶어요.
 function receiptSummarySheet(rcpt, today) {
   return summarySheet({
     name: "원재료입고_집계", src: rcpt.name, theme: "rawSum", headers: rcpt.head, rows: rcpt.data,
@@ -8906,7 +8916,7 @@ function receiptSummarySheet(rcpt, today) {
       g.block("카테고리별", "카테고리", "카테고리", g.exact("카테고리")),
       g.block("품목명별", "품목명", "품목명", g.exact("품목명")),
       g.block("상태별 (지금 어디에)", "상태", "상태", g.exact("상태", ["재고 중", "투입 완료", "출하"])),
-      g.block("톨링품별", "톨링 여부", "톨링품", g.tolling()),
+      g.block("임가공 구분별", "임가공 여부", "임가공 구분", g.tolling()),
     ],
   });
 }
@@ -8922,7 +8932,7 @@ function stockSummarySheet(headers, rows, today) {
       g.block("구분별", "구분", "구분", g.exact("구분", LOT_CLASSES.map((c) => c.label))),
       g.block("현재 공정별", "현재공정", "현재공정", g.exact("현재공정", STAGES.map((st) => st.label))),
       g.block("재고상태별", "재고상태", "재고상태", g.exact("재고상태", STOCK_STATUS.map((st) => st.label), "- (출하 · 투입 끝난 Lot)")),
-      g.block("톨링품별", "톨링 여부", "톨링품", g.tolling()),
+      g.block("임가공 구분별", "임가공 여부", "임가공 구분", g.tolling()),
       g.block("입고월별", "입고월", "입고일", g.months()),
       g.block("카테고리별", "카테고리", "카테고리", g.exact("카테고리")),
       g.block("거래처별", "거래처", "거래처", g.exact("거래처")),
@@ -8975,8 +8985,8 @@ function summarySheet({ name, src, theme, headers, rows, title, note, qtyH, netH
     .map((mth) => ({ label: mth ? `${mth.slice(0, 4)}년 ${Number(mth.slice(5))}월` : "(입고일 없음)",
       crit: mth ? `"${mth}*"` : '""', match: (r) => String(r[col(dateH)] || "").slice(0, 7) === mth }));
   const tolling = () => [
-    { label: "톨링품", crit: '"Y"', match: (r) => r[col("톨링품")] === "Y" },
-    { label: "일반 (톨링 아님)", crit: '"<>Y"', match: (r) => r[col("톨링품")] !== "Y" },
+    { label: "임가공", crit: '"임가공"', match: (r) => r[col("임가공 구분")] === "임가공" },
+    { label: "일반 (임가공 아님)", crit: '"<>임가공"', match: (r) => r[col("임가공 구분")] !== "임가공" },
   ];
   const blocks = defs({ block, exact, months, tolling });
   // 표마다 합계 줄
@@ -9183,8 +9193,12 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes }) {
 // 고른 달 전체를 묶어요 — 일자별 요약 · 공정별 요약 · 업체 · 품목별 회수율 · 비가동 · 생산실적 상세(엑셀과 같은 칸).
 // 투입량 · 산출량은 일일 제조일보와 같은 기준이에요 (투입 = 모든 실적의 투입, 산출 = 배출 Lot · 단계만 옮긴 공정은 옮긴 양).
 function monthDaySummary(ym, runs, lots, downs) {
-  const { recs, cd } = recoveryRecords((runs || []).filter((r) => (r.date || "").startsWith(ym)), lots);
-  const days = recoveryPeriods("day", ym);
+  const l = monthDateList(ym);
+  return rangeDaySummary(l[0], l[l.length - 1], runs, lots, downs);
+}
+function rangeDaySummary(from, to, runs, lots, downs) {
+  const { recs, cd } = recoveryRecords((runs || []).filter((r) => r.date >= from && r.date <= to), lots);
+  const days = dateRange(from, to);
   return days.map((date) => {
     const rs = (runs || []).filter((r) => r.date === date);
     const c = recCell();
@@ -9195,13 +9209,23 @@ function monthDaySummary(ym, runs, lots, downs) {
     return { date, runs: rs.length, inAll, ...c, rates: recRates(c), dtMin: dt };
   });
 }
-function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
+// 제조일보 기간 — 월간(그 달 전체) 또는 주간(금 ~ 목, week = monthWeeks 의 한 주)
+function logSpan(ym, week) {
+  if (week) return { from: week.from, to: week.to, week: true, doc: "주간 제조일보", per: "이 주",
+    title: `${week.label} (${mmdd(week.from)}~${mmdd(week.to)})`, key: thursdayOf(week.to), gran: "week" };
+  const l = monthDateList(ym);
+  const [y, m] = ym.split("-").map(Number);
+  return { from: l[0], to: l[l.length - 1], week: false, doc: "월간 제조일보", per: "이 달", title: `${y}년 ${m}월`, key: ym, gran: "month" };
+}
+function monthlyReportHtml({ ym, week, runs, lots, downs, settings }) {
+  const sp = logSpan(ym, week);
+  const inSpan = (d) => !!d && d >= sp.from && d <= sp.to;
   const kg = (v) => (v == null ? "-" : `${Math.round(Number(v) || 0).toLocaleString("ko-KR")}`);
   const ton = (v) => ((Number(v) || 0) / 1000).toFixed(2);
   const pct = (v) => (v == null ? "-" : `${v.toFixed(1)}%`);
-  const mRuns = (runs || []).filter((r) => (r.date || "").startsWith(ym));
-  const mDowns = (downs || []).filter((d) => (d.date || "").startsWith(ym));
-  const days = monthDaySummary(ym, runs, lots, downs);
+  const mRuns = (runs || []).filter((r) => inSpan(r.date));
+  const mDowns = (downs || []).filter((d) => inSpan(d.date));
+  const days = rangeDaySummary(sp.from, sp.to, runs, lots, downs);
   const active = days.filter((d) => d.runs > 0 || d.dtMin > 0);
   const { recs, cd } = recoveryRecords(mRuns, lots);
   const tot = recCell();
@@ -9216,7 +9240,7 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
     + `<tbody>${body.map((row) => `<tr>${row.map((c) => `<td${c[1] ? ` class="${c[1]}"` : ""}>${c[0]}</td>`).join("")}</tr>`).join("")}</tbody>`
     + (foot ? `<tfoot><tr>${foot.map((c) => `<td${c[1] ? ` class="${c[1]}"` : ""}>${c[0]}</td>`).join("")}</tr></tfoot>` : "") + `</table>`;
   const daySum = (k) => active.reduce((a, d) => a + (Number(d[k]) || 0), 0);
-  const dayT = active.length === 0 ? `<div class="empty">이 달에 등록된 생산실적이 없습니다.</div>` : table(
+  const dayT = active.length === 0 ? `<div class="empty">${sp.per}에 등록된 생산실적이 없습니다.</div>` : table(
     [["날짜", ""], ["실적", "n"], ["투입(Kg)", "n"], ["BM", "n"], ["Cu-chip", "n"], ["Al-chip", "n"], ["응축액", "n"], ["BM 회수율", "n"], ["총 회수율", "n"], ["비가동(분)", "n"]],
     active.map((d) => [[`${mmdd(d.date)} (${dowOf(d.date)})`, ""], [d.runs, "n"], [kg(d.inAll), "n"], [kg(d.bm), "n"], [kg(d.cu), "n"], [kg(d.al), "n"],
       [d.cd ? kg(d.cd) : "-", "n"], [pct(d.rates.bm), "n"], [pct(d.rates.total), "n"], [d.dtMin || "-", "n"]]),
@@ -9243,7 +9267,7 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
       return [[esc(k), ""], [g.n, "n"], [g.inKg ? kg(g.inKg) : "-", "n"], [g.outKg ? kg(g.outKg) : "-", "n"],
         [c && sp ? pct(recMain(g.key, c)) : "-", "n"], [sp ? `${sp.mainLabel} = ${sp.basis}` : "-", ""]];
     }));
-  const piv = recoveryPivot(recs, cd, [ym], "month", "vendorCat");
+  const piv = recoveryPivot(recs, cd, [sp.key], sp.gran, "vendorCat");
   const vcT = piv.rows.length === 0 ? `<div class="empty">회수율을 낼 실적(파쇄 · 열분해)이 없습니다.</div>` : table(
     [["업체", ""], ["품목", ""], ["투입(Kg)", "n"], ["BM", "n"], ["Cu-chip", "n"], ["Al-chip", "n"], ["BM 회수율", "n"], ["총 회수율", "n"]],
     piv.rows.map((g) => { const r = recRates(g.sum);
@@ -9251,14 +9275,14 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
     [["합계", ""], ["", ""], [kg(tot.inKg), "n"], [kg(tot.bm), "n"], [kg(tot.cu), "n"], [kg(tot.al), "n"], [pct(tr.bm), "n"], [pct(tr.total), "n"]]);
   const dtBy = new Map();
   mDowns.forEach((d) => { const g = dtBy.get(d.major || "-") || { n: 0, min: 0 }; g.n += 1; g.min += Number(d.min) || 0; dtBy.set(d.major || "-", g); });
-  const dtT = dtBy.size === 0 ? `<div class="empty">이 달 비가동 기록이 없습니다.</div>` : table(
+  const dtT = dtBy.size === 0 ? `<div class="empty">${sp.per} 비가동 기록이 없습니다.</div>` : table(
     [["대분류", ""], ["건수", "n"], ["정지(분)", "n"], ["비중", "n"]],
     Array.from(dtBy.entries()).sort((a, b) => b[1].min - a[1].min).map(([k, g]) => [[esc(k), ""], [g.n, "n"], [kg(g.min), "n"], [pct(dtMin > 0 ? (g.min / dtMin) * 100 : null), "n"]]),
     [["합계", ""], [mDowns.length, "n"], [kg(dtMin), "n"], ["100%", "n"]]);
   const io = runIoRows(mRuns, lots);
   // Lot 번호는 "-" 자리에서만 줄을 바꿔요 (숫자 중간에서 끊기지 않게)
   const lotHtml = (list) => (list || []).map((x) => esc(x).replace(/-/g, "-<wbr>")).join("<br>");
-  const ioT = io.length === 0 ? `<div class="empty">이 달에 등록된 생산실적이 없습니다.</div>`
+  const ioT = io.length === 0 ? `<div class="empty">${sp.per}에 등록된 생산실적이 없습니다.</div>`
     : `<table class="t run io10"><colgroup>${ioPrintCols(io).map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr>`
       + `<th class="in">날짜</th><th class="in">공정</th><th class="in">투입업체</th><th class="in">투입품목</th><th class="in">투입 Lot</th><th class="in n">투입중량<br>(Kg)</th>`
       + `<th class="out io">배출업체</th><th class="out">배출품명</th><th class="out">생산 Lot</th><th class="out n">배출중량<br>(Kg)</th><th class="nt">비고</th></tr></thead><tbody>`
@@ -9271,8 +9295,8 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
   return `
 <div class="head">
   <div>
-    <h1>월간 제조일보</h1>
-    <p class="sub">${esc(settings && settings.title || "리사이클링팀")} · ${y}년 ${m}월 · 실적 있는 날 ${days.filter((d) => d.runs > 0).length}일</p>
+    <h1>${sp.doc}</h1>
+    <p class="sub">${esc(settings && settings.title || "리사이클링팀")} · ${esc(sp.title)} · 실적 있는 날 ${days.filter((d) => d.runs > 0).length}일</p>
   </div>
   <table class="sign"><tr><td class="h">작성</td><td class="h">검토</td><td class="h">승인</td></tr><tr><td></td><td></td><td></td></tr></table>
 </div>
@@ -9283,7 +9307,7 @@ function monthlyReportHtml({ ym, runs, lots, downs, settings }) {
   <div class="kpi"><span>비가동</span><b>${Math.floor(dtMin / 60)}시간 ${dtMin % 60}분</b></div>
 </div>
 <div class="sec"><h2>일자별 요약</h2>${dayT}</div>
-<div class="sec"><h2>공정별 요약</h2>${procT || `<div class="empty">이 달에 등록된 생산실적이 없습니다.</div>`}</div>
+<div class="sec"><h2>공정별 요약</h2>${procT || `<div class="empty">${sp.per}에 등록된 생산실적이 없습니다.</div>`}</div>
 <div class="sec"><h2>업체 · 품목별 회수율 (파쇄 · 열분해)</h2>${vcT}
   <p class="foot">회수율 = 배출 ÷ 투입 (파쇄 · 열분해 실적만) · 여러 업체를 섞어 넣은 실적은 투입 중량 비율로 나눔 · 응축액 ${kg(tot.cd)}Kg은 열분해 투입 대비 ${pct(tr.cd)}</p></div>
 <div class="sec"><h2>비가동 (대분류별)</h2>${dtT}</div>
@@ -9355,6 +9379,11 @@ function rootLines(roots) {
   const rootNos = [], rootTags = [];
   tags.forEach((t) => compressLotNos(by.get(t)).forEach((no) => { rootNos.push(no); rootTags.push(t); }));
   return { rootNos, rootTags };
+}
+// Lot 목록 → 한 칸 요약 글자. Lot 분류끼리 묶고 이어진 번호는 접어요 ("SB-E2609-01-07~08, 11 #1").
+function lotNosSummary(list) {
+  const { rootNos, rootTags } = rootLines(list);
+  return rootNos.map((no, i) => (rootTags[i] ? `${no} ${rootTags[i]}` : no)).join(", ");
 }
 function shipTraceOf(l, byId, byNo) {
   const hasParents = (l.parentLotIds || []).length > 0 || (l.parentLotNos || []).length > 0;
@@ -9523,17 +9552,17 @@ function dailyReportXlsx({ date, runs, lots, settings }) {
   const sub = `${(settings && settings.title) || "리사이클링팀"} · ${date} (${dowOf(date)}) · 실적 ${rs.length}건 · BM 회수율 ${p(rr.bm)} · 총 회수율 ${p(rr.total)}`;
   return [ioSheet("일일 제조일보", `일일 제조일보 — ${date}`, sub, runIoRows(rs, lots))];
 }
-function monthlyReportXlsx({ ym, runs, lots, downs, settings }) {
-  const mRuns = (runs || []).filter((r) => (r.date || "").startsWith(ym));
+function monthlyReportXlsx({ ym, week, runs, lots, downs, settings }) {
+  const sp = logSpan(ym, week);
+  const mRuns = (runs || []).filter((r) => !!r.date && r.date >= sp.from && r.date <= sp.to);
   const H = (v, s) => ({ v, s });
   const r1 = (v) => Math.round((Number(v) || 0) * 10) / 10;
   const frac = (v) => (v == null ? "" : Math.round(v * 10) / 1000); // % → 0.0% 서식용 소수
-  const [y, m] = ym.split("-").map(Number);
   const org = (settings && settings.title) || "리사이클링팀";
   // ① 상세
-  const s1 = ioSheet("생산실적 상세", `월간 제조일보 — ${y}년 ${m}월`, `${org} · 생산실적 ${mRuns.length}건`, runIoRows(mRuns, lots));
+  const s1 = ioSheet("생산실적 상세", `${sp.doc} — ${sp.title}`, `${org} · 생산실적 ${mRuns.length}건`, runIoRows(mRuns, lots));
   // ② 일자별 요약
-  const days = monthDaySummary(ym, runs, lots, downs).filter((d) => d.runs > 0 || d.dtMin > 0);
+  const days = rangeDaySummary(sp.from, sp.to, runs, lots, downs).filter((d) => d.runs > 0 || d.dtMin > 0);
   const hd = ["날짜", "요일", "실적(건)", "투입(kg)", "BM(kg)", "Cu-chip(kg)", "Al-chip(kg)", "응축액(kg)", "BM 회수율", "Cu 회수율", "Al 회수율", "총 회수율", "비가동(분)"].map((v) => H(v, "hdrNavy"));
   const tot = recCell(); let inAll = 0, nRuns = 0, dt = 0;
   const drows = days.map((d) => {
@@ -9543,19 +9572,19 @@ function monthlyReportXlsx({ ym, runs, lots, downs, settings }) {
   });
   const tr = recRates(tot);
   const s2 = { name: "일자별 요약", widths: [11, 6, 9, 12, 11, 11, 11, 11, 10, 10, 10, 10, 10], freezeRow: 4,
-    rows: [[H(`일자별 요약 — ${y}년 ${m}월`, "title")], [H("회수율 = 배출 ÷ 투입 (파쇄 · 열분해 실적만). 투입(kg)은 그날 모든 실적의 투입 합계예요.", "note")], [], hd, ...drows,
+    rows: [[H(`일자별 요약 — ${sp.title}`, "title")], [H("회수율 = 배출 ÷ 투입 (파쇄 · 열분해 실적만). 투입(kg)은 그날 모든 실적의 투입 합계예요.", "note")], [], hd, ...drows,
       [H("합계", "totTxt"), H("", "totTxt"), H(nRuns, "totNum"), H(r1(inAll), "totNum"), H(r1(tot.bm), "totNum"), H(r1(tot.cu), "totNum"), H(r1(tot.al), "totNum"), H(r1(tot.cd), "totNum"),
         H(frac(tr.bm), "totPct"), H(frac(tr.cu), "totPct"), H(frac(tr.al), "totPct"), H(frac(tr.total), "totPct"), H(dt, "totNum")]], merges: ["A1:M1", "A2:M2"] };
   // ③ 업체 · 품목별 회수율
   const { recs, cd } = recoveryRecords(mRuns, lots);
-  const piv = recoveryPivot(recs, cd, [ym], "month", "vendorCat");
+  const piv = recoveryPivot(recs, cd, [sp.key], sp.gran, "vendorCat");
   const hv = ["업체", "품목", "투입(kg)", "BM(kg)", "Cu-chip(kg)", "Al-chip(kg)", "BM 회수율", "Cu 회수율", "Al 회수율", "총 회수율"].map((v) => H(v, "hdrNavy"));
   const vrows = piv.rows.map((g) => { const r = recRates(g.sum);
     return [H(g.cols[0], "txt"), H(g.cols[1], "txt"), H(r1(g.sum.inKg), "num"), H(r1(g.sum.bm), "num"), H(r1(g.sum.cu), "num"), H(r1(g.sum.al), "num"),
       H(frac(r.bm), "pct"), H(frac(r.cu), "pct"), H(frac(r.al), "pct"), H(frac(r.total), "pct")]; });
   const pr = recRates(piv.total.sum);
   const s3 = { name: "업체·품목 회수율", widths: [20, 18, 12, 11, 11, 11, 10, 10, 10, 10], freezeRow: 4,
-    rows: [[H(`업체 · 품목별 회수율 — ${y}년 ${m}월`, "title")], [H("여러 업체를 섞어 넣은 실적은 투입 중량 비율로 나눠요.", "note")], [], hv, ...vrows,
+    rows: [[H(`업체 · 품목별 회수율 — ${sp.title}`, "title")], [H("여러 업체를 섞어 넣은 실적은 투입 중량 비율로 나눠요.", "note")], [], hv, ...vrows,
       [H("합계", "totTxt"), H("", "totTxt"), H(r1(piv.total.sum.inKg), "totNum"), H(r1(piv.total.sum.bm), "totNum"), H(r1(piv.total.sum.cu), "totNum"), H(r1(piv.total.sum.al), "totNum"),
         H(frac(pr.bm), "totPct"), H(frac(pr.cu), "totPct"), H(frac(pr.al), "totPct"), H(frac(pr.total), "totPct")]], merges: ["A1:J1", "A2:J2"] };
   return [s1, s2, s3];
@@ -11011,7 +11040,7 @@ function InventorySystem() {
         id: `lot-${Date.now()}-${created.length}-${Math.random().toString(36).slice(2, 6)}`,
         code, name, categoryId, vendor: v2 != null ? v2 : vendor, shipLoc: s2 != null ? s2 : shipLoc,
         lotNo, ...(lotTag ? { lotTag } : {}), srcLot: srcLot || "", receivedDate: date, stage, qtyKg, storageId: storageId || "",
-        waterKg: null, excludeKg: null, tolling: !!base.tolling, carriedOver: false,
+        waterKg: null, excludeKg: null, tolling: !!base.tolling, ...(base.tollingSet ? { tollingSet: true } : {}), carriedOver: false,
         lastMove: date,
         origin: "production", // 밖에서 사온 게 아니라 우리 공정에서 나온 Lot
         runId, process: proc.key,
@@ -11694,7 +11723,7 @@ function InventorySystem() {
   // ---------- 엑셀(.xlsx)로 내보내기 ----------
   const exportCsv = () => {
     // 최근 처리 공정 = 이 Lot이 마지막으로 거친 생산실적의 공정 (생산 Lot이면 만든 공정, 입고 Lot이면 예: 전기방전)
-    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "Lot 번호", "입고/생산", "직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)", "최근 처리 공정", "주차", "현재공정", "중량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고", "비고2"];
+    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "Lot 번호", "입고/생산", "직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)", "최근 처리 공정", "주차", "현재공정", "중량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "이월", "임가공 구분", "비고", "비고2"];
     const rows = filtered.map((l) => {
       // 우리가 만든 Lot이면 어떤 Lot에서 나왔는지 같이 적어요 (직전 투입 Lot → 최초 입고 Lot).
       const made = l.origin === "production";
@@ -11703,9 +11732,10 @@ function InventorySystem() {
       const st = stockById.get(l.id);
       return [
         lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "", l.vendor, l.shipLoc, lotTagOf(l), l.lotNo, made ? "생산" : "입고",
-        tr.direct.map(lotNoTagged).join(", "),
+        // 출하 리스트처럼 이어진 번호는 접어서 적어요 (SB-E2609-01-07~08, 11 #1)
+        lotNosSummary(tr.direct),
         // 입고 Lot은 자기 자신이 최초 입고 Lot이에요
-        made ? tr.roots.map(lotNoTagged).join(", ") : lotNoTagged(l),
+        made ? lotNosSummary(tr.roots) : lotNoTagged(l),
         made ? Array.from(new Set(tr.roots.map((x) => x.receivedDate).filter(Boolean))).join(", ") : (l.receivedDate || ""),
         // 최초 입고 중량 — 생산 Lot이면 거슬러 올라간 원재료 입고 Lot들의 입고 중량 합계 (투입돼 재고에서 빠진 Lot도 포함)
         made ? (tr.roots.length ? tr.roots.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0) : "") : (Number(l.qtyKg) || 0),
@@ -11714,16 +11744,14 @@ function InventorySystem() {
         st ? st.status.label : "", st ? st.age : "", st ? st.idle : "",
         l.receivedDate, shipDateOf(l) || "", l.lastMove ?? "", l.storageId && locationById[l.storageId] ? locationById[l.storageId].code : "", storageName(l.storageId),
         l.waterKg ?? "", l.excludeKg ?? "",
-        l.tolling ? "Y" : "", l.carriedOver ? "Y" : "",
+        l.carriedOver ? "Y" : "", l.tolling ? "임가공" : "",
         l.note || "", lotRemark(l),
       ];
     });
     const today = localDateStr();
-    // 추적용 4열(직전 투입 Lot ~ 최초 입고 중량)은 참고용이라 보관장소 뒤로 보내고, 머리를 회색으로 구분해요.
+    // 추적용 4열(직전 투입 Lot ~ 최초 입고 중량)은 참고용이라 맨 끝(비고2 뒤)으로 보내고, 머리를 회색으로 구분해요.
     const REF = ["직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)"];
-    const main = headers.filter((h) => !REF.includes(h));
-    const at = main.indexOf("보관장소") + 1;
-    const order = [...main.slice(0, at), ...REF, ...main.slice(at)];
+    const order = [...headers.filter((h) => !REF.includes(h)), ...REF];
     const idx = order.map((h) => headers.indexOf(h));
     const oRows = rows.map((r) => idx.map((i) => r[i]));
     // 시트 구성 — 집계 두 장을 앞에: 현재고_집계 · 원재료입고_집계 (진하게) / 현재고현황 · 원재료 입고현황
@@ -12095,7 +12123,7 @@ function InventorySystem() {
             <label className="ivs-checkbox-label">
               <input type="checkbox" checked=${filters.tollingOnly}
                 onChange=${(e) => setFilters((f) => ({ ...f, tollingOnly: e.target.checked }))} />
-              톨링품만 보기
+              임가공만 보기
             </label>
             <select className="ivs-select" value=${filters.stage}
               onChange=${(e) => setFilters((f) => ({ ...f, stage: e.target.value }))}>
@@ -12199,7 +12227,7 @@ function InventorySystem() {
                 <${Th} label="출하일" sortKey="shippedDate" sort=${sort} onSort=${toggleSort} />
                 <th className="ivs-hide-sm">최근 이동일</th>
                 <th className="ivs-hide-sm">보관장소</th>
-                <th className="ivs-hide-sm ivs-right">제외중량</th>
+                <th className="ivs-hide-sm ivs-center ivs-nw">임가공 구분</th>
                 <th className="ivs-hide-sm">비고</th>
                 <th className="ivs-th-actions"></th>
               </tr>
@@ -12247,7 +12275,7 @@ function InventorySystem() {
                     <td className="ivs-mono">${shipDateOf(l) || html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-dim ivs-hide-sm">${l.lastMove ?? "-"}</td>
                     <td className="ivs-hide-sm ivs-storage">${l.storageId ? html`<span className="ivs-storage-code" title=${storageName(l.storageId)}>${storageCode(l.storageId)}</span>` : html`<span className="ivs-dim">-</span>`}</td>
-                    <td className="ivs-mono ivs-right ivs-hide-sm">${fmtKg(l.excludeKg)}</td>
+                    <td className="ivs-hide-sm ivs-center">${l.tolling ? html`<span className="ivs-chip accent ivs-nw">임가공</span>` : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-hide-sm">${l.note ? html`<span className="ivs-lot-note" title=${l.note}>${l.note}</span>` : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-row-menu-cell">
                       ${canEdit ? html`
@@ -13027,7 +13055,9 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
       const prevV = vendors.find((x) => x.name === prev.vendor);
       const autoLoc = !String(prev.shipLoc || "").trim() || (prevV && prev.shipLoc === (prevV.loc || ""));
       return { ...prev, vendor: vendor.name, shipLoc: autoLoc ? (vendor.loc || "") : prev.shipLoc,
-        lotNo: relot(prev, { ...prev, vendor: vendor.name }) };
+        lotNo: relot(prev, { ...prev, vendor: vendor.name }),
+        // 새 Lot — 임가공 거래처를 고르면 임가공에 미리 체크해요 (직접 바꿨으면 그대로)
+        ...(auto && !prev.tollingSet ? { tolling: isTollVendor(vendor.name) } : {}) };
     });
   };
   // 변화값을 적으면 입고 Lot 번호의 가운데 자리가 따라 바뀌어요 (SE-HVCS- → SE-BASF-HVCS-).
@@ -13121,7 +13151,7 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
             <//>
           </div>
           <div className="ivs-form-checks">
-            <label className="ivs-checkbox-label"><input type="checkbox" checked=${v.tolling} onChange=${set("tolling")} /> 톨링품</label>
+            <label className="ivs-checkbox-label"><input type="checkbox" checked=${!!v.tolling} onChange=${(e) => { const on = e.target.checked; setV((p) => ({ ...p, tolling: on, tollingSet: true })); }} /> 임가공</label>
             <label className="ivs-checkbox-label"><input type="checkbox" checked=${v.carriedOver} onChange=${set("carriedOver")} /> 이월</label>
           </div>
         </div>
@@ -13406,7 +13436,7 @@ function MoveStageModal({ lot, onCancel, onConfirm }) {
 // 여러 로트를 한 번에 다음 공정으로 보낼 때 쓰는 창.
 // 단계를 하나 고르면, 고른 로트마다 "이동 후 배출 수량"을 따로 손볼 수 있어요 (기본값은 지금 수량 그대로).
 // 파일에서 읽은 표를 우리 로트 형태로 바꾸고, 넣어도 되는지 하나씩 따져봐요.
-const IMPORT_HEADERS = ["입고 Lot", "Lot 분류", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고일", "현재공정", "보관장소", "중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "톨링품", "이월", "비고"];
+const IMPORT_HEADERS = ["입고 Lot", "Lot 분류", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고일", "현재공정", "보관장소", "중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "임가공", "이월", "비고"];
 
 function buildImportRows(table, existingLots, master) {
   if (!table || table.length === 0) return { rows: [], error: "파일에서 읽을 내용이 없어요." };
@@ -13672,7 +13702,7 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
               <${Field} label="거래처">
                 <select value=${common.vendor} onChange=${(e) => {
                   const v = vendors.find((x) => x.name === e.target.value);
-                  setCommon({ ...common, vendor: e.target.value, shipLoc: v ? v.loc : common.shipLoc });
+                  setCommon({ ...common, vendor: e.target.value, shipLoc: v ? v.loc : common.shipLoc, tolling: isTollVendor(e.target.value) || (common.tolling && !isTollVendor(common.vendor)) });
                 }}>
                   <option value="">(선택 안 함)</option>
                   ${vendors.map((v) => html`<option key=${v.name} value=${v.name}>${v.name}</option>`)}
@@ -13695,7 +13725,7 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
             </div>
             <label className="ivs-check-row">
               <input type="checkbox" checked=${common.tolling} onChange=${(e) => setCommon({ ...common, tolling: e.target.checked })} />
-              <span>톨링품으로 등록</span>
+              <span>임가공으로 등록</span>
             </label>
           </div>
 
@@ -14428,10 +14458,24 @@ function PeriodBar({ p, right }) {
           <button key=${k} className=${`ivs-seg-btn ${p.gran === k ? "on" : ""}`} onClick=${() => p.setGran(k)}>${t}</button>
         `)}
       </div>
-      <input className="ivs-input" type=${p.gran === "month" ? "month" : "date"}
-        value=${p.gran === "month" ? p.anchor.slice(0, 7) : p.anchor}
-        onChange=${(e) => p.setAnchor(p.gran === "month" ? `${e.target.value}-01` : e.target.value)} />
-      <span className="ivs-section-hint">${p.label}</span>
+      ${p.gran === "week" ? (() => {
+        // 주간 — 보고서처럼 달을 고르고 1~5주차를 눌러요 (금 ~ 목, 목요일이 속한 달의 주차)
+        const wk = weekOfDate(p.anchor) || {};
+        const weeks = wk.ym ? monthWeeks(wk.ym) : [];
+        return html`
+          <input className="ivs-input" type="month" value=${wk.ym || p.anchor.slice(0, 7)}
+            onChange=${(e) => { if (e.target.value) { const w1 = monthWeeks(e.target.value)[0]; if (w1) p.setAnchor(w1.to); } }} />
+          <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
+            ${weeks.map((w) => html`
+              <button key=${w.n} className=${`ivs-seg-btn ${w.n === wk.n ? "on" : ""}`} onClick=${() => p.setAnchor(w.to)}
+                title=${`${w.from}(금) ~ ${w.to}(목)`}>${w.n}주차</button>`)}
+          </div>
+          <span className="ivs-section-hint">${p.from}(금) ~ ${p.to}(목)</span>`;
+      })() : html`
+        <input className="ivs-input" type=${p.gran === "month" ? "month" : "date"}
+          value=${p.gran === "month" ? p.anchor.slice(0, 7) : p.anchor}
+          onChange=${(e) => p.setAnchor(p.gran === "month" ? `${e.target.value}-01` : e.target.value)} />
+        <span className="ivs-section-hint">${p.label}</span>`}
       <span className="ivs-spacer"></span>
       ${right || null}
     </div>`;
@@ -16711,9 +16755,14 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const [procFilter, setProcFilter] = useState("all");
   const [cd, setCd] = useState({ date: today, kg: "", lotNo: "", note: "" }); // 응축액 출고
   const [logDate, setLogDate] = useState(today); // 일 작업일보로 뽑을 날짜
-  // 제조일보 — 일일(하루) / 월간(한 달) 중 무엇을 뽑을지
+  // 제조일보 — 일일(하루) / 주간(금 ~ 목, 보고서와 같은 1~5주차) / 월간(한 달) 중 무엇을 뽑을지
   const [logMode, setLogMode] = useState("day");
   const [logYm, setLogYm] = useState(() => localDateStr().slice(0, 7));
+  const [logWk, setLogWk] = useState(() => thursdayOf(localDateStr())); // 고른 주의 목요일
+  const logWkInfo = weekOfDate(logWk) || {};
+  const logWeeks = logWkInfo.ym ? monthWeeks(logWkInfo.ym) : [];
+  const logWeek = logWeeks.find((w) => w.n === logWkInfo.n) || logWeeks[0];
+  const logDocName = logMode === "month" ? "월간 제조일보" : logMode === "week" ? "주간 제조일보" : "일일 제조일보";
 
   const proc = processByKey[form.process] || FLOW_PROCESSES[0];
   const chosen = useMemo(() => lots.filter((l) => form.inputIds.includes(l.id)), [lots, form.inputIds]);
@@ -16917,11 +16966,15 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   // 계획은 실적이 있는 날만이 아니라 그 기간의 모든 날 계획을 더해요 (쉰 날도 계획이 있었으면 달성율에 들어가요).
   const kpPeriod = useMemo(() => {
     if (logMode === "day") return { from: logDate, to: logDate, ym: logDate.slice(0, 7), day: true };
+    if (logMode === "week" && logWeek) {
+      return { from: logWeek.from, to: logWeek.to < today ? logWeek.to : today, ym: logWeek.ym, day: false,
+        future: logWeek.from > today, wkLabel: logWeek.label };
+    }
     const [y, m] = logYm.split("-").map(Number);
     const end = `${logYm}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
     const from = `${logYm}-01`;
     return { from, to: end < today ? end : today, ym: logYm, day: false, future: from > today };
-  }, [logMode, logDate, logYm, today]);
+  }, [logMode, logDate, logYm, logWeek, today]);
   const kp = useMemo(() => {
     const { from, to, future } = kpPeriod;
     const a = { inputKg: 0, planKg: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } };
@@ -16938,7 +16991,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   }, [kpPeriod, runs, mes]);
   const kpRate = (v) => (kp.inputKg > 0 ? (v / kp.inputKg) * 100 : null);
   const kpLabel = kpPeriod.day ? `${mmdd(kpPeriod.from)} 하루`
-    : kpPeriod.future ? `${kpPeriod.ym} (아직 시작 전)` : `${mmdd(kpPeriod.from)} ~ ${mmdd(kpPeriod.to)} 누계`;
+    : kpPeriod.future ? `${kpPeriod.wkLabel || kpPeriod.ym} (아직 시작 전)` : `${kpPeriod.wkLabel ? `${kpPeriod.wkLabel} · ` : ""}${mmdd(kpPeriod.from)} ~ ${mmdd(kpPeriod.to)} 누계`;
   // 아래 그래프 — 그 달 1일부터 오늘(지난 달이면 말일)까지 하루하루
   const kpDays = useMemo(() => {
     const ym2 = kpPeriod.ym;
@@ -16980,28 +17033,21 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   // Lot 번호에 들어갈 품목 코드 (기준표의 Code. 칸)
   const outLotCodeOf = (k) => lotCodeOf(outCatIdOf(k));
 
-  // 작업일보로 뽑을 날짜의 건수 — 뽑기 전에 몇 건인지 보여줘요.
-  const logCount = useMemo(() => ({
-    runs: (runs || []).filter((r) => r.date === logDate).length,
-    ins: (lots || []).filter((l) => l.receivedDate === logDate && l.origin !== "production").length,
-    moves: (moves || []).filter((m) => m.date === logDate).length,
-    downs: (downs || []).filter((d) => d.date === logDate).length,
-  }), [runs, lots, moves, downs, logDate]);
-  const printDayLog = () => (logMode === "month"
-    ? printDocument(`월간 제조일보 ${logYm}`,
-      monthlyReportHtml({ ym: logYm, runs, lots, downs, settings }),
-      { hf: printHF(settings), vars: { 문서: "월간 제조일보", 날짜: logYm, 출력: nowStamp(), 담당: settings.manager || "" } })
+  const logWkName = logWeek ? `${logWeek.label}` : "";
+  const printDayLog = () => (logMode === "month" || logMode === "week"
+    ? printDocument(`${logDocName} ${logMode === "week" ? logWkName : logYm}`,
+      monthlyReportHtml({ ym: logYm, week: logMode === "week" ? logWeek : null, runs, lots, downs, settings }),
+      { hf: printHF(settings), vars: { 문서: logDocName, 날짜: logMode === "week" ? `${logWkName} (${logWeek.from} ~ ${logWeek.to})` : logYm, 출력: nowStamp(), 담당: settings.manager || "" } })
     : printDocument(`일일 제조일보 ${logDate}`,
       dailyReportHtml({ date: logDate, runs, lots, moves, downs, settings, mes }),
       { hf: printHF(settings), vars: { 문서: "일일 제조일보", 날짜: logDate, 출력: nowStamp(), 담당: settings.manager || "" } }));
   // 엑셀 — 일일은 상세 한 장, 월간은 상세 · 일자별 요약 · 업체 · 품목별 회수율 세 장
-  const excelDayLog = () => (logMode === "month"
+  const excelDayLog = () => (logMode === "week"
+    ? downloadXlsxBook(`주간제조일보_${logWkName.replace(/\s/g, "")}_${logWeek.from.replace(/-/g, "")}-${logWeek.to.replace(/-/g, "").slice(4)}.xlsx`,
+      monthlyReportXlsx({ ym: logYm, week: logWeek, runs, lots, downs, settings }))
+    : logMode === "month"
     ? downloadXlsxBook(`월간제조일보_${logYm}.xlsx`, monthlyReportXlsx({ ym: logYm, runs, lots, downs, settings }))
     : downloadXlsxBook(`일일제조일보_${logDate}.xlsx`, dailyReportXlsx({ date: logDate, runs, lots, settings })));
-  const monthCount = useMemo(() => ({
-    runs: (runs || []).filter((r) => (r.date || "").startsWith(logYm)).length,
-    days: new Set((runs || []).filter((r) => (r.date || "").startsWith(logYm)).map((r) => r.date)).size,
-  }), [runs, logYm]);
 
   // 고른 Lot 가운데 이 공정을 이미 한 번 거쳐 나온 게 있으면 재작업으로 봐요 (예: 파쇄에서 나온 Lot을 다시 파쇄).
   const reworkHint = chosen.filter((l) => l.stage === "usable" || l.process === proc.key);
@@ -17035,23 +17081,23 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
 
       <div className="ivs-daylog">
         <div className="ivs-daylog-txt">
-          <b><${Printer} size=${13} /> ${logMode === "month" ? "월간 제조일보" : "일일 제조일보"}</b>
-          <span>
-            ${logMode === "month"
-              ? html`고른 달 전체를 묶어요 — 일자별 요약 · 공정별 요약 · 업체 · 품목별 회수율 · 비가동 · 생산실적 상세.
-                ${monthCount.runs === 0 ? " 고른 달에는 아직 생산실적이 없어요." : ` ${logYm}: 생산실적 ${monthCount.runs}건 (${monthCount.days}일).`}`
-              : html`고른 날 하루치를 A4 한 장으로 뽑아요 — 생산실적 · 신규 입고 · 공정이동 · 비가동과 결재란까지 들어갑니다.
-                ${logCount.runs + logCount.ins + logCount.moves + logCount.downs === 0
-                  ? " 고른 날에는 아직 기록이 없어요."
-                  : ` ${logDate}: 생산실적 ${logCount.runs}건 · 신규 입고 ${logCount.ins}건 · 공정이동 ${logCount.moves}건 · 비가동 ${logCount.downs}건.`}`}
-          </span>
+          <b><${Printer} size=${13} /> ${logDocName}</b>
         </div>
         <div className="ivs-daylog-act">
           <div className="ivs-seg">
-            ${[["day", "일일"], ["month", "월간"]].map(([k, t]) => html`
+            ${[["day", "일일"], ["week", "주간"], ["month", "월간"]].map(([k, t]) => html`
               <button key=${k} className=${`ivs-seg-btn ${logMode === k ? "on" : ""}`} onClick=${() => setLogMode(k)}>${t}</button>`)}
           </div>
-          ${logMode === "month" ? html`
+          ${logMode === "week" ? html`
+            <input type="month" className="ivs-input ivs-input-cell" value=${logWkInfo.ym || ""}
+              onChange=${(e) => { if (e.target.value) { const w1 = monthWeeks(e.target.value)[0]; if (w1) setLogWk(w1.to); } }} />
+            <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
+              ${logWeeks.map((w) => html`
+                <button key=${w.n} className=${`ivs-seg-btn ${logWeek && w.n === logWeek.n ? "on" : ""}`} onClick=${() => setLogWk(w.to)}
+                  title=${`${w.from}(금) ~ ${w.to}(목)`}>${w.n}주차</button>`)}
+            </div>
+            ${logWeek ? html`<span className="ivs-section-hint">${logWeek.from}(금) ~ ${logWeek.to}(목)</span>` : null}
+          ` : logMode === "month" ? html`
             <input type="month" className="ivs-input ivs-input-cell" value=${logYm}
               onChange=${(e) => e.target.value && setLogYm(e.target.value)} />
           ` : html`
@@ -17070,7 +17116,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           </button>
         </div>
       </div>
-      ${hfOpen ? html`<${PrintHFModal} settings=${settings} canEdit=${canEdit} docName=${logMode === "month" ? "월간 제조일보" : "일일 제조일보"} date=${logMode === "month" ? logYm : logDate}
+      ${hfOpen ? html`<${PrintHFModal} settings=${settings} canEdit=${canEdit} docName=${logDocName} date=${logMode === "month" ? logYm : logMode === "week" && logWeek ? `${logWeek.label} (${logWeek.from} ~ ${logWeek.to})` : logDate}
         onSave=${(next) => onSaveSettings && onSaveSettings(next)} onClose=${() => setHfOpen(false)} />` : null}
 
       <div className="ivs-kpis cols-5">
@@ -20742,14 +20788,14 @@ function TollingTab({ lots }) {
   return html`
     <div className="ivs-tolling">
       <p className="ivs-prod-desc">
-        여기서는 "재고현황"에 등록할 때 톨링품으로 체크한 로트만 모아서 출고지·품목·주차별로 집계해서 보여줍니다.
-        개별 로트를 편집하려면 재고현황 탭에서 "톨링품만 보기"를 켜세요.
+        "재고현황"에서 임가공으로 체크한 Lot(거래처가 새빗켐 · 에코프로 CnG인 Lot은 자동, 그걸로 만든 생산 Lot 포함)만 모아 출고지 · 품목 · 주차별로 집계합니다.
+        개별 로트를 편집하려면 재고현황 탭에서 "임가공만 보기"를 켜세요.
       </p>
 
       <div className="ivs-kpis cols-3">
-        <${SummaryCard} label="톨링 총 입고량" value=${fmtTon(totals.totalIn)} unit="톤" />
-        <${SummaryCard} label="톨링 현재고 (재공)" value=${fmtTon(totals.inProgress)} unit="톤" accent=${true} />
-        <${SummaryCard} label="톨링 완료(출고) 합계" value=${fmtTon(totals.done)} unit="톤" />
+        <${SummaryCard} label="임가공 총 입고량" value=${fmtTon(totals.totalIn)} unit="톤" />
+        <${SummaryCard} label="임가공 현재고 (재공)" value=${fmtTon(totals.inProgress)} unit="톤" accent=${true} />
+        <${SummaryCard} label="임가공 완료(출고) 합계" value=${fmtTon(totals.done)} unit="톤" />
       </div>
 
       <div className="ivs-card">
@@ -20763,12 +20809,12 @@ function TollingTab({ lots }) {
             <${DonutChart}
               rows=${byLoc.map((r) => ({ key: r.key, label: r.label, value: r.prog, color: r.color }))}
               centerLabel="톤 재공"
-              emptyMsg="재공 중인 톨링품이 없어요."
+              emptyMsg="재공 중인 임가공 Lot이 없어요."
             />
           </div>
           <div>
             <div className="ivs-chart-label">출고지별 상세</div>
-            <${AggList} rows=${byLoc} emptyMsg="등록된 톨링품이 없습니다." />
+            <${AggList} rows=${byLoc} emptyMsg="등록된 임가공 Lot이 없습니다." />
           </div>
         </div>
       </div>
@@ -20784,12 +20830,12 @@ function TollingTab({ lots }) {
             <${DonutChart}
               rows=${byItem.map((r) => ({ key: r.key, label: r.label, value: r.prog, color: r.color }))}
               centerLabel="톤 재공"
-              emptyMsg="재공 중인 톨링품이 없어요."
+              emptyMsg="재공 중인 임가공 Lot이 없어요."
             />
           </div>
           <div>
             <div className="ivs-chart-label">품목별 상세</div>
-            <${AggList} rows=${byItem} emptyMsg="등록된 톨링품이 없습니다." />
+            <${AggList} rows=${byItem} emptyMsg="등록된 임가공 Lot이 없습니다." />
           </div>
         </div>
       <div className="ivs-card">
@@ -20804,12 +20850,12 @@ function TollingTab({ lots }) {
           <div className="ivs-prod-empty center">
             위에서 출고지를 선택하면 해당 출고지의 품목·주차/월차별 입고량과 재공현재고가 표시됩니다.
           </div>
-        ` : html`<${AggList} rows=${byLocDrill} emptyMsg=${`${selectedLoc}의 톨링품 데이터가 없습니다.`} />`}
+        ` : html`<${AggList} rows=${byLocDrill} emptyMsg=${`${selectedLoc}의 임가공 데이터가 없습니다.`} />`}
       </div>
 
       <div className="ivs-card">
         <div className="ivs-card-label">품목 × 거래처별 입고량 / 재공 현재고 (톤)</div>
-        <${AggList} rows=${byItemVendor} emptyMsg="등록된 톨링품이 없습니다." />
+        <${AggList} rows=${byItemVendor} emptyMsg="등록된 임가공 Lot이 없습니다." />
       </div>
 
       </div>
@@ -21094,14 +21140,14 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
   const downloadLedger = () => {
     const headers = [
       "기준일", "공정단계", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고 Lot",
-      "입고일", "주차", "기준일 중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "최종 공정이동일", "톨링품", "이월",
+      "입고일", "주차", "기준일 중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "최종 공정이동일", "임가공 구분", "이월",
     ];
     const rows = snapshotLedger.map(({ lot, state }) => [
       asOfDate, getStage(state.stage).label, lot.code, lot.name,
       categoryById[lot.categoryId]?.label || "", lot.vendor, lot.shipLoc, lot.lotNo,
       lot.receivedDate, weekLabel(lot.receivedDate), state.qtyKg,
       lot.waterKg ?? "", lot.excludeKg ?? "", state.lastMove ?? "",
-      lot.tolling ? "Y" : "", lot.carriedOver ? "Y" : "",
+      lot.tolling ? "임가공" : "", lot.carriedOver ? "Y" : "",
     ]);
     const total = ["합계", "", "", "", "", "", "", `${rows.length}건`, "", "", ledgerTotalKg, "", "", "", "", ""];
     const widths = [12, 13, 11, 20, 14, 20, 11, 16, 12, 18, 15, 13, 14, 15, 9, 7];

@@ -8713,7 +8713,7 @@ const recoveryPeriodLabel = (p, gran) => (gran === "day" ? `${Number(p.slice(8))
 const XB_STYLES = ["", "hdr", "title", "hdrNavy", "hdrOrange", "txt", "num", "pct", "totTxt", "totNum", "totPct", "hdrGray", "note", "sumNum", "sumPct", "txtC", "grpTxt",
   "tagIn", "tagOut", "tagRate", "nameC", "procC", "inLbl", "inNum", "inSum", "outLbl", "outNum", "outSum", "rateLbl", "ratePct", "rateSum", "totName", "inNumB", "outNumB", "hdrBand", "secTitle",
   "hdrRaw", "secRaw", "totTxtRaw", "totNumRaw", "totPctRaw", "hdrStock",
-  "hdrStockD", "hdrRawD", "secStockD", "secRawD", "totTxtStockD", "totNumStockD", "totPctStockD", "totTxtRawD", "totNumRawD", "totPctRawD", "titleD", "num1", "totNum1", "sumNum1"];
+  "hdrStockD", "hdrRawD", "secStockD", "secRawD", "totTxtStockD", "totNumStockD", "totPctStockD", "totTxtRawD", "totNumRawD", "totPctRawD", "titleD", "num1", "totNum1", "sumNum1", "refTxt", "refNum"];
 // 시트 색 갈래 — theme을 주면 그 시트의 머리 · 표 제목 · 합계 줄 색이 바뀌고 시트 탭에도 색이 들어가요.
 //   stock(현재고) 파랑 · raw(원재료 입고) 호박색. 재고집계 화면의 두 갈래 색과 같아요.
 const XB_THEMES = {
@@ -8752,7 +8752,7 @@ const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<borders count="2"><border/><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right>` +
   `<top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="56">` +
+  `<cellXfs count="58">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +                                               // 0 기본
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 1 hdr
   `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +                                   // 2 title
@@ -8813,6 +8813,8 @@ const XB_STYLE_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>` + // 53 num1
   `<xf numFmtId="165" fontId="1" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 54 totNum1
   `<xf numFmtId="165" fontId="1" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` + // 55 sumNum1
+  `<xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>` + // 56 refTxt (참고용 열 — 옅은 회색 칸)
+  `<xf numFmtId="3" fontId="0" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>` + // 57 refNum
   `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 function xbSheetXml(sh) {
   const th = XB_THEMES[sh.theme] || null;
@@ -8869,38 +8871,45 @@ function xlAutoWidths(head, rows, { filter = false, wide = [] } = {}) {
   return head.map((h, i) => {
     const hw = xlTextW(h) * 1.08 + (filter ? 3.2 : 0) + 1.6;   // 굵은 머리 + 거르기 단추 + 여백
     let dw = 0;
-    rows.forEach((r) => { const v = r[i]; const t = typeof v === "number" ? v.toLocaleString("ko-KR") : v; dw = Math.max(dw, xlTextW(t)); });
+    rows.forEach((r) => { const c = r[i]; const v = c && typeof c === "object" ? c.v : c; const t = typeof v === "number" ? v.toLocaleString("ko-KR") : v; dw = Math.max(dw, xlTextW(t)); });
     dw += 1.8;
     const cap = wide.includes(h) ? 50 : 34;
     return Math.round(Math.min(Math.max(hw, Math.min(dw, cap), 7), Math.max(cap, hw)) * 10) / 10;
   });
 }
 function receiptHistorySheet(allLots) {
+  // 이 Lot을 넣어 바로 만든 Lot들 (부모를 id로 기억하든 Lot 번호로 기억하든)
   const kids = new Map();
-  allLots.forEach((l) => (l.parentLotIds || []).forEach((pid) => {
-    if (!kids.has(pid)) kids.set(pid, []);
-    kids.get(pid).push(l.lotNo);
-  }));
-  const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고 Lot", "입고 중량(Kg)",
-    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "임가공 구분", "상태", "현재공정", "투입일", "투입 공정", "만들어진 Lot", "구역", "보관장소", "비고"];
+  const byNo = lotNoIndex(allLots);
+  const addKid = (p, l) => { if (!p) return; if (!kids.has(p.id)) kids.set(p.id, []); if (!kids.get(p.id).includes(l)) kids.get(p.id).push(l); };
+  const byIdR = new Map(allLots.map((x) => [x.id, x]));
+  allLots.forEach((l) => {
+    (l.parentLotIds || []).forEach((pid) => addKid(byIdR.get(pid), l));
+    (l.parentLotNos || []).forEach((no) => addKid(byNo.get(no), l));
+  });
+  // 만들어진 Lot 두 칸은 참고용이라 비고 뒤에 두고 머리를 회색으로 구분해요
+  const KID = ["만들어진 Lot 분류", "만들어진 Lot"];
+  const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "입고 Lot", "입고 중량(Kg)",
+    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "임가공 구분", "상태", "현재공정", "투입일", "투입 공정", "구역", "보관장소", "비고", ...KID];
   const rows = allLots.filter((l) => l.origin !== "production")
     .slice().sort((a, b) => String(a.receivedDate || "").localeCompare(String(b.receivedDate || "")) || String(a.lotNo).localeCompare(String(b.lotNo)))
     .map((l) => {
       const used = !!l.closed;
       const pr = l.process ? (processByKey[l.process] || {}).label || "" : "";
+      const made = lotNosSplit(kids.get(l.id) || []);
       return [
         l.receivedDate || "", weekLabel(l.receivedDate), lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "",
-        l.vendor || "", l.shipLoc || "", l.lotNo, Number(l.qtyKg) || 0, l.waterKg ?? "", l.excludeKg ?? "", lotNetKg(l),
+        l.vendor || "", l.shipLoc || "", lotTagOf(l), l.lotNo, Number(l.qtyKg) || 0, l.waterKg ?? "", l.excludeKg ?? "", lotNetKg(l),
         l.tolling ? "임가공" : "",
         used ? "투입 완료" : l.stage === "shipped" ? "출하" : "재고 중",
         used ? "-" : getStage(l.stage).label,
         used ? (l.closedDate || l.lastMove || "") : "",
         pr,
-        Array.from(new Set(kids.get(l.id) || [])).join(", "),
         l.storageId && locationById[l.storageId] ? locationById[l.storageId].code : "", storageName(l.storageId), l.note || "",
+        { v: made.tags, s: "refTxt" }, { v: made.nos, s: "refTxt" },
       ];
     });
-  return { name: "원재료 입고현황", theme: "raw", head, data: rows, rows: [head.map((h) => ({ v: h, s: "hdr" })), ...rows],
+  return { name: "원재료 입고현황", theme: "raw", head, data: rows, rows: [head.map((h) => ({ v: h, s: KID.includes(h) ? "hdrGray" : "hdr" })), ...rows],
     widths: xlAutoWidths(head, rows, { filter: true, wide: ["만들어진 Lot", "비고"] }), freezeRow: 1,
     autoFilter: `A1:${colLetter(head.length - 1)}${rows.length + 1}` };
 }
@@ -9381,10 +9390,15 @@ function rootLines(roots) {
   tags.forEach((t) => compressLotNos(by.get(t)).forEach((no) => { rootNos.push(no); rootTags.push(t); }));
   return { rootNos, rootTags };
 }
-// Lot 목록 → 한 칸 요약 글자. Lot 분류끼리 묶고 이어진 번호는 접어요 ("SB-E2609-01-07~08, 11 #1").
-function lotNosSummary(list) {
+// 엑셀용 — Lot 번호 칸과 Lot 분류 칸을 나눠 적어요. 분류끼리 묶고(분류 사이는 " / "), 이어진 번호는 접어요.
+//   [SB-…-07~08, 11 (#1)] [SB-…-09 (#2)] → 번호 "SB-E2609-01-07~08, 11 / SB-E2609-01-09" · 분류 "#1 / #2"
+function lotNosSplit(list) {
   const { rootNos, rootTags } = rootLines(list);
-  return rootNos.map((no, i) => (rootTags[i] ? `${no} ${rootTags[i]}` : no)).join(", ");
+  const by = new Map();
+  rootNos.forEach((no, i) => { const t = rootTags[i] || ""; if (!by.has(t)) by.set(t, []); by.get(t).push(no); });
+  const tags = Array.from(by.keys());
+  return { nos: tags.map((t) => by.get(t).join(", ")).join(" / "),
+    tags: tags.some(Boolean) ? tags.map((t) => t || "-").join(" / ") : "" };
 }
 function shipTraceOf(l, byId, byNo) {
   const hasParents = (l.parentLotIds || []).length > 0 || (l.parentLotNos || []).length > 0;
@@ -11724,19 +11738,20 @@ function InventorySystem() {
   // ---------- 엑셀(.xlsx)로 내보내기 ----------
   const exportCsv = () => {
     // 최근 처리 공정 = 이 Lot이 마지막으로 거친 생산실적의 공정 (생산 Lot이면 만든 공정, 입고 Lot이면 예: 전기방전)
-    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "Lot 번호", "입고/생산", "직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)", "최근 처리 공정", "주차", "현재공정", "중량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "이월", "임가공 구분", "비고", "비고2"];
+    const headers = ["구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "Lot 번호", "입고/생산", "직전 투입 Lot 분류", "직전 투입 Lot", "최초 입고 Lot 분류", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)", "최근 처리 공정", "주차", "현재공정", "중량(Kg)", "총 중량(Kg)", "재고상태", "재고연령(일)", "무이동(일)", "입고일", "출하일", "최근 이동일", "구역", "보관장소", "물중량(Kg)", "제외중량(Kg)", "이월", "임가공 구분", "비고", "비고2"];
     const rows = filtered.map((l) => {
       // 우리가 만든 Lot이면 어떤 Lot에서 나왔는지 같이 적어요 (직전 투입 Lot → 최초 입고 Lot).
       const made = l.origin === "production";
       const tr = made ? lotTrace(l, lotsById, lotsByNo) : { direct: [], roots: [] };
       const pr = l.process ? (processByKey[l.process] || {}).label || "" : "";
       const st = stockById.get(l.id);
+      const dSp = lotNosSplit(tr.direct), rSp = lotNosSplit(tr.roots);
       return [
         lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "", l.vendor, l.shipLoc, lotTagOf(l), l.lotNo, made ? "생산" : "입고",
-        // 출하 리스트처럼 이어진 번호는 접어서 적어요 (SB-E2609-01-07~08, 11 #1)
-        lotNosSummary(tr.direct),
+        // 출하 리스트처럼 이어진 번호는 접어서 적고(SB-E2609-01-07~08, 11), Lot 분류는 앞 칸에 따로
+        dSp.tags, dSp.nos,
         // 입고 Lot은 자기 자신이 최초 입고 Lot이에요
-        made ? lotNosSummary(tr.roots) : lotNoTagged(l),
+        made ? rSp.tags : lotTagOf(l), made ? rSp.nos : l.lotNo,
         made ? Array.from(new Set(tr.roots.map((x) => x.receivedDate).filter(Boolean))).join(", ") : (l.receivedDate || ""),
         // 최초 입고 중량 — 생산 Lot이면 거슬러 올라간 원재료 입고 Lot들의 입고 중량 합계 (투입돼 재고에서 빠진 Lot도 포함)
         made ? (tr.roots.length ? tr.roots.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0) : "") : (Number(l.qtyKg) || 0),
@@ -11750,11 +11765,11 @@ function InventorySystem() {
       ];
     });
     const today = localDateStr();
-    // 추적용 4열(직전 투입 Lot ~ 최초 입고 중량)은 참고용이라 맨 끝(비고2 뒤)으로 보내고, 머리를 회색으로 구분해요.
-    const REF = ["직전 투입 Lot", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)"];
+    // 추적용 열(직전 투입 Lot ~ 최초 입고 중량)은 참고용이라 맨 끝(비고2 뒤)으로 보내고, 머리를 회색으로 구분해요.
+    const REF = ["직전 투입 Lot 분류", "직전 투입 Lot", "최초 입고 Lot 분류", "최초 입고 Lot", "최초 입고일", "최초 입고 중량(Kg)"];
     const order = [...headers.filter((h) => !REF.includes(h)), ...REF];
     const idx = order.map((h) => headers.indexOf(h));
-    const oRows = rows.map((r) => idx.map((i) => r[i]));
+    const oRows = rows.map((r) => idx.map((i, k) => (REF.includes(order[k]) ? { v: r[i], s: typeof r[i] === "number" ? "refNum" : "refTxt" } : r[i])));
     // 시트 구성 — 집계 두 장을 앞에: 현재고_집계 · 원재료입고_집계 (진하게) / 현재고현황 · 원재료 입고현황
     const ledger = { name: "현재고현황", theme: "stock",
       rows: [order.map((h) => ({ v: h, s: REF.includes(h) ? "hdrGray" : "hdr" })), ...oRows],

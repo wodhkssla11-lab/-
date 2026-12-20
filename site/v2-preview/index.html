@@ -6524,8 +6524,16 @@ function lotParentsOf(l, byId, byNo) {
 }
 function lotKeyOf(no, tag) { return `${String(no || "").trim()}\u0001${String(tag || "").trim()}`; }
 
+// Lot 분류 맞추기 — 한 실적에 #3 · #4 원료를 같이 넣고 #3 · #4 생산 Lot을 냈다면, #3 생산 Lot은 #3 원료에서 나온 것으로 봐요.
+// 같은 분류가 하나도 없으면(분류 없음 · 다른 분류뿐) 넣은 Lot을 모두 보여줘요.
+function tagMatched(child, list) {
+  const t = lotTagOf(child);
+  if (!t || !list.length) return list;
+  const m = list.filter((p) => lotTagOf(p) === t);
+  return m.length ? m : list;
+}
 function lotTrace(lot, byId, byNo) {
-  const parentsOf = (l) => lotParentsOf(l, byId, byNo);
+  const parentsOf = (l) => tagMatched(l, lotParentsOf(l, byId, byNo));
   const direct = parentsOf(lot);
   const roots = [];
   const seen = new Set([lot.id]);
@@ -6537,7 +6545,7 @@ function lotTrace(lot, byId, byNo) {
     ps.forEach((p) => walk(p, d + 1));
   };
   direct.forEach((p) => walk(p, 1));
-  return { direct, roots };
+  return { direct, roots: tagMatched(lot, roots) };
 }
 
 // ---------- 팀 공유 데이터: Firebase Realtime Database에 실시간으로 읽고 써요 ----------
@@ -8913,7 +8921,7 @@ function receiptHistorySheet(allLots) {
   const byNo = lotNoIndex(allLots);
   const addKid = (p, l) => { if (!p) return; if (!kids.has(p.id)) kids.set(p.id, []); if (!kids.get(p.id).includes(l)) kids.get(p.id).push(l); };
   const byIdR = new Map(allLots.map((x) => [x.id, x]));
-  allLots.forEach((l) => lotParentsOf(l, byIdR, byNo).forEach((p) => addKid(p, l)));
+  allLots.forEach((l) => tagMatched(l, lotParentsOf(l, byIdR, byNo)).forEach((p) => addKid(p, l)));
   // 만들어진 Lot 두 칸은 참고용이라 비고 뒤에 두고 머리를 회색으로 구분해요
   const KID = ["만들어진 Lot 분류", "만들어진 Lot"];
   const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "입고 Lot", "입고 중량(Kg)",

@@ -9512,7 +9512,8 @@ function shipListHtml({ items, from, to, filterText, settings, mode = "done" }) 
   const body = groups.map(([d, list]) => {
     const rows = list.map((x, i) => {
       const l = x.lot; no += 1;
-      const dc = mode === "wait" ? mmdd(x.date) : (i === 0 ? mmdd(d) : "");
+      // 출하일은 줄마다 다 적어요 (묶음 첫 줄에만 적으면 둘째 줄부터 · 다음 쪽으로 넘어간 줄의 출하일이 비어 보여요)
+      const dc = mmdd(mode === "wait" ? x.date : x.date || d);
       return `<tr><td class="${cls(0)}">${no}</td><td class="${cls(1)}">${esc(dc)}</td><td class="${cls(2, "lotc1")}">${lotTagOf(l) ? esc(lotTagOf(l)) : `<span class="dim">-</span>`}</td>`
         + `<td class="${cls(3, "lotc1")}">${esc(l.lotNo || "")}</td>`
         + `<td class="${cls(4, "cd")}">${esc(l.code || "")}</td><td class="${cls(5, "it")}">${esc(nbHyphen(l.name || shipCatOf(l)))}</td>`

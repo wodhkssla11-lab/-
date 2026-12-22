@@ -16770,7 +16770,16 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
         <div className="ivs-table-wrap">
           <table className="ivs-table">
             <thead><tr>
-              <th className="ivs-th-check"></th>
+              <th className="ivs-th-check">
+                <input type="checkbox" disabled=${shown.length === 0} checked=${allShownPicked}
+                  ref=${(el) => { if (el) el.indeterminate = !allShownPicked && shown.some((l) => picked.has(l.id)); }}
+                  title=${allShownPicked ? "모두 해제" : `보이는 ${shown.length}건 모두 선택`}
+                  onChange=${() => setPicked((prev) => {
+                    const n = new Set(prev);
+                    if (allShownPicked) shown.forEach((l) => n.delete(l.id)); else shown.forEach((l) => n.add(l.id));
+                    return n;
+                  })} />
+              </th>
               <th className="ivs-center ivs-nw">Lot 분류</th><th>생산 Lot</th>
               <th className="ivs-center ivs-nw ivs-ship-th-root">입고 Lot 분류</th><th className="ivs-ship-th-root" title="이 생산 Lot이 나온 원재료 입고 Lot">입고 Lot</th><th>품목</th><th>거래처</th>
               <th className="ivs-right">중량(Kg)</th><th>출하대기 된 날</th><th className="ivs-right">대기일수</th>

@@ -5791,7 +5791,7 @@ const DAY_KINDS = {
   workExtra:   { label: "특근 (지정 근무)",         color: "#14B8A6" },
   offWeekend:  { label: "주말 휴무",                color: "#4C8DFF" },
   offHoliday:  { label: "공휴일 휴무",              color: "#EC4899" },
-  offNonProd:  { label: "비생산 기간",              color: "#A855F7" },
+  offNonProd:  { label: "비가동 기간",              color: "#A855F7" },
   none:        { label: "계획 기간 밖",             color: "#334155" },
 };
 
@@ -14846,7 +14846,7 @@ function UtilNoPlan({ from, to, mes, dtCount }) {
     <div className="ivs-ut-noplan">
       <div className="ivs-ut-noplan-t"><${AlertTriangle} size=${16} /> 이 기간은 가동율을 계산할 수 없어요</div>
       <p>${why} 가동율은 <b>계획한 조업시간 대비 실제 가동시간</b>이라, 조업 계획이 있어야 숫자가 나와요.</p>
-      ${outside === ds.length ? html`<p className="ivs-ut-noplan-fix">고치는 곳: <b>기준정보 › 양산 단계</b>에서 마지막 단계의 종료일을 늘리거나, 새 단계를 추가하세요. 저장하면 이 그래프가 바로 그려져요.</p>` : null}
+      ${outside === ds.length ? html`<p className="ivs-ut-noplan-fix">고치는 곳: <b>기준정보 › 생산계획 기준</b>에서 마지막 단계의 종료일을 늘리거나, 새 단계를 추가하세요. 저장하면 이 그래프가 바로 그려져요.</p>` : null}
       ${dtCount > 0 ? html`<p className="ivs-dim">이 기간에 기록된 비가동 ${dtCount}건은 아래 「설비별 비가동 시간」에서 볼 수 있어요.</p>` : null}
     </div>`;
 }
@@ -19412,7 +19412,7 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
         actions=${html`<${EditBtn} which="basis" icon="settings" label="기준값 편집" />`}>
         <div className="ivs-basis">
           ${[
-            ["기본 설비 처리능력", `${Number(mes.capa).toLocaleString("ko-KR")} kg/hr`, "분말 기준 · 양산 단계에 CAPA를 안 적으면 이 값"],
+            ["기본 설비 처리능력", `${Number(mes.capa).toLocaleString("ko-KR")} kg/hr`, "분말 기준 · 생산계획 기준의 단계에 CAPA를 안 적으면 이 값"],
             ["설비 투입 가동시간 / 교대", `${mes.dayHours} hr`, "구속 12h − 투입정지 1.25h − 인수인계 0.5h"],
             ["설비 투입 가동시간 / 주간", `${mes.dayOnlyHours} hr`, "주간근무는 작업 종료 준비가 더 붙어요"],
             ["1인 교대당 실 근무시간", `${mes.personHours} hr`, "주52시간 판정 기준"],
@@ -19433,42 +19433,31 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
         </p>
       <//>
 
-      <${Section} title="설비 마스터 (공정 순서)" hint="이 순서대로 가동율 현황의 공정 Flow 가 그려지고, 비가동 등록의 설비 · 기기 목록이 됩니다"
-        actions=${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setEqOpen(true)}>
-          <${Icon} name="settings" size=${13} /> 설비 마스터 편집</button>` : null}>
-        ${[["생산 라인", eqList.filter((e) => !e.support)], ["지원 설비", eqList.filter((e) => e.support)]]
-          .filter(([, list]) => list.length > 0).map(([label, list]) => html`
-          <div className="ivs-eqm-group" key=${label}>
-            <div className="ivs-eqflow-label">${label} · ${list.length}개</div>
-            <div className="ivs-eqm-strip">
-              ${list.map((e, i) => html`
-                <div className="ivs-eqm-chip" key=${e.id} title=${(e.devices || []).join(", ")}>
-                  <span className="ivs-eqm-step">${i + 1}</span>
-                  <${EqGlyph} icon=${e.icon} size=${26} />
-                  <span className="ivs-eqm-txt"><b>${e.name}</b><em>${e.id} · 기기 ${(e.devices || []).length}개</em></span>
-                </div>`)}
-            </div>
-          </div>`)}
-      <//>
-
-      <${Section} title="보관장소" hint="새 로트 추가 · 생산실적에서 고르는 목록이에요 · 재공 Lot 기준"
-        actions=${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setLocOpen(true)}>
-          <${Icon} name="pencil" size=${13} /> 보관장소 편집</button>` : null}>
+      <${Section} title="생산계획 기준" hint="단계마다 근무형태 · CAPA · 가동률을 정해요 (CAPA를 비우면 기준값의 기본 처리능력)"
+        actions=${html`<${EditBtn} which="phases" icon="pencil" label="단계 편집" />`}>
+        ${monthlyLeft.length > 0 ? html`<div className="ivs-monthly-left">
+          <b>예전 "월별 기준"에 적어 둔 값</b> — 이제 계획 계산에 쓰지 않아요. 필요하면 [단계 편집]에서 해당 단계의 CAPA · 가동률로 옮겨 적어 주세요.
+          <ul>${monthlyLeft.map((x) => html`<li key=${x.ym}><span className="ivs-mono">${x.ym}</span> ${x.text}${x.note ? html` <span className="ivs-dim">(${x.note})</span>` : null}</li>`)}</ul>
+          ${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => onSave({ ...mes, monthly: {} }, "예전 월별 기준 값을 지웠어요.")}>확인했어요 — 지우기</button>` : null}
+        </div>` : null}
         <div className="ivs-table-wrap">
-          <table className="ivs-table narrow ivs-loc-table">
-            <thead><tr><th>구역</th><th>보관장소</th><th className="ivs-right">재공 Lot</th><th className="ivs-right">중량 (Kg)</th></tr></thead>
+          <table className="ivs-table">
+            <thead><tr><th>단계</th><th>기간</th><th>근무형태</th><th className="ivs-right">CAPA (kg/hr)</th><th className="ivs-right">가동률</th>
+              <th className="ivs-right">인원</th><th className="ivs-right">조업일</th>
+              <th className="ivs-right">계획 생산량(kg)</th><th>비고</th></tr></thead>
             <tbody>
-              ${locs.map((x) => { const u = locUse.get(x.id); return html`<tr key=${x.id}>
-                <td className="ivs-mono"><b>${x.code || "-"}</b></td>
-                <td>${x.name}</td>
-                <td className="ivs-mono ivs-right">${u ? u.n : "-"}</td>
-                <td className="ivs-mono ivs-right">${u ? fmtKg(u.kg) : "-"}</td>
-              </tr>`; })}
-              ${locUse.get("") ? html`<tr className="ivs-dim">
-                <td>-</td><td>지정 안 함</td>
-                <td className="ivs-mono ivs-right">${locUse.get("").n}</td>
-                <td className="ivs-mono ivs-right">${fmtKg(locUse.get("").kg)}</td>
-              </tr>` : null}
+              ${phases.map((p, i) => html`<tr key=${p.id}>
+                <td><span className="ivs-ph-dot" style=${{ background: p.color }}></span>${i + 1}. ${p.name}</td>
+                <td className="ivs-mono ivs-dim">${p.start} ~ ${p.end}</td>
+                <td>${phaseWorkLabel(mes, p)}</td>
+                <td className="ivs-mono ivs-right">${Number(p.capa) > 0 ? Number(p.capa).toLocaleString("ko-KR")
+                  : html`<span className="ivs-dim" title="단계 CAPA를 비워서 기준값의 기본 처리능력을 써요">${Number(mes.capa).toLocaleString("ko-KR")} (기본)</span>`}</td>
+                <td className="ivs-mono ivs-right">${((Number(p.util) || 0) * 100).toFixed(0)}%</td>
+                <td className="ivs-mono ivs-right">${p.staff}</td>
+                <td className="ivs-mono ivs-right">${p.opDays}</td>
+                <td className="ivs-mono ivs-right">${kgNum(p.kg)}</td>
+                <td className="ivs-dim">${p.note || "-"}</td>
+              </tr>`)}
             </tbody>
           </table>
         </div>
@@ -19503,45 +19492,15 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
         </div>
       <//>
 
-      <${Section} title="양산 단계" hint="단계마다 근무형태 · CAPA · 가동률을 정해요 (CAPA를 비우면 기준값의 기본 처리능력)"
-        actions=${html`<${EditBtn} which="phases" icon="pencil" label="단계 편집" />`}>
-        ${monthlyLeft.length > 0 ? html`<div className="ivs-monthly-left">
-          <b>예전 "월별 기준"에 적어 둔 값</b> — 이제 계획 계산에 쓰지 않아요. 필요하면 [단계 편집]에서 해당 단계의 CAPA · 가동률로 옮겨 적어 주세요.
-          <ul>${monthlyLeft.map((x) => html`<li key=${x.ym}><span className="ivs-mono">${x.ym}</span> ${x.text}${x.note ? html` <span className="ivs-dim">(${x.note})</span>` : null}</li>`)}</ul>
-          ${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => onSave({ ...mes, monthly: {} }, "예전 월별 기준 값을 지웠어요.")}>확인했어요 — 지우기</button>` : null}
-        </div>` : null}
-        <div className="ivs-table-wrap">
-          <table className="ivs-table">
-            <thead><tr><th>단계</th><th>기간</th><th>근무형태</th><th className="ivs-right">CAPA (kg/hr)</th><th className="ivs-right">가동률</th>
-              <th className="ivs-right">인원</th><th className="ivs-right">조업일</th>
-              <th className="ivs-right">계획 생산량(kg)</th><th>비고</th></tr></thead>
-            <tbody>
-              ${phases.map((p, i) => html`<tr key=${p.id}>
-                <td><span className="ivs-ph-dot" style=${{ background: p.color }}></span>${i + 1}. ${p.name}</td>
-                <td className="ivs-mono ivs-dim">${p.start} ~ ${p.end}</td>
-                <td>${phaseWorkLabel(mes, p)}</td>
-                <td className="ivs-mono ivs-right">${Number(p.capa) > 0 ? Number(p.capa).toLocaleString("ko-KR")
-                  : html`<span className="ivs-dim" title="단계 CAPA를 비워서 기준값의 기본 처리능력을 써요">${Number(mes.capa).toLocaleString("ko-KR")} (기본)</span>`}</td>
-                <td className="ivs-mono ivs-right">${((Number(p.util) || 0) * 100).toFixed(0)}%</td>
-                <td className="ivs-mono ivs-right">${p.staff}</td>
-                <td className="ivs-mono ivs-right">${p.opDays}</td>
-                <td className="ivs-mono ivs-right">${kgNum(p.kg)}</td>
-                <td className="ivs-dim">${p.note || "-"}</td>
-              </tr>`)}
-            </tbody>
-          </table>
-        </div>
-      <//>
-
       <div>
-        <${Section} title="비생산 기간" hint="정기 OH · 예방정비 등 라인을 세우는 일정"
-          actions=${html`<${EditBtn} which="nonprod" icon="alert-triangle" label="비생산 기간 편집" />`}>
+        <${Section} title="비가동 기간" hint="정기 OH · 예방정비 등 라인을 세우는 일정"
+          actions=${html`<${EditBtn} which="nonprod" icon="alert-triangle" label="비가동 기간 편집" />`}>
           <div className="ivs-table-wrap">
             <table className="ivs-table narrow">
               <thead><tr><th>유형</th><th>명칭</th><th>기간</th><th className="ivs-right">일수</th><th>대상</th></tr></thead>
               <tbody>
                 ${(mes.nonProd || []).length === 0
-                  ? html`<tr><td colSpan=${5} className="ivs-prod-empty center">등록된 비생산 기간이 없어요.</td></tr>`
+                  ? html`<tr><td colSpan=${5} className="ivs-prod-empty center">등록된 비가동 기간이 없어요.</td></tr>`
                   : (mes.nonProd || []).map((n) => {
                       const t = nonProdType(n.type);
                       const d = dateRange(n.start, n.end).length;
@@ -19559,45 +19518,84 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
         <//>
       </div>
 
-      <div className="ivs-half-grid">
-        <${Section} title="공휴일"
-          hint=${mes.holidaySync && mes.holidaySync.at ? `최신화 ${mes.holidaySync.at} · 우주항공청 월력요항 기준` : "근무형태에 따라 쉬거나 휴일근로로 돌아가요"}
-          actions=${canEdit ? html`<span className="ivs-hs-acts">
-            <button className="ivs-btn ivs-btn-sm" onClick=${() => setHolSync(true)} title="우주항공청이 발표한 공휴일(대체공휴일 포함)을 받아와 맞춰요">
-              <${Icon} name="refresh-cw" size=${13} /> 공휴일 최신화</button>
-            <${EditBtn} which="holidays" icon="calendar" label="공휴일 편집" /></span>` : null}>
-          <div className="ivs-table-wrap ivs-hol-list" ref=${holListRef}>
-            <table className="ivs-table narrow">
-              <thead><tr><th>일자</th><th>요일</th><th>명칭</th></tr></thead>
-              <tbody>
-                ${(mes.holidays || []).length === 0
-                  ? html`<tr><td colSpan=${3} className="ivs-prod-empty center">등록된 공휴일이 없어요.</td></tr>`
-                  : [...(mes.holidays || [])].sort((a, b) => a.date.localeCompare(b.date)).map((h) => html`
-                      <tr key=${h.date} className=${h.date < todayYmd ? "ivs-hol-past" : ""} data-date=${h.date}>
-                        <td className="ivs-mono">${h.date}</td>
-                        <td className="ivs-dim">${dowOf(h.date)}</td>
-                        <td>${h.name}</td>
-                      </tr>`)}
-              </tbody>
-            </table>
-          </div>
-        <//>
+      <${Section} title="공휴일"
+        hint=${mes.holidaySync && mes.holidaySync.at ? `최신화 ${mes.holidaySync.at} · 우주항공청 월력요항 기준` : "근무형태에 따라 쉬거나 휴일근로로 돌아가요"}
+        actions=${canEdit ? html`<span className="ivs-hs-acts">
+          <button className="ivs-btn ivs-btn-sm" onClick=${() => setHolSync(true)} title="우주항공청이 발표한 공휴일(대체공휴일 포함)을 받아와 맞춰요">
+            <${Icon} name="refresh-cw" size=${13} /> 공휴일 최신화</button>
+          <${EditBtn} which="holidays" icon="calendar" label="공휴일 편집" /></span>` : null}>
+        <div className="ivs-table-wrap ivs-hol-list" ref=${holListRef}>
+          <table className="ivs-table narrow">
+            <thead><tr><th>일자</th><th>요일</th><th>명칭</th></tr></thead>
+            <tbody>
+              ${(mes.holidays || []).length === 0
+                ? html`<tr><td colSpan=${3} className="ivs-prod-empty center">등록된 공휴일이 없어요.</td></tr>`
+                : [...(mes.holidays || [])].sort((a, b) => a.date.localeCompare(b.date)).map((h) => html`
+                    <tr key=${h.date} className=${h.date < todayYmd ? "ivs-hol-past" : ""} data-date=${h.date}>
+                      <td className="ivs-mono">${h.date}</td>
+                      <td className="ivs-dim">${dowOf(h.date)}</td>
+                      <td>${h.name}</td>
+                    </tr>`)}
+            </tbody>
+          </table>
+        </div>
+      <//>
 
-        <${Section} title="조 편성" hint="인원이 바뀌면 여기만 고치면 돼요"
-          actions=${html`<${EditBtn} which="crew" icon="users" label="조 편성 편집" />`}>
-          <div className="ivs-crew-view">
-            ${CREWS.map((c) => html`
-              <div className="ivs-crew-card" key=${c} style=${{ "--c": CREW_COLOR[c] }}>
-                <div className="ivs-crew-card-h">${c}조<span>${(mes.crewMembers[c] || []).length}명</span></div>
-                <div className="ivs-crew-names">
-                  ${(mes.crewMembers[c] || []).length === 0
-                    ? html`<span className="ivs-dim">등록된 인원이 없어요</span>`
-                    : (mes.crewMembers[c] || []).map((n) => html`<span className="ivs-chip neutral" key=${n}>${n}</span>`)}
-                </div>
-              </div>`)}
-          </div>
-        <//>
-      </div>
+      <${Section} title="설비 마스터 (공정 순서)" hint="이 순서대로 가동율 현황의 공정 Flow 가 그려지고, 비가동 등록의 설비 · 기기 목록이 됩니다"
+        actions=${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setEqOpen(true)}>
+          <${Icon} name="settings" size=${13} /> 설비 마스터 편집</button>` : null}>
+        ${[["생산 라인", eqList.filter((e) => !e.support)], ["지원 설비", eqList.filter((e) => e.support)]]
+          .filter(([, list]) => list.length > 0).map(([label, list]) => html`
+          <div className="ivs-eqm-group" key=${label}>
+            <div className="ivs-eqflow-label">${label} · ${list.length}개</div>
+            <div className="ivs-eqm-strip">
+              ${list.map((e, i) => html`
+                <div className="ivs-eqm-chip" key=${e.id} title=${(e.devices || []).join(", ")}>
+                  <span className="ivs-eqm-step">${i + 1}</span>
+                  <${EqGlyph} icon=${e.icon} size=${26} />
+                  <span className="ivs-eqm-txt"><b>${e.name}</b><em>${e.id} · 기기 ${(e.devices || []).length}개</em></span>
+                </div>`)}
+            </div>
+          </div>`)}
+      <//>
+
+      <${Section} title="조 편성" hint="인원이 바뀌면 여기만 고치면 돼요"
+        actions=${html`<${EditBtn} which="crew" icon="users" label="조 편성 편집" />`}>
+        <div className="ivs-crew-view">
+          ${CREWS.map((c) => html`
+            <div className="ivs-crew-card" key=${c} style=${{ "--c": CREW_COLOR[c] }}>
+              <div className="ivs-crew-card-h">${c}조<span>${(mes.crewMembers[c] || []).length}명</span></div>
+              <div className="ivs-crew-names">
+                ${(mes.crewMembers[c] || []).length === 0
+                  ? html`<span className="ivs-dim">등록된 인원이 없어요</span>`
+                  : (mes.crewMembers[c] || []).map((n) => html`<span className="ivs-chip neutral" key=${n}>${n}</span>`)}
+              </div>
+            </div>`)}
+        </div>
+      <//>
+
+      <${Section} title="보관장소" hint="새 로트 추가 · 생산실적에서 고르는 목록이에요 · 재공 Lot 기준"
+        actions=${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setLocOpen(true)}>
+          <${Icon} name="pencil" size=${13} /> 보관장소 편집</button>` : null}>
+        <div className="ivs-table-wrap">
+          <table className="ivs-table narrow ivs-loc-table">
+            <thead><tr><th>구역</th><th>보관장소</th><th className="ivs-right">재공 Lot</th><th className="ivs-right">중량 (Kg)</th></tr></thead>
+            <tbody>
+              ${locs.map((x) => { const u = locUse.get(x.id); return html`<tr key=${x.id}>
+                <td className="ivs-mono"><b>${x.code || "-"}</b></td>
+                <td>${x.name}</td>
+                <td className="ivs-mono ivs-right">${u ? u.n : "-"}</td>
+                <td className="ivs-mono ivs-right">${u ? fmtKg(u.kg) : "-"}</td>
+              </tr>`; })}
+              ${locUse.get("") ? html`<tr className="ivs-dim">
+                <td>-</td><td>지정 안 함</td>
+                <td className="ivs-mono ivs-right">${locUse.get("").n}</td>
+                <td className="ivs-mono ivs-right">${fmtKg(locUse.get("").kg)}</td>
+              </tr>` : null}
+            </tbody>
+          </table>
+        </div>
+      <//>
 
       ${isAdmin ? html`<div id="ivs-access"><${AccessCard} onToast=${onToast} onCount=${onPendingCount} /></div>` : null}
       ${canEdit ? html`<${UsageCard} usage=${usage} counts=${counts} />` : null}
@@ -20512,7 +20510,7 @@ function PlanEditModal({ which, mes, months, onClose, onSave }) {
   const [crewText, setCrewText] = useState(() =>
     Object.fromEntries(CREWS.map((c) => [c, ((mes.crewMembers || {})[c] || []).join(", ")])));
 
-  const title = { phases: "양산 단계", holidays: "공휴일", nonprod: "비생산 기간",
+  const title = { phases: "생산계획 기준", holidays: "공휴일", nonprod: "비가동 기간",
     worktypes: "근무형태 기준", monthly: "월별 기준", basis: "기준값", crew: "조 편성" }[which];
   const upd = (i, k, v) => setRows(which === "phases" ? phaseRowsUpdate(rows, i, k, v) : rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const copyRow = (i) => setRows([...rows.slice(0, i + 1), phaseCopyRow(rows[i]), ...rows.slice(i + 1)]);
@@ -20584,7 +20582,7 @@ function PlanEditModal({ which, mes, months, onClose, onSave }) {
         <div className="ivs-modal-body">
           ${which === "basis" ? html`
             <div className="ivs-form-grid">
-              <${Field} label="기본 설비 처리능력 (kg/hr) — 양산 단계에 CAPA를 안 적으면 이 값"><input type="number" value=${basis.capa} onChange=${(e) => setBasis({ ...basis, capa: e.target.value })} /><//>
+              <${Field} label="기본 설비 처리능력 (kg/hr) — 생산계획 기준의 단계에 CAPA를 안 적으면 이 값"><input type="number" value=${basis.capa} onChange=${(e) => setBasis({ ...basis, capa: e.target.value })} /><//>
               <${Field} label="교대 가동시간 기본값 (hr)"><input type="number" step="0.25" value=${basis.dayHours} onChange=${(e) => setBasis({ ...basis, dayHours: e.target.value })} /><//>
               <${Field} label="주간 가동시간 기본값 (hr)"><input type="number" step="0.25" value=${basis.dayOnlyHours} onChange=${(e) => setBasis({ ...basis, dayOnlyHours: e.target.value })} /><//>
               <${Field} label="1인 교대당 실 근무시간 (hr)"><input type="number" step="0.25" value=${basis.personHours} onChange=${(e) => setBasis({ ...basis, personHours: e.target.value })} /><//>

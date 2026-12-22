@@ -22033,15 +22033,13 @@ function DailyAchieveChart({ days, selected, unit = "day", hideRate = false, emp
   const n = days.length;
   const x = (i) => ((i + 0.5) / n) * 1000;
   // 처리량(kg/hr) 선 — 막대(톤)와 단위가 달라 오른쪽에 kg/hr 눈금을 따로 둬요. 눈금은 배경 격자(25%)에 맞춰요.
-  // 실적이 없거나 가동시간이 없는 날은 점을 찍지 않고 선을 끊어요.
+  // 실적이 없는 날(휴무 등)은 점을 찍지 않고, 선은 앞뒤 실적 있는 날을 그대로 이어요 (0으로 떨어뜨리지 않아요).
   const rates = hideRate ? [] : days.map((d) => kgPerHr(d.act, d.runMin));
   const maxRate = Math.max(0, ...rates.filter((v) => v != null));
   const rateTop = maxRate > 0 ? Math.ceil((maxRate * 1.05) / 200) * 200 : 0;
   const ry = (v) => 200 - (v / rateTop) * 200;
-  const ratePath = rateTop ? rates.reduce((acc, v, i) => {
-    if (v == null) return { d: acc.d, open: false };
-    return { d: `${acc.d}${acc.open ? "L" : "M"}${x(i).toFixed(1)},${ry(v).toFixed(1)} `, open: true };
-  }, { d: "", open: false }).d : "";
+  const ratePath = rateTop ? rates.map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${ry(v).toFixed(1)}`))
+    .filter(Boolean).map((pt, j) => `${j === 0 ? "M" : "L"}${pt}`).join(" ") : "";
   const ach = last.cumPlan > 0 ? (last.cumAct / last.cumPlan) * 100 : null;
   const gap = last.cumAct - last.cumPlan;
   const dow = (d) => (mon ? -1 : new Date(`${d}T00:00:00`).getDay());

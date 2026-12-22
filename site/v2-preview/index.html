@@ -940,7 +940,8 @@
 
   .ivs-columns { display: flex; align-items: flex-end; gap: 4px; padding-top: 22px; }
   /* 생산실적 일별 투입 · 계획 그래프 */
-  .ivs-root { --dach-plan: color-mix(in srgb, var(--text-faint) 38%, transparent); }
+  .ivs-root { --dach-plan: color-mix(in srgb, var(--text-faint) 38%, transparent); --dach-rate: #F59E0B; }
+  .ivs-root[data-theme="light"] { --dach-rate: #C2410C; } /* 흰 바탕에서도 읽히는 주황 */
   .ivs-dach-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--text-dim); margin-bottom: 10px; }
   .ivs-dach-sum b { color: var(--text); font-variant-numeric: tabular-nums; }
   .ivs-dach-up b { color: #22A06B; } .ivs-dach-down b { color: #E5484D; }
@@ -957,8 +958,15 @@
   .ivs-dach-bar.act { left: 22%; right: 22%; background: var(--accent); }
   .ivs-dach-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .ivs-dach-lines path { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
-  .ivs-dach-lines path.act { stroke: #F59E0B; }
-  .ivs-dach-lines path.plan { stroke: var(--text-faint); stroke-dasharray: 5 4; }
+  .ivs-dach-lines path.rate { stroke: var(--dach-rate); }
+  .ivs-dach-dot { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--dach-rate);
+    box-shadow: 0 0 0 2px var(--surface); }
+  .ivs-dach-dot.sel { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; }
+  .ivs-dach-raxis { position: relative; align-self: stretch; height: 190px; }
+  .ivs-dach-raxis em { position: absolute; left: 8px; transform: translateY(-50%); font-style: normal; font-size: 10.5px; color: var(--dach-rate);
+    font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+  .ivs-dach-raxis em.top { transform: none; } /* 맨 위 눈금은 칸 안쪽으로 — 위로 잘리지 않게 */
+  .ivs-dach-raxis b { position: absolute; left: 8px; bottom: 2px; font-size: 10px; font-weight: 600; color: var(--dach-rate); white-space: nowrap; }
   .ivs-lotchip-q { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 12px; color: var(--text-dim); white-space: nowrap; }
   .ivs-lotchip-q input { width: 74px; min-height: 26px !important; height: 26px; padding: 2px 6px; font-size: 12.5px; text-align: right; }
   .ivs-lotchip-rem { font-size: 12px; font-weight: 600; color: #B45309; white-space: nowrap; }
@@ -996,7 +1004,7 @@
   .ivs-chart-notes { margin-top: 6px; font-size: 12px; line-height: 1.55; color: var(--text-faint); word-break: keep-all; overflow-wrap: anywhere; }
   .ivs-chart-notes b { color: var(--text-dim); }
   .ivs-dach-vrow.rate .ivs-dach-rh { font-size: 11.5px; line-height: 1.25; color: var(--info); font-weight: 600; }
-  .ivs-dach-vrow.rate .ivs-dach-vals span, .ivs-dach-vrow.rate .ivs-dach-cum { color: var(--info); font-weight: 600; }
+  .ivs-dach-vrow.rate .ivs-dach-vals span, .ivs-dach-vrow.rate .ivs-dach-cum, .ivs-dach-vrow.rate .ivs-dach-rh { color: var(--dach-rate); font-weight: 600; }
   .ivs-dach-vrow.rate .ivs-dach-cum { font-weight: 700; }
   .ivs-dach-vrow.rate .ivs-dach-vals { align-self: center; } /* 두 줄 머리글 높이에 맞춰 숫자를 가운데로 */
   .ivs-dach-vals { display: flex; gap: 2px; }
@@ -1020,8 +1028,7 @@
   .ivs-dach-days span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 12.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
   .ivs-dach-days span.sun { color: #E5484D; } .ivs-dach-days span.sat { color: #3B82F6; }
   .ivs-dach-days span.sel { color: var(--accent); font-weight: 700; }
-  .ivs-dach-ln { display: inline-block; width: 16px; height: 0; border-top: 2.2px solid #F59E0B; margin-right: 5px; vertical-align: middle; }
-  .ivs-dach-ln.plan { border-top: 2.2px dashed var(--text-faint); }
+  .ivs-dach-ln { display: inline-block; width: 16px; height: 0; border-top: 2.2px solid var(--dach-rate); margin-right: 5px; vertical-align: middle; }
   .ivs-column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 9px; }
   .ivs-column-plot { width: 100%; height: var(--chart-h, 168px); display: flex; align-items: flex-end; justify-content: center;
     border-bottom: 1px solid var(--border-strong);
@@ -17473,7 +17480,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
       <div className="ivs-card ivs-dailyach-card">
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">${kpPeriod.ym ? `${Number(kpPeriod.ym.slice(5))}월 일별` : kpPeriod.range ? `기간 ${kpPeriod.byMonth ? "월별" : "일별"}` : `${logYear}년 월별`} 투입 · 계획${logVendor ? html` <span className="ivs-log-vchip">${logVendor}</span>` : null}</h2>
-          <span className="ivs-section-hint">${kpDays.length ? (kpPeriod.ym ? `${mmdd(kpDays[0].date)} ~ ${mmdd(kpDays[kpDays.length - 1].date)}` : `${ymd2(kpPeriod.from)} ~ ${ymd2(kpPeriod.to)}`) : ""} · 막대 = ${kpPeriod.byMonth && !kpPeriod.ym ? "한 달" : "하루"} 실적(진한색) · 계획(옅은색) · 선 = 누계${logVendor ? " · 실적은 이 거래처 투입분, 계획은 전체" : ""}</span>
+          <span className="ivs-section-hint">${kpDays.length ? (kpPeriod.ym ? `${mmdd(kpDays[0].date)} ~ ${mmdd(kpDays[kpDays.length - 1].date)}` : `${ymd2(kpPeriod.from)} ~ ${ymd2(kpPeriod.to)}`) : ""} · 막대 = ${kpPeriod.byMonth && !kpPeriod.ym ? "한 달" : "하루"} 실적(진한색) · 계획(옅은색) · ${logVendor ? "실적은 이 거래처 투입분, 계획은 전체" : "선 = 처리량 (kg/hr)"}</span>
         </div>
         <${DailyAchieveChart} days=${kpDays} selected=${kpPeriod.day ? kpPeriod.from : null}
           unit=${kpPeriod.byMonth && !kpPeriod.ym ? "month" : "day"} hideRate=${!!logVendor}
@@ -22023,11 +22030,18 @@ function DailyAchieveChart({ days, selected, unit = "day", hideRate = false, emp
   const wideCum = mon || last.cumPlan >= 1e6 || last.cumAct >= 1e6; // 1,000톤 넘으면 누계 칸을 넓혀요
   const per = mon ? "한 달" : "하루";
   const maxDay = Math.max(1, ...days.map((d) => Math.max(d.plan, d.act)));
-  const maxCum = Math.max(1, last.cumPlan, last.cumAct);
   const n = days.length;
   const x = (i) => ((i + 0.5) / n) * 1000;
-  const y = (v) => 200 - (v / maxCum) * 190;
-  const path = (key) => days.map((d, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d[key]).toFixed(1)}`).join(" ");
+  // 처리량(kg/hr) 선 — 막대(톤)와 단위가 달라 오른쪽에 kg/hr 눈금을 따로 둬요. 눈금은 배경 격자(25%)에 맞춰요.
+  // 실적이 없거나 가동시간이 없는 날은 점을 찍지 않고 선을 끊어요.
+  const rates = hideRate ? [] : days.map((d) => kgPerHr(d.act, d.runMin));
+  const maxRate = Math.max(0, ...rates.filter((v) => v != null));
+  const rateTop = maxRate > 0 ? Math.ceil((maxRate * 1.05) / 200) * 200 : 0;
+  const ry = (v) => 200 - (v / rateTop) * 200;
+  const ratePath = rateTop ? rates.reduce((acc, v, i) => {
+    if (v == null) return { d: acc.d, open: false };
+    return { d: `${acc.d}${acc.open ? "L" : "M"}${x(i).toFixed(1)},${ry(v).toFixed(1)} `, open: true };
+  }, { d: "", open: false }).d : "";
   const ach = last.cumPlan > 0 ? (last.cumAct / last.cumPlan) * 100 : null;
   const gap = last.cumAct - last.cumPlan;
   const dow = (d) => (mon ? -1 : new Date(`${d}T00:00:00`).getDay());
@@ -22052,11 +22066,18 @@ function DailyAchieveChart({ days, selected, unit = "day", hideRate = false, emp
               </div>
             </div>`)}
         </div>
-        <svg className="ivs-dach-lines" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
-          <path d=${path("cumPlan")} className="plan" vector-effect="non-scaling-stroke" />
-          <path d=${path("cumAct")} className="act" vector-effect="non-scaling-stroke" />
-        </svg>
-      </div><span className="ivs-dach-cum blank"></span></div>
+        ${ratePath ? html`
+          <svg className="ivs-dach-lines" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+            <path d=${ratePath} className="rate" vector-effect="non-scaling-stroke" />
+          </svg>
+          ${rates.map((v, i) => (v == null ? null : html`<i key=${days[i].date} className=${`ivs-dach-dot ${days[i].date === selected ? "sel" : ""}`}
+            style=${{ left: `${x(i) / 10}%`, top: `${ry(v) / 2}%` }}
+            title=${`${days[i].date} 처리량 ${Math.round(v).toLocaleString("ko-KR")} kg/hr`}></i>`))}` : null}
+      </div>
+      <span className="ivs-dach-cum blank ivs-dach-raxis">
+        ${rateTop ? html`${[4, 3, 2, 1].map((k) => html`<em key=${k} className=${k === 4 ? "top" : ""} style=${{ top: `${(1 - k / 4) * 100}%` }}>${(rateTop * k / 4).toLocaleString("ko-KR")}</em>`)}
+          <b>kg/hr</b>` : null}
+      </span></div>
       <div className="ivs-dach-row"><span className="ivs-dach-rh">${mon ? "월" : "일"}</span>
       <div className="ivs-dach-days">
         ${days.map((d) => html`<span key=${d.date} className=${`${dow(d.date) === 0 ? "sun" : dow(d.date) === 6 ? "sat" : ""} ${d.date === selected ? "sel" : ""}`}>${colLab(d)}</span>`)}
@@ -22090,11 +22111,10 @@ function DailyAchieveChart({ days, selected, unit = "day", hideRate = false, emp
       <div className="ivs-legend" style=${{ marginTop: 8 }}>
         <span className="ivs-legend-row"><i className="ivs-legend-swatch" style=${{ background: "var(--accent)" }}></i>${per} 실적</span>
         <span className="ivs-legend-row"><i className="ivs-legend-swatch" style=${{ background: "var(--dach-plan)" }}></i>${per} 계획</span>
-        <span className="ivs-legend-row"><i className="ivs-dach-ln act"></i>누계 실적</span>
-        <span className="ivs-legend-row"><i className="ivs-dach-ln plan"></i>누계 계획</span>
+        ${ratePath ? html`<span className="ivs-legend-row"><i className="ivs-dach-ln rate"></i>처리량 (kg/hr · 오른쪽 눈금)</span>` : null}
       </div>
       <div className="ivs-chart-notes">
-        <div>단위 톤 · 실적이 계획 이상이면 초록, 미달이면 빨강 · 오른쪽 끝은 누계</div>
+        <div>막대 단위 톤 · 실적이 계획 이상이면 초록, 미달이면 빨강 · 오른쪽 끝은 누계${ratePath ? " · 주황 선은 처리량(kg/hr) — 오른쪽 주황 눈금으로 읽어요" : ""}</div>
         ${hideRate ? html`<div>거래처별로 볼 때는 처리량(kg/hr) 줄을 숨겨요 — 가동시간은 거래처로 나눌 수 없어서요</div>`
           : html`<div><b>처리량(kg/hr)</b> = ${mon ? "그 달" : "그날"} 실적 ÷ 가동시간 (가동시간 = 조업시간 − 비가동) · 오른쪽 끝은 기간 평균 · 숫자에 마우스를 올리면 계획 속도와 설비 능력</div>`}
       </div>

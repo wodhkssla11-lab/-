@@ -22033,8 +22033,8 @@ function DailyAchieveChart({ days, selected, unit = "day", hideRate = false, emp
   const n = days.length;
   const x = (i) => ((i + 0.5) / n) * 1000;
   // 처리량(kg/hr) 선 — 막대(톤)와 단위가 달라 오른쪽에 kg/hr 눈금을 따로 둬요. 눈금은 배경 격자(25%)에 맞춰요.
-  // 실적이 없는 날(휴무 등)은 점을 찍지 않고, 선은 앞뒤 실적 있는 날을 그대로 이어요 (0으로 떨어뜨리지 않아요).
-  const rates = hideRate ? [] : days.map((d) => kgPerHr(d.act, d.runMin));
+  // 실적이 없는 날(휴무 등)은 처리량 0으로 찍어 선이 끊기지 않게 이어요.
+  const rates = hideRate ? [] : days.map((d) => kgPerHr(d.act, d.runMin) || 0);
   const maxRate = Math.max(0, ...rates.filter((v) => v != null));
   const rateTop = maxRate > 0 ? Math.ceil((maxRate * 1.05) / 200) * 200 : 0;
   const ry = (v) => 200 - (v / rateTop) * 200;
@@ -22070,7 +22070,7 @@ function DailyAchieveChart({ days, selected, unit = "day", hideRate = false, emp
           </svg>
           ${rates.map((v, i) => (v == null ? null : html`<i key=${days[i].date} className=${`ivs-dach-dot ${days[i].date === selected ? "sel" : ""}`}
             style=${{ left: `${x(i) / 10}%`, top: `${ry(v) / 2}%` }}
-            title=${`${days[i].date} 처리량 ${Math.round(v).toLocaleString("ko-KR")} kg/hr`}></i>`))}` : null}
+            title=${`${days[i].date} 처리량 ${v > 0 ? `${Math.round(v).toLocaleString("ko-KR")} kg/hr` : "0 (실적 없음)"}`}></i>`))}` : null}
       </div>
       <span className="ivs-dach-cum blank ivs-dach-raxis">
         ${rateTop ? html`${[4, 3, 2, 1].map((k) => html`<em key=${k} className=${k === 4 ? "top" : ""} style=${{ top: `${(1 - k / 4) * 100}%` }}>${(rateTop * k / 4).toLocaleString("ko-KR")}</em>`)}

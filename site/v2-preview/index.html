@@ -256,7 +256,8 @@
   .ivs-stkcol-l em { font-style: normal; font-size: 10.5px; color: var(--accent); font-weight: 700; }
   .ivs-stkcol-r { font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
   .ivs-stkcol-r.warn { color: var(--warn); font-weight: 700; }
-  @media (max-width: 1100px) { .ivs-stockgrid { grid-template-columns: repeat(2, 1fr); } .ivs-stock-ana, .ivs-stockdash { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) { .ivs-stockgrid { grid-template-columns: repeat(2, 1fr); } .ivs-stock-ana, .ivs-stockdash { grid-template-columns: minmax(0, 1fr); } }
+  .ivs-stockdash > * { min-width: 0; } /* 좁은 화면에서 그래프가 칸을 밀어내지 않게 */
   .ivs-pipe-name { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-dim); font-weight: 500; }
   .ivs-pipe-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
   .ivs-pipe-val { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -891,6 +892,22 @@
   .ivs-chart-split > * { min-width: 0; }
 
   .ivs-donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  /* 재고집계 카테고리별 · 거래처별 현재고 — 작업할 재고 | 출하대기 */
+  .ivs-split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .ivs-split-grid > .ivs-split-side { min-width: 0; padding: 4px 22px 4px 0; }
+  .ivs-split-grid > .ivs-split-side + .ivs-split-side { padding: 4px 0 4px 22px; border-left: 1px solid var(--border); }
+  .ivs-split-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 12px; }
+  .ivs-split-tag { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .ivs-split-tag.work { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  .ivs-split-tag.ready { color: #22A06B; background: color-mix(in srgb, #22A06B 14%, transparent); }
+  .ivs-split-sum { font-size: 13px; color: var(--text-dim); white-space: nowrap; }
+  .ivs-split-sum b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .ivs-split-sub { font-size: 12px; color: var(--text-faint); white-space: nowrap; }
+  @media (max-width: 900px) {
+    .ivs-split-grid { grid-template-columns: 1fr; }
+    .ivs-split-grid > .ivs-split-side { padding: 4px 0; }
+    .ivs-split-grid > .ivs-split-side + .ivs-split-side { padding: 16px 0 4px; margin-top: 12px; border-left: 0; border-top: 1px solid var(--border); }
+  }
   .ivs-donut { flex-shrink: 0; }
   .ivs-donut-value { font-size: 23px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
   .ivs-donut-label { font-size: 11px; fill: var(--text-faint); }
@@ -21360,7 +21377,24 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
   const stkPipeMax = Math.max(0, ...STAGES.map((s) => (stkCur.byStage[s.key] || {}).kg || 0));
   const stageDonutRows = useMemo(() => stageChartRows.filter((r) => !FINAL_STAGE_KEYS.includes(r.key)), [stageChartRows]);
 
-  // ---------- 카테고리별 현재고 (기준일, 재공 중) ----------
+  // ---------- 카테고리별 · 거래처별 현재고 (기준일, 재공 중) ----------
+  // 작업할 재고(출하대기 앞 단계)와 출하대기를 따로 셉니다 — 출하대기는 더 손댈 게 없고 내보내기만 하면 되니까요.
+  const workItems = useMemo(() => liveItems.filter((x) => x.stage !== "usable"), [liveItems]);
+  const readyItems = useMemo(() => liveItems.filter((x) => x.stage === "usable"), [liveItems]);
+  const sideSum = (list) => ({ n: list.length, kg: list.reduce((a, x) => a + x.kg, 0) });
+  const catRows = (list) => {
+    const map = new Map();
+    list.forEach(({ lot: l, kg }) => {
+      const cat = categoryById[l.categoryId];
+      const key = cat ? cat.id : "__none";
+      if (!map.has(key)) map.set(key, { key, label: cat ? cat.label : "(미분류)", color: cat ? cat.color : "#94A3B8", count: 0, kg: 0 });
+      const row = map.get(key);
+      row.count += 1; row.kg += kg;
+    });
+    return Array.from(map.values()).sort((a, b) => b.kg - a.kg);
+  };
+  const catWork = useMemo(() => catRows(workItems), [workItems]);
+  const catReady = useMemo(() => catRows(readyItems), [readyItems]);
   const categoryLive = useMemo(() => {
     const map = new Map();
     liveItems.forEach(({ lot: l, kg }) => {
@@ -21384,6 +21418,20 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
     });
     return Array.from(map.values()).sort((a, b) => b.kg - a.kg).map((r, i) => ({ ...r, color: RANK_PALETTE[i % RANK_PALETTE.length] }));
   }, [liveItems]);
+  // 거래처 색은 전체 순위로 정해 두 그래프에서 같은 거래처가 같은 색이 되게 해요
+  const vendorRows = (list) => {
+    const colorOf = new Map(vendorLive.map((r) => [r.key, r.color]));
+    const map = new Map();
+    list.forEach(({ lot: l, kg }) => {
+      const key = l.vendor || "(거래처 없음)";
+      if (!map.has(key)) map.set(key, { key, label: key, color: colorOf.get(key) || "#94A3B8", count: 0, kg: 0 });
+      const row = map.get(key);
+      row.count += 1; row.kg += kg;
+    });
+    return Array.from(map.values()).sort((a, b) => b.kg - a.kg);
+  };
+  const venWork = useMemo(() => vendorRows(workItems), [workItems, vendorLive]);
+  const venReady = useMemo(() => vendorRows(readyItems), [readyItems, vendorLive]);
   // 거래처별 원재료 입고 → 지금 얼마나 남았나 (선택 기간에 입고된 Lot 기준)
   const vendorFlow = useMemo(() => {
     const map = new Map();
@@ -21569,31 +21617,32 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
         </div>
       </div>
 
-      <div className="ivs-half-grid">
-        <div className="ivs-card">
+      ${[["카테고리별 현재고", catWork, catReady, false], ["거래처별 현재고", venWork, venReady, true]].map(([title, work, ready, isVen]) => {
+        const ws = sideSum(workItems), rs = sideSum(readyItems);
+        const side = (k, lab, sub, rows, sm, empty) => html`
+          <div className=${`ivs-split-side ${k}`}>
+            <div className="ivs-split-head">
+              <span className=${`ivs-split-tag ${k}`}>${lab}</span>
+              <span className="ivs-split-sum"><b>${fmtTon(sm.kg)}</b> 톤 · ${sm.n} lot</span>
+              <span className="ivs-split-sub">${sub}</span>
+            </div>
+            <${DonutChart}
+              rows=${(isVen ? top7(rows) : rows).map((c) => ({ key: c.key, label: c.label, color: c.color, value: c.kg }))}
+              centerLabel=${isVen && rows.length > 7 ? "톤 · Top 7 합계" : "톤"}
+              emptyMsg=${empty} />
+          </div>`;
+        return html`
+        <div className="ivs-card" key=${title}>
           <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">카테고리별 현재고</h2>
-            <span className="ivs-section-hint">${stkWhen} · 재공 중</span>
+            <h2 className="ivs-section-title">${title}</h2>
+            <span className="ivs-section-hint">${stkWhen} · 재공 중 · 작업할 재고와 출하대기를 나눠 셉니다</span>
           </div>
-          <${DonutChart}
-            rows=${categoryLive.map((c) => ({ key: c.key, label: c.label, color: c.color, value: c.kg }))}
-            centerLabel="톤 재공"
-            emptyMsg="재공 중인 재고가 없어요."
-          />
-        </div>
-
-        <div className="ivs-card">
-          <div className="ivs-card-head-row">
-            <h2 className="ivs-section-title">거래처별 현재고</h2>
-            <span className="ivs-section-hint">${stkWhen} · 재공 중</span>
+          <div className="ivs-split-grid">
+            ${side("work", "작업할 재고", "출하대기 앞 단계 (입고 ~ 공정 대기)", work, ws, "작업할 재고가 없어요.")}
+            ${side("ready", "출하대기", "공정을 마치고 내보낼 것", ready, rs, "출하대기 재고가 없어요.")}
           </div>
-          <${DonutChart}
-            rows=${top7(vendorLive).map((r) => ({ key: r.key, label: r.label, color: r.color, value: r.kg }))}
-            centerLabel="톤 · Top 7 합계"
-            emptyMsg="재공 중인 재고가 없어요."
-          />
-        </div>
-      </div>
+        </div>`;
+      })}
 
       <div className="ivs-card">
         <div className="ivs-card-head-row">

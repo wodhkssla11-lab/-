@@ -8505,10 +8505,11 @@ function runIoRows(runs, lots) {
     const m = new Map();
     list.forEach((x) => {
       const s = sideOf(x, run, isOut);
-      const g = m.get(s.item) || { ...s, kg: 0, n: 0, nos: [], notes: [] };
+      const g = m.get(s.item) || { ...s, kg: 0, n: 0, nos: [], items: [], notes: [] };
       g.kg += Number(x.qtyKg) || 0; g.n += 1;
       // Lot 분류가 있으면 "번호 (#1)"로 — 이어진 번호 묶기에서 같은 Lot 분류끼리 모여요
-      if (x.lotNo) { const tg = lotTagOf(byId.get(x.lotId) || x); g.nos.push(tg ? `${x.lotNo} (${tg})` : x.lotNo); }
+      // 엑셀은 출하 리스트처럼 Lot 분류 칸을 따로 둬요 (items → lotNosSplit)
+      if (x.lotNo) { const tg = lotTagOf(byId.get(x.lotId) || x); g.nos.push(tg ? `${x.lotNo} (${tg})` : x.lotNo); g.items.push({ lotNo: x.lotNo, lotTag: tg }); }
       // 산출 줄 비고 (생산 Lot 비고) — 같은 묶음에서 겹치는 글은 한 번만
       if (isOut) { const nt = String((byId.get(x.lotId) || {}).note || x.note || "").trim(); if (nt && !g.notes.includes(nt)) g.notes.push(nt); }
       m.set(s.item, g);
@@ -8533,9 +8534,11 @@ function runIoRows(runs, lots) {
           inVendor: gi[i] ? gi[i].vendor : "", inItem: gi[i] ? gi[i].item : (idleTxt && i === 0 ? idleTxt : ""),
           inCat: gi[i] ? gi[i].cat : (idleTxt && i === 0 ? idleTxt : ""), inKg: gi[i] ? gi[i].kg : (idleTxt && i === 0 ? 0 : null),
           inLots: gi[i] ? compressLotNos(gi[i].nos) : [],
+          inSplit: gi[i] ? lotNosSplit(gi[i].items) : { nos: "", tags: "" },
           outVendor: go[i] ? go[i].vendor : "", outItem: go[i] ? go[i].item : (noOut && i === 0 ? "배출 없음" : ""),
           outCat: go[i] ? go[i].label : (noOut && i === 0 ? "배출 없음" : ""), outKg: go[i] ? go[i].kg : null,
           outLots: go[i] ? compressLotNos(go[i].nos) : [],
+          outSplit: go[i] ? lotNosSplit(go[i].items) : { nos: "", tags: "" },
           // 비고 = 첫 줄엔 실적 비고, 줄마다 그 배출 묶음의 생산 Lot 비고
           note: [i === 0 ? String(r.note || "").trim() : "", go[i] ? go[i].notes.join(" / ") : ""].filter(Boolean).join(" · ") });
       }
@@ -9429,26 +9432,31 @@ function monthlyReportHtml({ ym, week, span, runs, lots, downs, settings }) {
 // (머리줄 색 — 투입은 남색, 배출은 주황. 날짜 · 공정을 줄마다 채워 두어 엑셀 필터로 바로 걸러 볼 수 있어요.)
 function ioSheet(name, title, sub, rows) {
   const H = (v, s) => ({ v, s });
-  const head = [H("날짜", "hdrNavy"), H("공정", "hdrNavy"), H("투입업체", "hdrNavy"), H("투입품목", "hdrNavy"), H("투입 Lot", "hdrNavy"), H("투입중량(kg)", "hdrNavy"),
-    H("배출업체", "hdrOrange"), H("배출품명", "hdrOrange"), H("생산 Lot", "hdrOrange"), H("배출중량(kg)", "hdrOrange"), H("비고", "hdrGray")];
-  const lots = (list) => (list || []).join(", ");
+  // 출하 리스트 엑셀과 같은 방식 — Lot 분류 칸을 따로 두고, 분류끼리 묶어 이어진 번호를 접어요 (분류 사이는 " / ")
+  //   번호 "SB-E2609-01-07~08, 11 / SB-E2609-01-09" · 분류 "#1 / #2"
+  const head = [H("날짜", "hdrNavy"), H("공정", "hdrNavy"), H("투입업체", "hdrNavy"), H("투입품목", "hdrNavy"), H("투입 Lot 분류", "hdrNavy"), H("투입 Lot", "hdrNavy"), H("투입중량(kg)", "hdrNavy"),
+    H("배출업체", "hdrOrange"), H("배출품명", "hdrOrange"), H("생산 Lot 분류", "hdrOrange"), H("생산 Lot", "hdrOrange"), H("배출중량(kg)", "hdrOrange"), H("비고", "hdrGray")];
+  const sp0 = { nos: "", tags: "" };
+  const inS = (r) => r.inSplit || sp0, outS = (r) => r.outSplit || sp0;
   // 투입품목은 품목명만 (업체는 바로 앞 투입업체 칸에 있어요)
-  const data = rows.map((r) => [H(r.date, "txtC"), H(r.process, "txt"), H(r.inVendor, "txt"), H(r.inCat || r.inItem, "txt"), H(lots(r.inLots), "txt"),
+  const data = rows.map((r) => [H(r.date, "txtC"), H(r.process, "txt"), H(r.inVendor, "txt"), H(r.inCat || r.inItem, "txt"),
+    H(inS(r).tags, "txtC"), H(inS(r).nos, "txt"),
     H(r.inKg == null ? "" : Math.round(r.inKg * 10) / 10, "num"),
-    H(r.outVendor, "txt"), H(r.outCat || r.outItem, "txt"), H(lots(r.outLots), "txt"), H(r.outKg == null ? "" : Math.round(r.outKg * 10) / 10, "num"),
+    H(r.outVendor, "txt"), H(r.outCat || r.outItem, "txt"), H(outS(r).tags, "txtC"), H(outS(r).nos, "txt"), H(r.outKg == null ? "" : Math.round(r.outKg * 10) / 10, "num"),
     H(r.note || "", "txt")]);
   const sum = (k) => Math.round(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0) * 10) / 10;
-  const foot = [H(`합계 ${new Set(rows.map((r) => r.runId)).size}건`, "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H(sum("inKg"), "totNum"),
-    H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H(sum("outKg"), "totNum"), H("", "totTxt")];
+  const foot = [H(`합계 ${new Set(rows.map((r) => r.runId)).size}건`, "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H(sum("inKg"), "totNum"),
+    H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H("", "totTxt"), H(sum("outKg"), "totNum"), H("", "totTxt")];
   // 투입품목 · 비고 칸도 글자 길이에 맞춰요 (비고는 50칸에서 멈추고 그보다 길면 칸 안에서 줄바꿈)
   const inCatW = Math.round(Math.min(30, Math.max(12, ...rows.map((r) => xlTextW(r.inCat || r.inItem || "") + 2))) * 10) / 10;
   const outCatW = Math.round(Math.min(30, Math.max(12, ...rows.map((r) => xlTextW(r.outCat || r.outItem || "") + 2))) * 10) / 10;
   const noteW = Math.round(Math.min(50, Math.max(14, ...rows.map((r) => xlTextW(r.note || "") + 2))) * 10) / 10;
-  // Lot 칸 너비는 가장 긴 Lot 글자에 맞춰요 (40칸에서 멈춤)
-  const lotW = (k) => Math.round(Math.min(40, Math.max(14, ...rows.map((r) => xlTextW(lots(r[k])) + 2))) * 10) / 10;
+  // Lot 칸 너비는 가장 긴 Lot 글자에 맞춰요 (40칸에서 멈춤) · 분류 칸은 제목 "투입 Lot 분류"가 들어가는 폭부터
+  const lotW = (f) => Math.round(Math.min(40, Math.max(14, ...rows.map((r) => xlTextW(f(r).nos) + 2))) * 10) / 10;
+  const tagW = (f) => Math.round(Math.min(24, Math.max(13, ...rows.map((r) => xlTextW(f(r).tags) + 2))) * 10) / 10;
   return { name, rows: [[H(title, "title")], [H(sub, "note")], [], head, ...data, foot],
-    widths: [11, 14, 18, inCatW, lotW("inLots"), 13, 18, outCatW, lotW("outLots"), 13, noteW], freezeRow: 4,
-    autoFilter: data.length ? `A4:K${4 + data.length}` : null, merges: ["A1:K1", "A2:K2"] };
+    widths: [11, 14, 18, inCatW, tagW(inS), lotW(inS), 13, 18, outCatW, tagW(outS), lotW(outS), 13, noteW], freezeRow: 4,
+    autoFilter: data.length ? `A4:M${4 + data.length}` : null, merges: ["A1:M1", "A2:M2"] };
 }
 // ---------- 출하 리스트 (재고현황 → 출하 리스트) ----------
 // 출하완료 Lot을 출하일 기준으로 모아 인쇄 · PDF · 엑셀로 내보내요. 날짜별 소계와 품목 · 거래처별 합계를 같이 붙여요.

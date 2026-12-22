@@ -733,6 +733,16 @@
   .ivs-toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface); border: 1px solid var(--border);
     color: var(--text); padding: 12px 16px; border-radius: 10px; font-size: 13px; display: flex; align-items: center;
     gap: 8px; box-shadow: var(--shadow); z-index: 60; max-width: 380px; }
+  .ivs-alert-overlay { z-index: 70; }
+  .ivs-input.dup { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 35%, transparent); }
+  .ivs-lotdup { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11.5px; color: var(--bad); font-weight: 600; white-space: nowrap; min-width: 0; }
+  .ivs-lotdup > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .ivs-lotdup-fix { flex: 0 0 auto; font: inherit; font-weight: 600; font-size: 11px; color: var(--accent); background: none; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 6px; padding: 1px 6px; cursor: pointer; }
+  .ivs-lotdup-fix:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .ivs-alert { max-width: 460px; }
+  .ivs-alert-text { min-width: 0; }
+  .ivs-alert-msg { margin: 0; color: var(--text); font-size: 14px; line-height: 1.6; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
   .ivs-toast-success { border-color: color-mix(in srgb, var(--good) 40%, transparent); color: var(--good); }
   .ivs-toast-error { border-color: color-mix(in srgb, var(--bad) 40%, transparent); color: var(--bad); }
 
@@ -10821,7 +10831,12 @@ function InventorySystem() {
 
   // 알림 — 새 알림이 뜨면 앞 알림의 "닫기 예약"은 취소해요. (예전엔 앞 알림의 타이머가 새 알림까지 곧바로 지워버렸어요)
   const toastTimer = useRef(null);
-  const showToast = useCallback((msg, type = "info") => {
+  // 오류는 잠깐 떴다 사라지면 놓치기 쉬워서, 화면 가운데 메시지창으로 띄우고 "확인"을 누를 때까지 둡니다.
+  // opts: { title, actions: [{ label, onClick }] } — 메시지창 아래에 바로 고치는 버튼을 붙일 수 있어요.
+  const [alertBox, setAlertBox] = useState(null);
+  const closeAlert = useCallback(() => setAlertBox(null), []);
+  const showToast = useCallback((msg, type = "info", opts) => {
+    if (type === "error") { setAlertBox({ msg, ...(opts || {}) }); return; }
     setToast({ msg, type });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => { toastTimer.current = null; setToast(null); }, 2600);
@@ -11205,7 +11220,7 @@ function InventorySystem() {
       if (cellKg > inputKg) { showToast("셀 무게가 투입량보다 많아요. 중량을 확인해주세요.", "error"); return; }
       const cat = categoryById[draft.categoryId] || CATEGORIES.find((c) => c.id === "hv_cell");
       const lotNo = takeLotNo(draft.cellLotNo, { itemCode: cat.code });
-      if (!lotNo) { showToast(`이미 쓰고 있는 Lot 번호예요 — ${draft.cellLotNo}`, "error"); return; }
+      if (!lotNo) { showToast(lotDupMsg(lots, draft.cellLotNo), "error", { title: "이미 쓰고 있는 Lot 번호예요" }); return; }
       inputLots.forEach((l) => addMove(l, l.stage, proc.to, Number(l.qtyKg) || 0));
       newLots.push(makeLot({ code: cat.code, name: draft.cellName || cat.label, categoryId: cat.id,
         lotNo, qtyKg: cellKg, stage: proc.to, storageId: draft.storageId }));
@@ -11215,7 +11230,7 @@ function InventorySystem() {
       if (!Number.isFinite(kg) || kg <= 0) { showToast("탱크로리로 빼낸 응축액 중량을 넣어주세요.", "error"); return; }
       const k = outputKindByKey.cd;
       const lotNo = takeLotNo(draft.cdLotNo, { itemCode: lotCodeOf(k.categoryId) });
-      if (!lotNo) { showToast(`이미 쓰고 있는 Lot 번호예요 — ${draft.cdLotNo}`, "error"); return; }
+      if (!lotNo) { showToast(lotDupMsg(lots, draft.cdLotNo), "error", { title: "이미 쓰고 있는 Lot 번호예요" }); return; }
       const cat = categoryById[k.categoryId];
       const cd = makeLot({ code: k.code, name: cat ? cat.label : k.label, categoryId: k.categoryId,
         lotNo, qtyKg: kg, stage: "shipped", kind: "cd", srcLot: "" });
@@ -11244,7 +11259,7 @@ function InventorySystem() {
           if (!src) { showToast("재투입할 원래 Lot을 골라주세요.", "error"); return; }
           const sp = splitLotTag(r.typed);
           const t = sp.lotNo, tg = r.tag || sp.tag;
-          if (t && usedKeys.has(lotKeyOf(t, tg))) { showToast(`이미 쓰고 있는 생산 Lot 번호예요 — ${t}${tg ? ` ${tg}` : ""}`, "error"); return; }
+          if (t && usedKeys.has(lotKeyOf(t, tg))) { showToast(lotDupMsg(lots, t, tg), "error", { title: "이미 쓰고 있는 생산 Lot 번호예요" }); return; }
           const reNo = t || reinputLotNo(src, date, usedLotNos);
           usedLotNos.add(reNo); usedKeys.add(lotKeyOf(reNo, tg));
           const reLot = makeReinputLot(src, { id: `lot-${Date.now()}-${created.length}-${Math.random().toString(36).slice(2, 6)}`,
@@ -11269,7 +11284,7 @@ function InventorySystem() {
           srcTag,
           itemCode: lotCodeOf(outCat ? outCat.id : r.k.categoryId),
         }, r.tag);
-        if (!got) { showToast(`이미 쓰고 있는 생산 Lot 번호예요 — ${String(r.typed || "").trim()}${r.tag ? ` ${r.tag}` : ""}`, "error"); return; }
+        if (!got) { const sp0 = splitLotTag(r.typed); showToast(lotDupMsg(lots, sp0.lotNo, String(r.tag || "").trim() || sp0.tag), "error", { title: "이미 쓰고 있는 생산 Lot 번호예요" }); return; }
         const lotNo = got.no;
         // 품목명: 그 품목의 기본 이름 (블랙매스 → CP, 전기차셀 분말 → 전기차셀 분말)
         const outName = outCat ? autoItemName(outCat.id) : r.k.label;
@@ -11350,6 +11365,7 @@ function InventorySystem() {
         ? `${proc.label} 투입 ${inputLots.length}건을 등록했어요 (배출 없음) — 나오면 원장의 ✎에서 산출을 넣으세요`
         : `${proc.label} 실적을 등록했어요 — 투입 ${inputLots.length}건 → 새 Lot ${created.length}건${partialLots.size ? ` · 일부 투입 ${partialLots.size}건은 남은 양이 대기 칸에 그대로 있어요` : ""}`,
       "success");
+    return true; // 저장됨 — 입력창은 이걸 보고서야 비워요
   };
 
   // 생산실적 삭제 — 되돌리기. 만들었던 Lot을 지우고, 투입했던 Lot을 원래 공정으로 되돌려요.
@@ -11458,7 +11474,7 @@ function InventorySystem() {
       if (o.remove) { removedOut.push(o.lotId); continue; }
       if (!Number.isFinite(qty) || qty <= 0) { showToast(`${prev.lotNo} 회중량을 확인해주세요.`, "error"); return false; }
       if (lotNo !== prev.lotNo || tag !== prevTag) {
-        if (usedKeys.has(lotKeyOf(lotNo, tag))) { showToast(`이미 쓰고 있는 Lot 번호예요 — ${lotNo}${tag ? ` ${tag}` : ""}`, "error"); return false; }
+        if (usedKeys.has(lotKeyOf(lotNo, tag))) { showToast(lotDupMsg(lots, lotNo, tag), "error", { title: "이미 쓰고 있는 Lot 번호예요" }); return false; }
         usedKeys.delete(lotKeyOf(prev.lotNo, prevTag)); usedKeys.add(lotKeyOf(lotNo, tag));
         usedNos.add(lotNo);
       }
@@ -11483,7 +11499,7 @@ function InventorySystem() {
       const lotNo = spN.lotNo;
       const tagN = String(o.lotTag || "").trim() || spN.tag;
       if (!lotNo) { showToast("새로 넣는 줄의 생산 Lot 번호를 확인해주세요.", "error"); return false; }
-      if (usedKeys.has(lotKeyOf(lotNo, tagN))) { showToast(`이미 쓰고 있는 생산 Lot 번호예요 — ${lotNo}${tagN ? ` ${tagN}` : ""}`, "error"); return false; }
+      if (usedKeys.has(lotKeyOf(lotNo, tagN))) { showToast(lotDupMsg(lots, lotNo, tagN), "error", { title: "이미 쓰고 있는 생산 Lot 번호예요" }); return false; }
       usedKeys.add(lotKeyOf(lotNo, tagN)); usedNos.add(lotNo);
       if (k.key === "re") {
         if (run.idle) continue; // 공회전 회수에는 재투입이 없어요
@@ -12521,7 +12537,7 @@ function InventorySystem() {
         : activeTab === "act" ? html`<${ActualTab} lots=${lotsAll} runs=${runsAll} moves=${movesAll} downs=${downsAll}
             settings=${settings} mes=${mes} master=${master} canEdit=${canEdit} onSaveSettings=${persistSettings}
             ym=${actYm} onYm=${setActYm}
-            onSave=${handleSaveRun} onDelete=${handleDeleteRun} onUpdate=${handleUpdateRun} />`
+            onSave=${handleSaveRun} onDelete=${handleDeleteRun} onUpdate=${handleUpdateRun} onToast=${showToast} />`
         : activeTab === "basis" ? html`<${BasisTab} mes=${mes} downs=${downsAll} canEdit=${canEdit} onSave=${persistMes}
             master=${master} lots=${lots} onSaveLocations=${persistLocations}
             usage=${usage} onToast=${showToast} archOpen=${archOpen} onArchOpen=${setArchOpen}
@@ -12623,6 +12639,7 @@ function InventorySystem() {
         />
       ` : null}
 
+      ${alertBox ? html`<${AlertBox} ...${alertBox} onClose=${closeAlert} />` : null}
       ${toast ? html`<div className=${`ivs-toast ivs-toast-${toast.type}`}>${toast.type === "success" ? html`<${Check} size=${14} />` : null}${toast.msg}</div>` : null}
     </div>
   `;
@@ -16905,7 +16922,7 @@ function runLotLocked(lot, out, runId) {
   return !lot || !!lot.closed || lot.runId !== runId || (out && out.stage && lot.stage !== out.stage);
 }
 
-function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, onSave, onDelete, onUpdate, ym, onYm, onSaveSettings }) {
+function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, onSave, onDelete, onUpdate, ym, onYm, onSaveSettings, onToast }) {
   const [hfOpen, setHfOpen] = useState(false);
   const today = localDateStr();
   // 산출 Lot의 Lot 분류 — 재고현황에서 고쳤을 수 있으니 Lot에 적힌 걸 먼저 봐요
@@ -17028,6 +17045,52 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     });
     return out;
   })();
+  // 이미 쓰고 있는 생산 Lot 번호 — 저장 누르기 전에 그 칸을 빨갛게 표시하고 어디서 쓰는지 알려줘요 (저장할 때와 같은 규칙: 번호 + Lot 분류).
+  const lotByKeyF = useMemo(() => new Map(lots.map((l) => [lotKeyOf(l.lotNo, lotTagOf(l)), l])), [lots]);
+  const outDups = (() => {
+    const out = {}, seen = new Map();
+    (form.outRows || []).forEach((o, i) => {
+      const typed = String(o.lotNo || "").trim();
+      if (!typed) return;
+      const sp = splitLotTag(typed);
+      const tg = String(o.lotTag || "").trim() || sp.tag;
+      const key = lotKeyOf(sp.lotNo, tg);
+      const hit = lotByKeyF.get(key);
+      if (hit) out[o.rid] = { no: sp.lotNo, tag: tg, lot: hit, text: lotUseText(hit) };
+      else if (seen.has(key)) out[o.rid] = { no: sp.lotNo, tag: tg, lot: null, text: `이 실적의 ${seen.get(key) + 1}번째 줄과 같은 번호` };
+      else seen.set(key, i);
+    });
+    return out;
+  })();
+  const cellDup = (() => {
+    const t = String(form.cellLotNo || "").trim();
+    const hit = t && usedNos.has(t) ? findLotByNo(lots, t, null) : null;
+    return hit ? { no: t, tag: "", lot: hit, text: lotUseText(hit) } : null;
+  })();
+  // 다음 빈 번호 — 다른 줄에 적은 번호 · 자동 번호와도 안 겹치게
+  const freeNoFor = (o, i) => {
+    const taken = new Set(usedNos);
+    (form.outRows || []).forEach((x) => { if (x.rid === o.rid) return; const t = String(x.lotNo || "").trim(); if (t) taken.add(splitLotTag(t).lotNo); else if (previewNos[x.rid]) taken.add(previewNos[x.rid]); });
+    if (o.kind === "re") { const src = reSrcOf(o); return src ? reinputLotNo(src, form.date, taken) : ""; }
+    const parts = lotPartsOf(o, i);
+    return parts ? nextFree(parts, taken) : "";
+  };
+  const fixDups = () => setForm((f) => {
+    let rows = f.outRows || [];
+    const next = { ...f };
+    if (cellDup) next.cellLotNo = previewCellLotNo();
+    rows.forEach((o, i) => {
+      if (!outDups[o.rid]) return;
+      const taken = new Set(usedNos);
+      rows.forEach((x) => { if (x.rid === o.rid) return; const t = String(x.lotNo || "").trim(); if (t) taken.add(splitLotTag(t).lotNo); else if (previewNos[x.rid]) taken.add(previewNos[x.rid]); });
+      const src = o.kind === "re" ? reSrcOf(o) : null;
+      const parts = o.kind === "re" ? null : lotPartsOf(o, i);
+      const no = o.kind === "re" ? (src ? reinputLotNo(src, f.date, taken) : "") : (parts ? nextFree(parts, taken) : "");
+      rows = rows.map((x) => (x.rid === o.rid ? { ...x, lotNo: no } : x));
+    });
+    next.outRows = rows;
+    return next;
+  });
   const route = ROUTES[proc.route];
   const kinds = procOutputs(proc);
   const vendors = (master && master.vendors) || [];
@@ -17304,21 +17367,31 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const inputOnly = !idleOn && proc.mode === "produce" && chosen.length > 0 && outSum <= 0 && reSum <= 0; // 투입만 등록
   const doSubmit = async () => {
     const { crewPick, idleMode, ...rest } = form;
-    await onSave({ ...rest, idleFrom: idleOn && idleRun ? idleRun.id : null, crew, rework: idleOn ? false : reworkOn });
+    const ok = await onSave({ ...rest, idleFrom: idleOn && idleRun ? idleRun.id : null, crew, rework: idleOn ? false : reworkOn });
+    if (ok !== true) return; // 저장이 막혔으면 입력한 내용은 그대로 둬요 — 고쳐서 다시 저장하면 돼요
     setOverride(false);
     setForm((f) => ({ ...f, note: "", inputIds: [], inputQty: {}, cellKg: "", cellLotNo: "", cellName: "", storageId: "",
       outRows: outRowsFor(f.process), rework: null, idleMode: false, idleFrom: null }));
   };
   const submit = async () => {
+    const dupList = [...(cellDup ? [cellDup] : []), ...(form.outRows || []).filter((o) => outDups[o.rid]).map((o) => outDups[o.rid])];
+    if (dupList.length > 0) {
+      const lines = dupList.map((d) => `• ${d.no}${d.tag ? ` ${d.tag}` : ""}\n   ${d.lot ? `사용 중: ${d.text}` : d.text}`).join("\n");
+      if (onToast) onToast(`${lines}\n\n빨갛게 표시한 칸의 번호를 바꾸거나, 아래 버튼으로 다음 빈 번호를 넣으세요.`, "error",
+        { title: dupList.length > 1 ? `이미 쓰고 있는 Lot 번호예요 (${dupList.length}건)` : "이미 쓰고 있는 Lot 번호예요",
+          actions: [{ label: "다음 빈 번호로 바꾸기", onClick: fixDups }] });
+      return;
+    }
     // 재작업은 원래 순서를 거스르는 게 당연하니, 출하대기에서 다시 태우는 Lot 은 확인창을 건너뛰어요.
     const realMismatch = reworkOn ? mismatch.filter((l) => l.stage !== "usable") : mismatch;
     if (realMismatch.length > 0 && !override) { setAskMismatch(true); return; }
     await doSubmit();
   };
   const submitCd = async () => {
-    await onSave({ date: cd.date, shift: "day", crew: shiftCrews(cd.date, mes.shiftAnchor).day,
+    const saved = await onSave({ date: cd.date, shift: "day", crew: shiftCrews(cd.date, mes.shiftAnchor).day,
       process: "cdout", workers: "", note: cd.note, inputIds: [], vendor: "",
-      cdKg: cd.kg, cdLotNo: cd.lotNo, outRows: [] });
+      cdKg: cd.kg, cdLotNo: cd.lotNo, outRows: [] }).then((ok) => ok === true);
+    if (!saved) return;
     setCd({ date: cd.date, kg: "", lotNo: "", note: "" });
   };
 
@@ -17600,9 +17673,14 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                 <${StorageSelect} value=${form.storageId} onChange=${(id) => setForm({ ...form, storageId: id })} />
               <//>
               <${Field} label="생산 Lot (누르면 자동 번호 — 바꿀 부분만 고치세요)">
-                <input className="ivs-input ivs-mono" placeholder=${previewCellLotNo() || "비우면 자동"} value=${form.cellLotNo}
+                <input className=${`ivs-input ivs-mono ${cellDup ? "dup" : ""}`} placeholder=${previewCellLotNo() || "비우면 자동"} value=${form.cellLotNo}
+                  title=${cellDup ? `이미 쓰고 있는 번호 — ${cellDup.text}` : ""}
                   onFocus=${() => { if (!String(form.cellLotNo || "").trim()) setForm((f) => ({ ...f, cellLotNo: previewCellLotNo() })); }}
                   onChange=${(e) => setForm({ ...form, cellLotNo: e.target.value })} />
+                ${cellDup ? html`<div className="ivs-lotdup" title=${cellDup.text}>
+                  <span>이미 사용 중 · ${cellDup.text}</span>
+                  <button type="button" className="ivs-lotdup-fix" onClick=${() => setForm((f) => ({ ...f, cellLotNo: previewCellLotNo() }))}>빈 번호로</button>
+                </div>` : null}
               <//>
               <${Field} label=${`셀 회수량 (Kg)${inputKg > 0 && Number(form.cellKg) > 0 ? ` · ${((Number(form.cellKg) / inputKg) * 100).toFixed(1)}%` : ""}`}>
                 <input type="number" className="ivs-input" value=${form.cellKg}
@@ -17685,10 +17763,14 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
                             onChange=${(e) => setOutRow(o.rid, { lotTag: e.target.value })} />
                         </td>
                         <td>
-                          <input className="ivs-input ivs-input-cell ivs-mono ivs-lotno-input" placeholder=${previewLotNo(o) || "비우면 자동"}
-                            value=${o.lotNo} title="누르면 자동 번호가 채워져요 — 바꿀 부분만 고치세요 (지우면 다시 자동)"
+                          <input className=${`ivs-input ivs-input-cell ivs-mono ivs-lotno-input ${outDups[o.rid] ? "dup" : ""}`} placeholder=${previewLotNo(o) || "비우면 자동"}
+                            value=${o.lotNo} title=${outDups[o.rid] ? `이미 쓰고 있는 번호 — ${outDups[o.rid].text}` : "누르면 자동 번호가 채워져요 — 바꿀 부분만 고치세요 (지우면 다시 자동)"}
                             onFocus=${() => { if (!String(o.lotNo || "").trim() && previewLotNo(o)) setOutRow(o.rid, { lotNo: previewLotNo(o) }); }}
                             onChange=${(e) => setOutRow(o.rid, { lotNo: e.target.value })} />
+                          ${outDups[o.rid] ? html`<div className="ivs-lotdup" title=${outDups[o.rid].text}>
+                            <span>이미 사용 중</span>
+                            <button type="button" className="ivs-lotdup-fix" onClick=${() => setOutRow(o.rid, { lotNo: freeNoFor(o, i) })}>빈 번호로</button>
+                          </div>` : null}
                         </td>
                         <td>
                           ${isRe ? html`<span className="ivs-dim" title="원래 Lot의 거래처를 그대로 써요">${(reSrc || {}).vendor || "-"}</span>` : html`
@@ -22162,6 +22244,52 @@ function LabelModal({ lots, runs, manager, onClose }) {
       </div>
     </div>
   `;
+}
+
+// 오류 메시지창 — 확인(Enter · Esc)을 누를 때까지 떠 있어요. 입력하던 창은 그대로 두고 그 위에 뜹니다.
+function AlertBox({ title, msg, actions, onClose }) {
+  const okRef = useRef(null);
+  useEffect(() => {
+    if (okRef.current) okRef.current.focus();
+    const onKey = (e) => { if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return html`
+    <div className="ivs-overlay ivs-alert-overlay" role="alertdialog" aria-modal="true" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
+      <div className="ivs-modal ivs-modal-sm ivs-alert" onClick=${(e) => e.stopPropagation()}>
+        <div className="ivs-modal-body ivs-confirm-body">
+          <div className="ivs-confirm-icon danger"><${AlertTriangle} size=${20} /></div>
+          <div className="ivs-alert-text">
+            <h3 className="ivs-confirm-title">${title || "확인해주세요"}</h3>
+            <p className="ivs-alert-msg">${msg}</p>
+          </div>
+        </div>
+        <div className="ivs-modal-foot">
+          ${(actions || []).map((a) => html`<button key=${a.label} className="ivs-btn" onClick=${() => { onClose(); a.onClick && a.onClick(); }}>${a.label}</button>`)}
+          <button ref=${okRef} className="ivs-btn ivs-btn-primary" onClick=${onClose}>확인</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// 이 Lot 번호(+ Lot 분류)를 지금 어디서 쓰고 있는지 한 줄로 — "26.12.20 파쇄 실적에서 생산 · 블랙매스 · 거래처 · 지금 출하대기"
+function lotUseText(l) {
+  if (!l) return "";
+  const dt = String(l.receivedDate || "").slice(2).replace(/-/g, ".");
+  const src = l.origin === "production" ? `${(processByKey[l.process] || {}).label || "생산"} 실적에서 생산` : "입고";
+  const where = l.closed ? "다음 공정에 투입됨" : `지금 ${(getStage(l.stage) || {}).label || l.stage || "-"}`;
+  return [`${dt} ${src}`.trim(), l.name || "", l.vendor || "", where].filter(Boolean).join(" · ");
+}
+function findLotByNo(lots, lotNo, tag) {
+  const no = String(lotNo || "").trim(); if (!no) return null;
+  const tg = tag == null ? null : String(tag || "").trim();
+  return (lots || []).find((l) => l.lotNo === no && (tg == null || lotKeyOf(l.lotNo, lotTagOf(l)) === lotKeyOf(no, tg))) || null;
+}
+function lotDupMsg(lots, lotNo, tag) {
+  const no = String(lotNo || "").trim(), tg = String(tag || "").trim();
+  const l = findLotByNo(lots, no, tag == null ? null : tg) || findLotByNo(lots, no, null);
+  return `${no}${tg ? ` ${tg}` : ""}${l ? `\n사용 중: ${lotUseText(l)}` : ""}\n\n번호를 바꾸거나 비워 두면 자동 번호가 붙어요.`;
 }
 
 function ConfirmModal({ icon, title, body, confirmLabel, danger, onCancel, onConfirm }) {

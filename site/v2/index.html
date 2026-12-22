@@ -1644,8 +1644,14 @@
   .ivs-re-note { font-size: 11px; color: #D97706; white-space: nowrap; }
   .ivs-hol-list { max-height: 340px; }
   .ivs-hol-past td { opacity: 0.45; }
-  .ivs-cellinput.ivs-capa-input { width: 104px; }
+  .ivs-cellinput.ivs-capa-input { width: 120px; /* "1500 (기본)" 안내 글자가 잘리지 않게 */ }
   .ivs-cellinput.ivs-phnote-input { min-width: 220px; }
+  .ivs-ph-acts { white-space: nowrap; }
+  .ivs-ph-split { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 12.5px; display: grid; gap: 4px; }
+  .ivs-ph-split b { font-size: 13px; }
+  .ivs-ph-split small { color: var(--text-faint); font-size: 11.5px; }
+  .ivs-ph-split-n { display: inline-block; min-width: 110px; font-weight: 600; margin-right: 6px; }
   .ivs-modal-xl.ivs-ph-edit { max-width: 1240px; } /* 양산 단계 편집 — CAPA 칸이 늘어 조금 넓게 */
   .ivs-monthly-left { margin: 0 0 12px; padding: 10px 13px; border-radius: 8px; font-size: 12.5px; line-height: 1.6;
     border-left: 3px solid #D97706; background: color-mix(in srgb, #D97706 9%, var(--surface)); }
@@ -5008,6 +5014,7 @@ const html = window.htmReact.html;
 
 // ---------- 아이콘: lucide 아이콘을 인라인 SVG로 내장 (lucide-react 대체) ----------
 const ICON_DEFS = {
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   percent: '<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
   truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
@@ -20218,6 +20225,69 @@ function HolidaySyncModal({ mes, onClose, onSave }) {
     </div>`;
 }
 
+// ---------- 양산 단계 편집 도우미 (기준정보 · 3개월 계획 수립 창 공통) ----------
+// 바꾸고 싶은 기간만 줄 하나로 넣으면, 겹치는 기존 단계는 저장할 때 그 앞뒤로 알아서 잘라요.
+//   예) 양산 1단계 12/14~12/31 에 "12/22~12/24" 줄을 넣으면 → 1단계 12/14~12/21 · 새 줄 12/22~12/24 · 1단계 12/25~12/31
+// 새로 넣었거나 고친 줄(_edit)이 이기고, 그중에서는 아래 줄이 이겨요.
+const PH_COND = ["workType", "capa", "util", "staff"];
+const phStrip = (r) => { const { _edit, _new, _cond, _src, ...p } = r; return p; };
+const phValid = (r) => !!(r && r.name && r.start && r.end && r.start <= r.end);
+function resolvePhaseRows(rows) {
+  const tagged = rows.map((r, i) => ({ ...r, _src: i })).filter(phValid);
+  const order = [...tagged.filter((r) => !r._edit), ...tagged.filter((r) => r._edit)];
+  let out = [], seq = 0;
+  order.forEach((r) => {
+    const next = [];
+    out.forEach((x) => {
+      if (x.end < r.start || x.start > r.end) { next.push(x); return; }
+      if (x.start < r.start) next.push({ ...x, end: addDaysStr(r.start, -1) });
+      if (x.end > r.end) next.push({ ...x, id: `${x.id || "ph"}-s${Date.now().toString(36)}${seq++}`, start: addDaysStr(r.end, 1) });
+    });
+    next.push(r);
+    out = next;
+  });
+  return out.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+// 줄 값 고치기 — 새 줄에 시작일을 넣으면 그 날짜가 속한 단계의 조건(근무형태 · CAPA · 가동률 · 인원)을 그대로 가져와요.
+function phaseRowsUpdate(rows, i, k, v) {
+  return rows.map((r, j) => {
+    if (j !== i) return r;
+    const n = { ...r, [k]: v, _edit: true, ...(PH_COND.includes(k) ? { _cond: true } : {}) };
+    if (k === "start" && v && r._new && !r._cond) {
+      const cover = rows.find((x, jj) => jj !== i && !x._new && phValid(x) && x.start <= v && x.end >= v);
+      if (cover) {
+        PH_COND.forEach((c) => { n[c] = cover[c] ?? (c === "capa" ? "" : n[c]); });
+        if (!r.name || r.name === "새 단계") n.name = `${cover.name} 조정`;
+      }
+    }
+    return n;
+  });
+}
+const phUid = () => `ph-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const phaseNewRow = () => ({ id: phUid(), name: "새 단계", start: "", end: "", workType: "shift3", util: 0.9, staff: 9, capa: "", note: "", _new: true, _edit: true });
+const phaseCopyRow = (r) => ({ ...phStrip(r), id: phUid(), start: "", end: "", _new: true, _edit: true, _cond: true });
+const phaseRangeTxt = (a, b) => `${String(a).slice(2).replace(/-/g, ".")} ~ ${String(b).slice(2).replace(/-/g, ".")}`; // 26.12.22 ~ 26.12.24 (해를 넘는 단계도 헷갈리지 않게)
+// 저장하면 무엇이 어떻게 나뉘는지 — 저장 버튼 누르기 전에 보여줘요.
+function PhaseSplitNote({ rows }) {
+  const res = resolvePhaseRows(rows);
+  const lines = [];
+  rows.forEach((r, i) => {
+    if (!phValid(r)) return;
+    const pcs = res.filter((x) => x._src === i);
+    const same = pcs.length === 1 && pcs[0].start === r.start && pcs[0].end === r.end;
+    if (same) return;
+    lines.push({ k: i, name: r.name, from: phaseRangeTxt(r.start, r.end),
+      to: pcs.length ? pcs.map((x) => phaseRangeTxt(x.start, x.end)).join(" · ") : "없어짐 (다른 줄에 모두 덮여요)" });
+  });
+  if (!lines.length) return null;
+  return html`<div className="ivs-ph-split">
+    <b>저장하면 겹치는 기간을 이렇게 나눠요</b>
+    ${lines.map((l) => html`<div key=${l.k}><span className="ivs-ph-split-n">${l.name}</span>
+      <span className="ivs-mono">${l.from}</span> → <span className="ivs-mono">${l.to}</span></div>`)}
+    <small>새로 넣거나 고친 줄의 값이 그 기간에 우선해요. 맞지 않으면 줄을 고친 뒤 저장하세요.</small>
+  </div>`;
+}
+
 function PlanEditModal({ which, mes, months, onClose, onSave }) {
   const [rows, setRows] = useState(() => {
     if (which === "phases") return (mes.phases || []).map((p) => ({ ...p }));
@@ -20247,14 +20317,16 @@ function PlanEditModal({ which, mes, months, onClose, onSave }) {
 
   const title = { phases: "양산 단계", holidays: "공휴일", nonprod: "비생산 기간",
     worktypes: "근무형태 기준", monthly: "월별 기준", basis: "기준값", crew: "조 편성" }[which];
-  const upd = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const upd = (i, k, v) => setRows(which === "phases" ? phaseRowsUpdate(rows, i, k, v) : rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const copyRow = (i) => setRows([...rows.slice(0, i + 1), phaseCopyRow(rows[i]), ...rows.slice(i + 1)]);
+  const [err, setErr] = useState("");
   const del = (i) => setRows(rows.filter((_, j) => j !== i));
   const addYm = () => {
     const last = rows.length > 0 ? rows[rows.length - 1].ym : monthKey();
     setRows([...rows, { ym: ymShift(last, 1), capa: "", dayHours: "", dayOnlyHours: "", util: "", note: "" }]);
   };
   const add = () => {
-    if (which === "phases") setRows([...rows, { id: `ph-${Date.now()}`, name: "새 단계", start: "", end: "", workType: "shift3", util: 0.9, staff: 9, note: "" }]);
+    if (which === "phases") setRows([...rows, phaseNewRow()]);
     if (which === "holidays") setRows([...rows, { date: "", name: "" }]);
     if (which === "nonprod") setRows([...rows, { id: `np-${Date.now()}`, name: "", type: "pm", start: "", end: "", shift: "both", note: "" }]);
     if (which === "monthly") addYm();
@@ -20289,8 +20361,12 @@ function PlanEditModal({ which, mes, months, onClose, onSave }) {
       });
       onSave({ ...mes, monthly: next }, "월별 기준을 저장했어요.");
     } else {
+      if (which === "phases") {
+        const bad = rows.find((r) => r.name && r.start && r.end && r.start > r.end);
+        if (bad) return setErr(`${bad.name} — 시작일이 종료일보다 늦어요.`);
+      }
       const clean = which === "phases"
-        ? rows.filter((r) => r.name && r.start && r.end).map((r) => ({ ...r,
+        ? resolvePhaseRows(rows).map(phStrip).map((r) => ({ ...r,
             util: Number(r.util) || 0, staff: Number(r.staff) || 0,
             capa: r.capa === "" || r.capa == null || !(Number(r.capa) > 0) ? "" : Number(r.capa) }))
         : which === "holidays" ? rows.filter((r) => r.date && r.name)
@@ -20357,7 +20433,8 @@ function PlanEditModal({ which, mes, months, onClose, onSave }) {
 <td><input className="ivs-cellinput" type="number" value=${Math.round((Number(r.util) || 0) * 100)} onChange=${(e) => upd(i, "util", (Number(e.target.value) || 0) / 100)} /></td>
                     <td><input className="ivs-cellinput" style=${{ width: 56 }} type="number" value=${r.staff} onChange=${(e) => upd(i, "staff", e.target.value)} /></td>
                     <td><input className="ivs-cellinput wide ivs-phnote-input" value=${r.note || ""} onChange=${(e) => upd(i, "note", e.target.value)} /></td>
-                    <td><button className="ivs-icon-btn" onClick=${() => del(i)}><${Icon} name="trash-2" size=${14} /></button></td>
+                    <td className="ivs-ph-acts"><button className="ivs-icon-btn" title="같은 조건으로 줄 복사 (기간만 새로 넣으면 돼요)" onClick=${() => copyRow(i)}><${Icon} name="copy" size=${14} /></button>
+                      <button className="ivs-icon-btn" title="줄 삭제" onClick=${() => del(i)}><${Icon} name="trash-2" size=${14} /></button></td>
                   </tr>`)}</tbody>
                 ` : which === "worktypes" ? html`
                   <thead><tr><th>근무형태</th><th className="ivs-right">일 교대수</th><th className="ivs-right">주 조업일</th>
@@ -20415,6 +20492,12 @@ function PlanEditModal({ which, mes, months, onClose, onSave }) {
               <button className="ivs-btn ivs-btn-sm" style=${{ marginTop: 12 }} onClick=${add}>
                 <${Icon} name="plus" size=${13} /> 줄 추가
               </button>` : null}
+            ${which === "phases" ? html`
+              <p className="ivs-section-hint" style=${{ marginTop: 10 }}>
+                기간 일부만 바꾸려면 “줄 추가”로 그 기간만 넣으세요 — 시작일을 넣으면 그 날의 조건을 가져오고, 겹치는 단계는 저장할 때 앞뒤로 나눠요.
+              </p>
+              <${PhaseSplitNote} rows=${rows} />` : null}
+            ${err ? html`<p className="ivs-move-diff loss" style=${{ marginTop: 10 }}>${err}</p>` : null}
           `}
         </div>
         <div className="ivs-modal-foot">
@@ -20434,13 +20517,14 @@ function PlanWindowModal({ mes, winKeys, onClose, onSave }) {
   const [rows, setRows] = useState(() => (mes.phases || []).map((p) => ({ ...p })));
   const [err, setErr] = useState("");
   const inWin = (r) => !r.start || !r.end || (r.start <= to && r.end >= from);
-  const trial = { ...mes, phases: rows.filter((r) => r.name && r.start && r.end && r.start <= r.end) };
+  const trial = { ...mes, phases: resolvePhaseRows(rows).map(phStrip) };
   const stats = winKeys.map((k) => {
     const ds = monthDateList(k).map((d) => planForDay(trial, d));
     return { key: k, kg: ds.reduce((a, d) => a + d.totalKg, 0), op: ds.filter((d) => !d.isStop).length,
       gaps: ds.filter((d) => !d.phase).map((d) => d.date) };
   });
-  const upd = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const upd = (i, k, v) => setRows(phaseRowsUpdate(rows, i, k, v));
+  const copyRow = (i) => setRows([...rows.slice(0, i + 1), phaseCopyRow(rows[i]), ...rows.slice(i + 1)]);
   const del = (i) => setRows(rows.filter((_, j) => j !== i));
   // 비어 있는 날을 이어진 덩어리로 묶어, 덩어리마다 단계 하나를 만들어요.
   // 조건(근무형태 · 가동률 · 인원)은 그 앞에 끝나는 단계를 이어받아요 — 보통 그대로 이어서 도니까요.
@@ -20463,20 +20547,15 @@ function PlanWindowModal({ mes, winKeys, onClose, onSave }) {
     return out;
   };
   const fillAll = () => setRows(winKeys.reduce((acc, k) => fillMonth(k, acc), rows));
-  const add = () => setRows([...rows, { id: `ph-${Date.now()}`, name: "새 단계", start: from, end: lastOf(winKeys[0]),
-    workType: "shift3", util: 0.9, staff: 9, note: "" }]);
+  // 새 줄은 기간을 비워 둬요 — 기간을 넣기 전에는 아무 단계도 덮지 않게요.
+  const add = () => setRows([...rows, phaseNewRow()]);
   const save = () => {
-    const clean = rows.filter((r) => r.name && r.start && r.end)
-      .map((r) => ({ ...r, util: Number(r.util) || 0, staff: Number(r.staff) || 0,
-            capa: r.capa === "" || r.capa == null || !(Number(r.capa) > 0) ? "" : Number(r.capa) }))
-      .sort((a, b) => (a.start < b.start ? -1 : 1));
-    const bad = clean.find((r) => r.start > r.end);
+    const bad = rows.find((r) => r.name && r.start && r.end && r.start > r.end);
     if (bad) return setErr(`${bad.name} — 시작일이 종료일보다 늦어요.`);
-    for (let i = 1; i < clean.length; i++) {
-      if (clean[i].start <= clean[i - 1].end) {
-        return setErr(`${clean[i - 1].name} (${clean[i - 1].start} ~ ${clean[i - 1].end}) 와 ${clean[i].name} (${clean[i].start} ~ ${clean[i].end}) 기간이 겹쳐요. 하루가 두 단계에 들어가면 계획량이 흔들려요.`);
-      }
-    }
+    // 겹치는 기간은 새로 넣거나 고친 줄이 우선이고, 기존 단계는 그 앞뒤로 잘라요 (하루가 두 단계에 들어가지 않게).
+    const clean = resolvePhaseRows(rows).map(phStrip)
+      .map((r) => ({ ...r, util: Number(r.util) || 0, staff: Number(r.staff) || 0,
+            capa: r.capa === "" || r.capa == null || !(Number(r.capa) > 0) ? "" : Number(r.capa) }));
     onSave({ ...mes, phases: clean }, `${Number(winKeys[0].slice(5))}~${Number(winKeys[2].slice(5))}월 생산계획을 저장했어요.`);
     onClose();
   };
@@ -20523,7 +20602,8 @@ function PlanWindowModal({ mes, winKeys, onClose, onSave }) {
 <td><input className="ivs-cellinput" type="number" value=${Math.round((Number(r.util) || 0) * 100)} onChange=${(e) => upd(i, "util", (Number(e.target.value) || 0) / 100)} /></td>
                 <td><input className="ivs-cellinput" style=${{ width: 56 }} type="number" value=${r.staff} onChange=${(e) => upd(i, "staff", e.target.value)} /></td>
                 <td><input className="ivs-cellinput wide ivs-phnote-input" value=${r.note || ""} onChange=${(e) => upd(i, "note", e.target.value)} /></td>
-                <td><button className="ivs-icon-btn" onClick=${() => del(i)}><${Icon} name="trash-2" size=${14} /></button></td>
+                <td className="ivs-ph-acts"><button className="ivs-icon-btn" title="같은 조건으로 줄 복사 (기간만 새로 넣으면 돼요)" onClick=${() => copyRow(i)}><${Icon} name="copy" size=${14} /></button>
+                  <button className="ivs-icon-btn" title="줄 삭제" onClick=${() => del(i)}><${Icon} name="trash-2" size=${14} /></button></td>
               </tr>` : null))}</tbody>
             </table>
           </div>
@@ -20532,6 +20612,7 @@ function PlanWindowModal({ mes, winKeys, onClose, onSave }) {
             ${stats.some((m) => m.gaps.length > 0) ? html`
               <button className="ivs-btn ivs-btn-sm" onClick=${fillAll}>빈 날 모두 채우기</button>` : null}
           </div>
+          <${PhaseSplitNote} rows=${rows} />
           ${err ? html`<p className="ivs-move-diff loss" style=${{ marginTop: 10 }}>${err}</p>` : null}
         </div>
         <div className="ivs-modal-foot">

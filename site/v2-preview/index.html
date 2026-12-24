@@ -858,6 +858,31 @@
   .ivs-label-meta .v2 > span, .ivs-label-meta .v2 > small { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; line-height: 1.15; }
   .ivs-label-meta .v2 > small { font-weight: 600; color: #3A414C; }
 
+  /* A4 한 장에 2개 — 반 장(210 × 148.5mm)을 라벨 하나로 써요. 왼쪽: 중량 · 정보표, 오른쪽: QR(78mm). 가운데 점선이 자르는 선.
+     화면에서는 실제 크기로 그린 뒤 줄여서만 보여줘요 (글자 맞춤은 실제 크기 기준이라 종이와 똑같아요). */
+  .ivs-label-sheet.a4 { --pv: .66; justify-content: center; gap: 16px; }
+  .ivs-a4-frame { width: calc(210mm * var(--pv)); height: calc(297mm * var(--pv)); overflow: hidden; border: 1px solid #C9CFDA; background: #FFFFFF; flex: none; }
+  .ivs-a4 { position: relative; width: 210mm; height: 297mm; background: #FFFFFF; transform: scale(var(--pv)); transform-origin: 0 0; overflow: hidden; }
+  .ivs-a4-cut { position: absolute; left: 0; right: 0; top: 148.5mm; height: 0; border-top: 0.25mm dashed #8A93A3; }
+  .ivs-a4 .ivs-label { --lw: 210mm; --lh: 148.5mm; border: 0; border-radius: 0; padding: 9mm 11mm;
+    display: grid; grid-template-columns: minmax(0, 1fr) 78mm; grid-template-rows: auto auto minmax(0, 1fr); column-gap: 7mm; row-gap: 0; }
+  .ivs-a4 .ivs-label-top { grid-column: 1 / -1; border-bottom-width: 0.7mm; padding-bottom: 3mm; }
+  .ivs-a4 .ivs-label-cap { font-size: 6mm; margin-bottom: 1mm; }
+  .ivs-a4 .ivs-label-kg { grid-column: 1; font-size: 19mm; line-height: 1.1; padding: 4mm 0 2.5mm; white-space: nowrap; }
+  .ivs-a4 .ivs-label-kg em { font-size: 9mm; margin-left: 2.5mm; }
+  .ivs-a4 .ivs-label-qr { grid-column: 2; grid-row: 2 / 4; }
+  .ivs-a4 .ivs-label-qr svg { height: 78mm; }
+  .ivs-a4 .ivs-label-meta { grid-column: 1; grid-row: 3; align-self: end; grid-template-columns: 25mm minmax(0, 1fr); border-top-width: 0.7mm; }
+  .ivs-a4 .ivs-label-meta > * { padding: 0 0 0 2.5mm; height: 10.6mm; border-bottom: 0.25mm solid #C3CAD6; }
+  .ivs-a4 .ivs-label-meta > :nth-child(odd) { border-left: 0; padding-left: 0; }
+  .ivs-a4 .ivs-label-meta > :nth-child(even) { border-left: 0.25mm solid #C3CAD6; }
+  .ivs-a4 .ivs-label-meta > *:nth-last-child(-n+2) { border-bottom: 0; }
+  .ivs-a4 .ivs-label-meta .k { font-size: 6.2mm; }
+  .ivs-a4 .ivs-label-meta > :nth-child(5), .ivs-a4 .ivs-label-meta > :nth-child(6) { height: 15mm; } /* 거래처 — 이름 · 출고지 두 줄 */
+  .ivs-label-opt { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-dim); }
+  .ivs-label-opt .ivs-seg { margin-bottom: 0; }
+  @media (max-width: 760px) { .ivs-label-sheet.a4 { --pv: .4; } }
+
   @media print {
     body { background: #FFFFFF !important; }
     .ivs-root { padding: 0 !important; background: #FFFFFF !important; min-height: 0 !important; }
@@ -873,6 +898,12 @@
     .ivs-label-sheet { gap: 0 !important; }
     .ivs-label { border: none !important; border-radius: 0 !important; break-inside: avoid; page-break-inside: avoid; }
     .ivs-label + .ivs-label { break-before: page; page-break-before: always; }
+    /* A4 2개 — 쪽 나눔은 라벨이 아니라 A4 묶음마다 */
+    .ivs-label-sheet.a4 { display: block !important; }
+    .ivs-a4-frame { width: 210mm !important; height: 296.8mm !important; border: 0 !important; break-inside: avoid; page-break-inside: avoid; }
+    .ivs-a4-frame + .ivs-a4-frame { break-before: page; page-break-before: always; }
+    .ivs-a4 { transform: none !important; }
+    .ivs-a4 .ivs-label + .ivs-label { break-before: auto; page-break-before: auto; }
   }
 
   /* ---------- QR 라벨 선택 바 ---------- */
@@ -22264,9 +22295,16 @@ function fitLabelText(root) {
     while ((tall() || wide()) && mm > min * 0.7) { mm -= 0.1; set(mm); }
   });
 }
+// 라벨 용지 — 마지막에 고른 것을 이 기기(브라우저)에 기억해요
+const LABEL_PAPER_KEY = "ivs.labelPaper";
+const readLabelPaper = () => { try { return localStorage.getItem(LABEL_PAPER_KEY) === "a4" ? "a4" : "label"; } catch (e) { return "label"; } };
 const shiftLabel = (sh) => (sh === "night" ? "야간" : sh === "day" ? "주간" : "-");
 
 function LabelModal({ lots, runs, manager, onClose }) {
+  const [paper, setPaper] = useState(readLabelPaper);      // "label" = 라벨프린터 100 × 100 · "a4" = A4 한 장에 2개
+  const [copies, setCopies] = useState(1);                 // A4에서 Lot마다 몇 장 — 2면 같은 라벨이 위 · 아래로
+  const a4 = paper === "a4";
+  const pickPaper = (v) => { setPaper(v); try { localStorage.setItem(LABEL_PAPER_KEY, v); } catch (e) {} };
   // 라벨 모달이 열려있는 동안에만 인쇄 규칙을 끼워넣어요 (모달을 닫으면 원래대로 돌아가요).
   //  - 용지를 라벨 크기로 바꾸고
   //  - 화면의 나머지(카드·표·필터)는 인쇄에서 통째로 빼서 라벨만 나가게 해요.
@@ -22274,20 +22312,50 @@ function LabelModal({ lots, runs, manager, onClose }) {
     const st = document.createElement("style");
     st.textContent = [
       "@media print {",
-      `  @page { size: ${LABEL_SIZE.w}mm ${LABEL_SIZE.h}mm; margin: 0; }`,
+      `  @page { size: ${a4 ? "210mm 297mm" : `${LABEL_SIZE.w}mm ${LABEL_SIZE.h}mm`}; margin: 0; }`,
       "  .ivs-root > *:not(.ivs-overlay) { display: none !important; }",
       "  .ivs-overlay { display: block !important; }",
       "}",
     ].join("\n");
     document.head.appendChild(st);
     return () => st.remove();
-  }, []);
+  }, [a4]);
   // 근무조 — 생산 Lot은 그 Lot을 만든 생산실적의 주간/야간, 입고 Lot은 마지막으로 거친 실적의 것을 써요.
   const runById = useMemo(() => new Map((runs || []).map((r) => [r.id, r])), [runs]);
   const sheetRef = useRef(null);
   useLayoutEffect(() => { fitLabelText(sheetRef.current); });
 
   const rows = lots || [];
+  // A4는 같은 내용을 더 큰 글자로 — data-fit = "최대,최소" mm
+  const F = a4 ? { lot: "17,7", v: "6.6,4.2", ven: "6.4,4", loc: "4.8,3.6" } : { lot: "8,5", v: "4.2,3", ven: "3.9,2.8", loc: "3.3,2.6" };
+  const label = (l, key) => {
+    const prod = productionDate(l);
+    const cat = categoryById[l.categoryId];
+    const run = runById.get(l.runId);
+    return html`
+      <div className="ivs-label" key=${key}>
+        <div className="ivs-label-top">
+          <div className="ivs-label-cap">Lot.</div>
+          <div className="ivs-label-lot" data-fit=${F.lot}>${lotNoTagged(l)}</div>
+        </div>
+        <div className="ivs-label-kg">${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}<em>kg</em></div>
+        <div className="ivs-label-qr" dangerouslySetInnerHTML=${{ __html: qrSvg(labelPayload(l, manager, prod)) }} />
+        <div className="ivs-label-meta">
+          <span className="k">품목</span><b className="v" data-fit=${F.v}>${l.code || "-"}</b>
+          <span className="k">품명</span><b className="v" data-fit=${F.v}>${cat ? cat.label : "-"}</b>
+          <span className="k">거래처</span><b className="v v2">
+            <span data-fit=${F.ven}>${l.vendor || "-"}</span>${l.shipLoc ? html`<small data-fit=${F.loc}>${l.shipLoc}</small>` : null}</b>
+          <span className="k">입고일</span><b className="v" data-fit=${F.v}>${l.receivedDate || "-"}</b>
+          <span className="k">생산일</span><b className="v" data-fit=${F.v}>${prod}</b>
+          <span className="k">근무조</span><b className="v" data-fit=${F.v}>${run ? shiftLabel(run.shift) : "-"}</b>
+        </div>
+      </div>`;
+  };
+  // A4 — 두 개씩 묶어 한 장. 홀수면 마지막 장 아래쪽은 비워요.
+  const items = a4 && copies === 2 ? rows.flatMap((l) => [l, l]) : rows;
+  const pages = [];
+  if (a4) for (let i = 0; i < items.length; i += 2) pages.push(items.slice(i, i + 2));
+  const seg = (on, txt, fn) => html`<button type="button" className=${`ivs-seg-btn ${on ? "on" : ""}`} aria-pressed=${on} onClick=${fn}>${txt}</button>`;
   return html`
     <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
       <div className="ivs-modal ivs-modal-lg" onClick=${(e) => e.stopPropagation()}>
@@ -22297,39 +22365,35 @@ function LabelModal({ lots, runs, manager, onClose }) {
         </div>
         <div className="ivs-modal-body">
           <div className="ivs-label-toolbar ivs-print-hide">
+            <div className="ivs-label-opt"><span>용지</span>
+              <div className="ivs-seg" role="group" aria-label="라벨 용지">
+                ${seg(!a4, `라벨 ${LABEL_SIZE.w} × ${LABEL_SIZE.h}`, () => pickPaper("label"))}
+                ${seg(a4, "A4 한 장에 2개", () => pickPaper("a4"))}
+              </div>
+            </div>
+            ${a4 ? html`<div className="ivs-label-opt"><span>Lot마다</span>
+              <div className="ivs-seg" role="group" aria-label="Lot마다 라벨 수">
+                ${seg(copies === 1, "1개", () => setCopies(1))}
+                ${seg(copies === 2, "같은 것 2개", () => setCopies(2))}
+              </div>
+            </div>` : null}
             <button className="ivs-btn ivs-btn-primary" onClick=${() => window.print()}>
-              <${Printer} size=${13} /> 인쇄 (라벨 1장씩)
+              <${Printer} size=${13} /> ${a4 ? `인쇄 (A4 ${pages.length}장)` : "인쇄 (라벨 1장씩)"}
             </button>
             <span className="ivs-section-hint">
-              용지 ${LABEL_SIZE.w} × ${LABEL_SIZE.h} mm · 라벨 1장이 1페이지로 나가요.
-              프린터 설정에서 배율은 "실제 크기(100%)", 여백은 "없음"으로 두세요.
+              ${a4
+                ? "A4 세로 · 가운데 점선을 따라 자르세요. 프린터 설정에서 용지는 A4, 배율은 \"실제 크기(100%)\"로 두세요."
+                : `용지 ${LABEL_SIZE.w} × ${LABEL_SIZE.h} mm · 라벨 1장이 1페이지로 나가요. 프린터 설정에서 배율은 "실제 크기(100%)", 여백은 "없음"으로 두세요.`}
             </span>
           </div>
-          <div className="ivs-label-sheet" ref=${sheetRef}>
-            ${rows.map((l) => {
-              const prod = productionDate(l);
-              const cat = categoryById[l.categoryId];
-              const run = runById.get(l.runId);
-              return html`
-                <div className="ivs-label" key=${l.id}>
-                  <div className="ivs-label-top">
-                    <div className="ivs-label-cap">Lot.</div>
-                    <div className="ivs-label-lot" data-fit="8,5">${lotNoTagged(l)}</div>
-                  </div>
-                  <div className="ivs-label-kg">${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}<em>kg</em></div>
-                  <div className="ivs-label-qr" dangerouslySetInnerHTML=${{ __html: qrSvg(labelPayload(l, manager, prod)) }} />
-                  <div className="ivs-label-meta">
-                    <span className="k">품목</span><b className="v" data-fit="4.2,3">${l.code || "-"}</b>
-                    <span className="k">품명</span><b className="v" data-fit="4.2,3">${cat ? cat.label : "-"}</b>
-                    <span className="k">거래처</span><b className="v v2">
-                      <span data-fit="3.9,2.8">${l.vendor || "-"}</span>${l.shipLoc ? html`<small data-fit="3.3,2.6">${l.shipLoc}</small>` : null}</b>
-                    <span className="k">입고일</span><b className="v" data-fit="4.2,3">${l.receivedDate || "-"}</b>
-                    <span className="k">생산일</span><b className="v" data-fit="4.2,3">${prod}</b>
-                    <span className="k">근무조</span><b className="v" data-fit="4.2,3">${run ? shiftLabel(run.shift) : "-"}</b>
-                  </div>
-                </div>
-              `;
-            })}
+          <div className=${`ivs-label-sheet ${a4 ? "a4" : ""}`} ref=${sheetRef}>
+            ${a4
+              ? pages.map((pg, i) => html`
+                <div className="ivs-a4-frame" key=${`p${i}`}><div className="ivs-a4">
+                  ${pg.map((l, j) => label(l, `${i}-${j}`))}
+                  <i className="ivs-a4-cut" />
+                </div></div>`)
+              : rows.map((l) => label(l, l.id))}
           </div>
         </div>
         <div className="ivs-modal-foot">

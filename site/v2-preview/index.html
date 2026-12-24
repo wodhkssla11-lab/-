@@ -96,6 +96,7 @@
   .ivs-chip.ok { color: var(--good); background: var(--good-soft); border-color: color-mix(in srgb, var(--good) 30%, transparent); }
   .ivs-chip.bad { color: var(--bad); background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
   .ivs-chip.neutral { color: var(--text-dim); background: var(--surface-2); border-color: var(--border); }
+  .ivs-chip.buy { color: var(--buy); background: color-mix(in srgb, var(--buy) 13%, transparent); border-color: color-mix(in srgb, var(--buy) 35%, transparent); }
   .ivs-chip.accent { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
   .ivs-saving { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-dim); }
 
@@ -1317,6 +1318,7 @@
   .ivs-seg-btn.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
   .ivs-scan-common { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
   .ivs-scan-common-head { font-size: 12px; color: var(--text-faint); margin-bottom: 12px; }
+  .ivs-deal-row { display: flex; flex-wrap: wrap; gap: 0 20px; }
   .ivs-check-row { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px;
     font-size: 12.5px; color: var(--text-dim); cursor: pointer; }
   .ivs-scanbox { border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
@@ -2029,7 +2031,7 @@
     --text: #1D2226; --text-dim: #48525C; --text-faint: #646F7A;
     --accent: #2448A8; --accent-soft: rgba(36,72,168,0.08); --accent-ink: #FFFFFF;
     --tag: #A85A27; --tag-ink: #FFFFFF;
-    --good: #1F7A4D; --good-soft: rgba(31,122,77,0.10);
+    --buy: #7A3E9D; --good: #1F7A4D; --good-soft: rgba(31,122,77,0.10);
     --bad: #C2362F; --bad-soft: rgba(194,54,47,0.09);
     --warn: #A86A00; --info: #2448A8;
     --grid: rgba(29,34,38,0.07); --shadow-sm: none; --shadow: 0 10px 30px rgba(29,34,38,0.14); --zebra: transparent;
@@ -2041,7 +2043,7 @@
     --text: #ECEEF0; --text-dim: #B5BDC5; --text-faint: #98A2AC;
     --accent: #86A6FF; --accent-soft: rgba(134,166,255,0.13); --accent-ink: #0E1B40;
     --tag: #D08A55; --tag-ink: #2A1405;
-    --good: #5CC98E; --good-soft: rgba(92,201,142,0.13);
+    --buy: #CFA6EC; --good: #5CC98E; --good-soft: rgba(92,201,142,0.13);
     --bad: #F08079; --bad-soft: rgba(240,128,121,0.13);
     --warn: #E6B450; --info: #86A6FF;
     --grid: rgba(236,238,240,0.06); --shadow-sm: none; --shadow: 0 10px 30px rgba(0,0,0,0.4); --zebra: transparent;
@@ -5390,6 +5392,31 @@ const isTollVendor = (name) => {
   const n = String(name || "").replace(/\s|\(주\)|㈜|주식회사/g, "").toLowerCase();
   return n.includes("새빗켐") || /에코프로(cng|씨엔지)/.test(n);
 };
+// 임가공 구분 — 임가공 / 매입 / - (구분 없음). 둘 중 하나만 돼요.
+//  tolling = 임가공, purchase = 매입, tollingSet = 사람이 직접 고름 (임가공 거래처라도 자동으로 임가공으로 바꾸지 않아요)
+const DEALS = [{ key: "toll", label: "임가공" }, { key: "buy", label: "매입" }, { key: "none", label: "-" }];
+const dealKeyOf = (l) => (l && l.tolling ? "toll" : l && l.purchase ? "buy" : "none");
+const dealLabel = (l) => DEALS.find((d) => d.key === dealKeyOf(l)).label;
+// 저장할 값 — set은 직접 골랐을 때만
+const dealFields = (key, set) => ({ tolling: key === "toll", purchase: key === "buy", ...(set ? { tollingSet: true } : {}) });
+// 만들어진 Lot은 넣은 Lot의 구분을 그대로 물려받아요
+const dealInherit = (src) => ({ tolling: !!(src && src.tolling), ...(src && !src.tolling && src.purchase ? { purchase: true } : {}),
+  ...(src && src.tollingSet ? { tollingSet: true } : {}) });
+// 엑셀 · CSV 칸의 글자 → 구분. 빈칸이면 임가공 거래처만 자동으로 임가공, "-"를 고르면 임가공 거래처라도 구분 없음. 모르는 글자면 null.
+function dealFromText(text, vendor) {
+  const t = String(text || "").trim().toLowerCase().replace(/\s/g, "");
+  if (!t) return dealFields(isTollVendor(vendor) ? "toll" : "none");
+  if (["매입", "매입품", "구매", "구입"].includes(t)) return dealFields("buy", true);
+  if (["임가공품", "톨링품", "tolling"].includes(t) || truthy(t)) return dealFields("toll", true);
+  if (["-", "–", "—", "없음", "일반", "n", "no", "x", "아니오", "아니요", "0", "false"].includes(t)) return dealFields("none", true);
+  return null;
+}
+// 재고현황 · 파일 미리보기의 구분 표시
+const DealChip = ({ lot }) => {
+  const k = dealKeyOf(lot);
+  return k === "none" ? html`<span className="ivs-dim">-</span>`
+    : html`<span className=${`ivs-chip ${k === "toll" ? "accent" : "buy"} ivs-nw`}>${dealLabel(lot)}</span>`;
+};
 // 엑셀 장부 "비고2" — Lot 번호의 (P)는 열분해(Pyrolysis)를 거친 품목 코드라, 열처리 후 Lot이라고 적어요.
 // ("비고"는 새 로트 추가 · 로트 수정에서 적은 글이 그대로 나가요.)
 const lotRemark = (l) => (/\(P\)/i.test(String((l && l.lotNo) || "")) ? "열처리 후" : "");
@@ -5560,7 +5587,7 @@ function seedData() {
         vendor: parents[0] ? parents[0].vendor : VENDORS[3].name,
         shipLoc: parents[0] ? parents[0].shipLoc : VENDORS[3].loc,
         lotNo: o[5], receivedDate: date, stage: o[6], qtyKg: o[7], storageId: seedStorageOf(o[3], 0),
-        waterKg: null, excludeKg: null, tolling: !!(parents[0] && parents[0].tolling), carriedOver: false,
+        waterKg: null, excludeKg: null, ...dealInherit(parents[0]), carriedOver: false,
         lastMove: date, origin: "production", runId: `run-seed-${run.id}`, process: run.process,
         parentLotIds: parents.map((p) => p.id), parentLotNos: parents.map((p) => p.lotNo),
       };
@@ -5597,9 +5624,9 @@ function agedSeedLots() {
   });
   const made = (age, process) => ({ origin: "production", lastMove: dayOffset(-age), process });
   return [
-    mk("a1", "PK0001", "전기차팩", "ev_pack", 1, "P260529-0007", 130, "raw_in", 4200),                          // 원재료 · 유의
+    mk("a1", "PK0001", "전기차팩", "ev_pack", 1, "P260529-0007", 130, "raw_in", 4200, { purchase: true }),                          // 원재료 · 유의
     mk("a2", "ES0001", "ESS(울산)", "ess", 0, "E260209-0012", 240, "discharge", 18500, { lastMove: dayOffset(-150) }), // 원재료 · 장기
-    mk("a3", "MD0001", "모듈스크랩(천안)", "ev_module", 0, "M250823-0031", 410, "raw_in", 9600, { carriedOver: true }), // 원재료 · 악성
+    mk("a3", "MD0001", "모듈스크랩(천안)", "ev_module", 0, "M250823-0031", 410, "raw_in", 9600, { carriedOver: true, purchase: true }), // 원재료 · 악성
     mk("a4", "HVC0001", "전기차 셀", "hv_cell", 4, "CELL-260724-1", 75, "crush_wait", 3100, made(75, "disassemble")),  // 반제품 · 유의
     mk("a5", "DRCC0001", "혼합 Cu-chip", "mixed_cu_chip", 5, "DRCC0001-260619-1", 110, "usable", 860, made(110, "crush")), // 제품 · 장기
     mk("a6", "CD0001", "응축액", "condensate", 3, "CD0001-260828-1", 40, "usable", 1250, made(40, "calcine")),        // 폐유기용제 · 장기
@@ -6392,7 +6419,7 @@ function makeReinputLot(src, { id, lotNo, qtyKg, stage, date, runId, process, st
   return {
     id, code: src.code, name: src.name, categoryId: src.categoryId, vendor: src.vendor || "", shipLoc: src.shipLoc || "",
     lotNo, srcLot: src.srcLot || "", receivedDate: date, stage, qtyKg, storageId: storageId || src.storageId || "",
-    waterKg: null, excludeKg: null, tolling: !!src.tolling, carriedOver: false, lastMove: date,
+    waterKg: null, excludeKg: null, ...dealInherit(src), carriedOver: false, lastMove: date,
     origin: "production", runId, process, reinputOf: src.id,
     parentLotIds: [src.id], parentLotNos: [src.lotNo],
   };
@@ -6923,7 +6950,8 @@ function normalizeLots(raw) {
     }
     // 임가공 거래처(새빗켐 · 에코프로 CnG) Lot은 임가공으로 — 입고 Lot도, 그걸로 만든 생산 Lot도.
     // Lot 수정에서 임가공 체크를 직접 바꾼 Lot(tollingSet)은 그 선택을 그대로 둬요.
-    if (!x.tolling && !x.tollingSet && isTollVendor(x.vendor)) x = { ...x, tolling: true };
+    // 매입으로 적은 Lot도 그대로 둬요.
+    if (!x.tolling && !x.purchase && !x.tollingSet && isTollVendor(x.vendor)) x = { ...x, tolling: true };
     // 지운 중복 품목으로 적힌 Lot → 남는 품목으로 (품목코드도 그 품목 것으로)
     const to = CAT_ALIAS[x.categoryId] && categoryById[CAT_ALIAS[x.categoryId]];
     if (to) {
@@ -8986,13 +9014,16 @@ function xbSheetXml(sh) {
     ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
   const filter = sh.autoFilter ? `<autoFilter ref="${sh.autoFilter}"/>` : "";
   // 가로 · 폭 맞춤 인쇄 (넓은 표) — 세로는 이어서 여러 장
+  // 고르기 목록(드롭다운) — sh.lists = [{ ref: "N2:N2000", values: ["임가공", "매입", "-"], title, hint }]
+  const lists = sh.lists && sh.lists.length
+    ? `<dataValidations count="${sh.lists.length}">${sh.lists.map((d) => `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="${xmlEsc(d.title)}" error="${xmlEsc(`목록에서 골라주세요: ${d.values.join(" · ")}`)}" promptTitle="${xmlEsc(d.title)}" prompt="${xmlEsc(d.hint || "")}" sqref="${d.ref}"><formula1>${xmlEsc(`"${d.values.join(",")}"`)}</formula1></dataValidation>`).join("")}</dataValidations>` : "";
   const fit = sh.landscapeFit;
   const page = fit ? `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>` : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
     (fit || th ? `<sheetPr>${th ? `<tabColor rgb="${th.tab}"/>` : ""}${fit ? `<pageSetUpPr fitToPage="1"/>` : ""}</sheetPr>` : "") +
     `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
-    `${cols}<sheetData>${body}</sheetData>${filter}${merges}${page}</worksheet>`;
+    `${cols}<sheetData>${body}</sheetData>${filter}${merges}${lists}${page}</worksheet>`;
 }
 // 재고현황 장부의 "집계" 시트 — 8가지 기준으로 Lot 수 · 수량 · 총 중량 · 비중을 묶어요.
 // 숫자는 전부 장부 시트를 가리키는 수식(COUNTIF · SUMIF)이라, 엑셀에서 장부 줄을 고치면 집계도 따라 바뀌어요.
@@ -9037,7 +9068,7 @@ function receiptHistorySheet(allLots) {
       return [
         l.receivedDate || "", weekLabel(l.receivedDate), lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "",
         l.vendor || "", l.shipLoc || "", lotTagOf(l), l.lotNo, Number(l.qtyKg) || 0, l.waterKg ?? "", l.excludeKg ?? "", lotNetKg(l),
-        l.tolling ? "임가공" : "",
+        dealLabel(l),
         used ? "투입 완료" : l.stage === "shipped" ? "출하" : "재고 중",
         used ? "-" : getStage(l.stage).label,
         used ? (l.closedDate || l.lastMove || "") : "",
@@ -9063,7 +9094,7 @@ function receiptSummarySheet(rcpt, today) {
       g.block("카테고리별", "카테고리", "카테고리", g.exact("카테고리")),
       g.block("품목명별", "품목명", "품목명", g.exact("품목명")),
       g.block("상태별 (지금 어디에)", "상태", "상태", g.exact("상태", ["재고 중", "투입 완료", "출하"])),
-      g.block("임가공 구분별", "임가공 여부", "임가공 구분", g.tolling()),
+      g.block("임가공 구분별", "임가공 구분", "임가공 구분", g.tolling()),
     ],
   });
 }
@@ -9079,7 +9110,7 @@ function stockSummarySheet(headers, rows, today) {
       g.block("구분별", "구분", "구분", g.exact("구분", LOT_CLASSES.map((c) => c.label))),
       g.block("현재 공정별", "현재공정", "현재공정", g.exact("현재공정", STAGES.map((st) => st.label))),
       g.block("재고상태별", "재고상태", "재고상태", g.exact("재고상태", STOCK_STATUS.map((st) => st.label), "- (출하 · 투입 끝난 Lot)")),
-      g.block("임가공 구분별", "임가공 여부", "임가공 구분", g.tolling()),
+      g.block("임가공 구분별", "임가공 구분", "임가공 구분", g.tolling()),
       g.block("입고월별", "입고월", "입고일", g.months()),
       g.block("카테고리별", "카테고리", "카테고리", g.exact("카테고리")),
       g.block("거래처별", "거래처", "거래처", g.exact("거래처")),
@@ -9131,10 +9162,7 @@ function summarySheet({ name, src, theme, headers, rows, title, note, qtyH, netH
   const months = () => Array.from(new Set(rows.map((r) => String(r[col(dateH)] || "").slice(0, 7)))).sort()
     .map((mth) => ({ label: mth ? `${mth.slice(0, 4)}년 ${Number(mth.slice(5))}월` : "(입고일 없음)",
       crit: mth ? `"${mth}*"` : '""', match: (r) => String(r[col(dateH)] || "").slice(0, 7) === mth }));
-  const tolling = () => [
-    { label: "임가공", crit: '"임가공"', match: (r) => r[col("임가공 구분")] === "임가공" },
-    { label: "일반 (임가공 아님)", crit: '"<>임가공"', match: (r) => r[col("임가공 구분")] !== "임가공" },
-  ];
+  const tolling = () => DEALS.map((d) => ({ label: d.key === "none" ? "- (구분 없음)" : d.label, crit: q(d.label), match: (r) => r[col("임가공 구분")] === d.label }));
   const blocks = defs({ block, exact, months, tolling });
   // 표마다 합계 줄
   blocks.forEach((bk) => {
@@ -10738,7 +10766,7 @@ const newLotForm = () => {
     vendor: "", shipLoc: "",
     lotNo: joinLotParts(["", "", inLotCode(CATEGORIES[0].id)], ""), srcLot: "",
     receivedDate: localDateStr(),
-    stage: "raw_in", storageId: "", qtyKg: "", waterKg: "", excludeKg: "", tolling: false, carriedOver: false, note: "",
+    stage: "raw_in", storageId: "", qtyKg: "", waterKg: "", excludeKg: "", tolling: false, purchase: false, carriedOver: false, note: "",
   };
 };
 
@@ -10758,7 +10786,7 @@ function InventorySystem() {
 
   const [filters, setFilters] = useState({
     search: "", dateFrom: "", dateTo: "", year: "all",
-    tollingOnly: false, stage: "all", category: "all", cls: "all", status: "all", vendor: "all",
+    deal: "all", stage: "all", category: "all", cls: "all", status: "all", vendor: "all",
   });
   const [usage, setUsage] = useState(() => (LIVE_DATA && LIVE_DATA.usage) || {});
   const [downEq, setDownEq] = useState(null); // 가동율 화면에서 눌러 들어온 설비 — 비가동 현황이 이 설비만 봐요
@@ -11256,7 +11284,7 @@ function InventorySystem() {
         id: `lot-${Date.now()}-${created.length}-${Math.random().toString(36).slice(2, 6)}`,
         code, name, categoryId, vendor: v2 != null ? v2 : vendor, shipLoc: s2 != null ? s2 : shipLoc,
         lotNo, ...(lotTag ? { lotTag } : {}), srcLot: srcLot || "", receivedDate: date, stage, qtyKg, storageId: storageId || "",
-        waterKg: null, excludeKg: null, tolling: !!base.tolling, ...(base.tollingSet ? { tollingSet: true } : {}), carriedOver: false,
+        waterKg: null, excludeKg: null, ...dealInherit(base), carriedOver: false,
         lastMove: date,
         origin: "production", // 밖에서 사온 게 아니라 우리 공정에서 나온 Lot
         runId, process: proc.key,
@@ -11582,7 +11610,7 @@ function InventorySystem() {
         code: outCat ? (outCat.code || k.code) : k.code, name: outCat ? autoItemName(outCat.id) : k.label, categoryId: catId,
         vendor: mixed ? MIXED_VENDOR : vendor, shipLoc: mixed ? MIXED_VENDOR : shipLoc,
         lotNo, ...(tagN ? { lotTag: tagN } : {}), srcLot: "", receivedDate: outDate, stage: proc.to, qtyKg: qty,
-        storageId: o.storageId || "", waterKg: null, excludeKg: null, tolling: !!base.tolling, carriedOver: false,
+        storageId: o.storageId || "", waterKg: null, excludeKg: null, ...dealInherit(base), carriedOver: false,
         lastMove: outDate, origin: "production", runId, process: proc.key, kind: k.key,
         ...(String(o.note || "").trim() ? { note: String(o.note).trim() } : {}),
         prodShift: o.shift || ed.shift || run.shift || "day",
@@ -11810,7 +11838,7 @@ function InventorySystem() {
       if (filters.dateFrom && l.receivedDate < filters.dateFrom) return false;
       if (filters.dateTo && l.receivedDate > filters.dateTo) return false;
       if (filters.year !== "all" && l.receivedDate?.slice(0, 4) !== filters.year) return false;
-      if (filters.tollingOnly && !l.tolling) return false;
+      if (filters.deal !== "all" && dealKeyOf(l) !== filters.deal) return false;
       if (filters.stage !== "all" && l.stage !== filters.stage) return false;
       if (filters.category !== "all" && l.categoryId !== filters.category) return false;
       if (filters.cls !== "all" && lotClassKeyOf(l) !== filters.cls) return false;
@@ -11851,7 +11879,7 @@ function InventorySystem() {
   useEffect(() => { setPage(1); }, [filters, sort, pageSize]);
 
   const resetFilters = () =>
-    setFilters({ search: "", dateFrom: "", dateTo: "", year: "all", tollingOnly: false, stage: "all", category: "all", cls: "all", status: "all", vendor: "all" });
+    setFilters({ search: "", dateFrom: "", dateTo: "", year: "all", deal: "all", stage: "all", category: "all", cls: "all", status: "all", vendor: "all" });
 
   const toggleSort = (key) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
@@ -11962,7 +11990,7 @@ function InventorySystem() {
         st ? st.status.label : "", st ? st.age : "", st ? st.idle : "",
         l.receivedDate, shipDateOf(l) || "", l.lastMove ?? "", l.storageId && locationById[l.storageId] ? locationById[l.storageId].code : "", storageName(l.storageId),
         l.waterKg ?? "", l.excludeKg ?? "",
-        l.carriedOver ? "Y" : "", l.tolling ? "임가공" : "",
+        l.carriedOver ? "Y" : "", dealLabel(l),
         l.note || "", lotRemark(l),
       ];
     });
@@ -12338,11 +12366,11 @@ function InventorySystem() {
               <option value="all">연도 전체</option>
               ${years.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
             </select>
-            <label className="ivs-checkbox-label">
-              <input type="checkbox" checked=${filters.tollingOnly}
-                onChange=${(e) => setFilters((f) => ({ ...f, tollingOnly: e.target.checked }))} />
-              임가공만 보기
-            </label>
+            <select className="ivs-select" value=${filters.deal} title="임가공 구분으로 보기"
+              onChange=${(e) => setFilters((f) => ({ ...f, deal: e.target.value }))}>
+              <option value="all">전체 임가공 구분</option>
+              ${DEALS.map((d) => html`<option key=${d.key} value=${d.key}>${d.key === "none" ? "- (구분 없음)" : d.label}</option>`)}
+            </select>
             <select className="ivs-select" value=${filters.stage}
               onChange=${(e) => setFilters((f) => ({ ...f, stage: e.target.value }))}>
               <option value="all">전체 단계</option>
@@ -12494,7 +12522,7 @@ function InventorySystem() {
                     <td className="ivs-mono">${shipDateOf(l) || html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-dim ivs-hide-sm">${l.lastMove ?? "-"}</td>
                     <td className="ivs-hide-sm ivs-storage">${l.storageId ? html`<span className="ivs-storage-code" title=${storageName(l.storageId)}>${storageCode(l.storageId)}</span>` : html`<span className="ivs-dim">-</span>`}</td>
-                    <td className="ivs-hide-sm ivs-center">${l.tolling ? html`<span className="ivs-chip accent ivs-nw">임가공</span>` : html`<span className="ivs-dim">-</span>`}</td>
+                    <td className="ivs-hide-sm ivs-center"><${DealChip} lot=${l} /></td>
                     <td className="ivs-hide-sm">${l.note ? html`<span className="ivs-lot-note" title=${l.note}>${l.note}</span>` : html`<span className="ivs-dim">-</span>`}</td>
                     <td className="ivs-row-menu-cell">
                       ${canEdit ? html`
@@ -13277,7 +13305,7 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
       return { ...prev, vendor: vendor.name, shipLoc: autoLoc ? (vendor.loc || "") : prev.shipLoc,
         lotNo: relot(prev, { ...prev, vendor: vendor.name }),
         // 새 Lot — 임가공 거래처를 고르면 임가공에 미리 체크해요 (직접 바꿨으면 그대로)
-        ...(auto && !prev.tollingSet ? { tolling: isTollVendor(vendor.name) } : {}) };
+        ...(auto && !prev.tollingSet ? dealFields(isTollVendor(vendor.name) ? "toll" : "none") : {}) };
     });
   };
   // 변화값을 적으면 입고 Lot 번호의 가운데 자리가 따라 바뀌어요 (SE-HVCS- → SE-BASF-HVCS-).
@@ -13371,7 +13399,8 @@ function LotFormModal({ mode, initial, master, onCancel, onSave, onOpenMaster })
             <//>
           </div>
           <div className="ivs-form-checks">
-            <label className="ivs-checkbox-label"><input type="checkbox" checked=${!!v.tolling} onChange=${(e) => { const on = e.target.checked; setV((p) => ({ ...p, tolling: on, tollingSet: true })); }} /> 임가공</label>
+            <label className="ivs-checkbox-label"><input type="checkbox" checked=${!!v.tolling} onChange=${(e) => { const on = e.target.checked; setV((p) => ({ ...p, ...dealFields(on ? "toll" : "none", true) })); }} /> 임가공</label>
+            <label className="ivs-checkbox-label"><input type="checkbox" checked=${dealKeyOf(v) === "buy"} onChange=${(e) => { const on = e.target.checked; setV((p) => ({ ...p, ...dealFields(on ? "buy" : "none", true) })); }} /> 매입</label>
             <label className="ivs-checkbox-label"><input type="checkbox" checked=${v.carriedOver} onChange=${set("carriedOver")} /> 이월</label>
           </div>
         </div>
@@ -13719,6 +13748,10 @@ function buildImportRows(table, existingLots, master) {
     const store = matchStorage(storeRaw);
     if (!store.ok) errs.push(`알 수 없는 보관장소 "${storeRaw}" (기준정보에 등록된 구역 번호나 이름으로)`);
 
+    const dealRaw = pick(r, "tolling");
+    const deal = dealFromText(dealRaw, vendor);
+    if (!deal) errs.push(`알 수 없는 임가공 구분 "${dealRaw}" (임가공 · 매입 · - 중 하나로)`);
+
     const numOrNull = (t) => {
       const v = t.replace(/,/g, "").trim();
       if (!v) return null;
@@ -13743,7 +13776,7 @@ function buildImportRows(table, existingLots, master) {
         qtyKg: Number.isFinite(qtyKg) ? qtyKg : 0,
         waterKg: numOrNull(pick(r, "waterKg")),
         excludeKg: numOrNull(pick(r, "excludeKg")),
-        tolling: truthy(pick(r, "tolling")),
+        ...(deal || dealFields("none")),
         carriedOver: truthy(pick(r, "carriedOver")),
         note: String(pick(r, "note") || "").trim(),
         storageId: store.id,
@@ -13818,7 +13851,7 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
     stage: "calcine_needed", // 열분해 대기로 잡는 경우가 가장 많아서 기본값으로 뒀어요
     receivedDate: today,
     qtyKg: "",
-    tolling: false,
+    ...dealFields(isTollVendor(vendors[0]?.name) ? "toll" : "none"),
   }));
   const [rows, setRows] = useState([]);
   const [buf, setBuf] = useState("");
@@ -13892,7 +13925,7 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
       vendor: common.vendor, shipLoc: common.shipLoc,
       lotNo: r.lotNo, receivedDate: r.receivedDate, stage: common.stage,
       qtyKg: r.kg, waterKg: null, excludeKg: null,
-      tolling: common.tolling, carriedOver: false,
+      ...dealInherit(common), carriedOver: false,
     })));
   };
 
@@ -13924,7 +13957,7 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
               <${Field} label="거래처">
                 <select value=${common.vendor} onChange=${(e) => {
                   const v = vendors.find((x) => x.name === e.target.value);
-                  setCommon({ ...common, vendor: e.target.value, shipLoc: v ? v.loc : common.shipLoc, tolling: isTollVendor(e.target.value) || (common.tolling && !isTollVendor(common.vendor)) });
+                  setCommon({ ...common, vendor: e.target.value, shipLoc: v ? v.loc : common.shipLoc, ...(common.tollingSet ? {} : dealFields(isTollVendor(e.target.value) ? "toll" : "none")) });
                 }}>
                   <option value="">(선택 안 함)</option>
                   ${vendors.map((v) => html`<option key=${v.name} value=${v.name}>${v.name}</option>`)}
@@ -13945,10 +13978,16 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
                 <input type="number" value=${common.qtyKg} onChange=${(e) => setCommon({ ...common, qtyKg: e.target.value })} />
               <//>
             </div>
-            <label className="ivs-check-row">
-              <input type="checkbox" checked=${common.tolling} onChange=${(e) => setCommon({ ...common, tolling: e.target.checked })} />
-              <span>임가공으로 등록</span>
-            </label>
+            <div className="ivs-deal-row">
+              <label className="ivs-check-row">
+                <input type="checkbox" checked=${common.tolling} onChange=${(e) => setCommon({ ...common, ...dealFields(e.target.checked ? "toll" : "none", true) })} />
+                <span>임가공으로 등록</span>
+              </label>
+              <label className="ivs-check-row">
+                <input type="checkbox" checked=${dealKeyOf(common) === "buy"} onChange=${(e) => setCommon({ ...common, ...dealFields(e.target.checked ? "buy" : "none", true) })} />
+                <span>매입으로 등록</span>
+              </label>
+            </div>
           </div>
 
           ${mode === "scan" ? html`
@@ -14077,14 +14116,17 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
     const st = STAGES[0].label, d = localDateStr();
     // 예시 — 톤백 두 개로 나눠 받은 Lot(#1 · #2)과 나누지 않은 Lot
     const ex = [
-      [cat.code, cat.label, cat.label, vName, vLoc, "#1", "SB-E2609-01-07", d, st, loc, 900, "", "", "", "", "예시 — 한 Lot을 톤백 2개로 받음 (#1)"],
-      [cat.code, cat.label, cat.label, vName, vLoc, "#2", "SB-E2609-01-07", d, st, loc, 850, "", "", "", "", "예시 — 같은 Lot 번호의 두 번째 톤백 (#2)"],
-      [cat.code, cat.label, cat.label, vName, vLoc, "", "SB-E2609-01-08", d, st, loc, 1200, 30, "", "", "", "예시 — 나누지 않은 Lot은 Lot 분류를 비워요"],
+      [cat.code, cat.label, cat.label, vName, vLoc, "#1", "SB-E2609-01-07", d, st, loc, 900, "", "", "매입", "", "예시 — 한 Lot을 톤백 2개로 받음 (#1)"],
+      [cat.code, cat.label, cat.label, vName, vLoc, "#2", "SB-E2609-01-07", d, st, loc, 850, "", "", "매입", "", "예시 — 같은 Lot 번호의 두 번째 톤백 (#2)"],
+      [cat.code, cat.label, cat.label, vName, vLoc, "", "SB-E2609-01-08", d, st, loc, 1200, 30, "", "-", "", "예시 — 나누지 않은 Lot은 Lot 분류를 비워요"],
     ];
     const widths = [11, 16, 14, 20, 12, 9, 18, 12, 14, 10, 11, 12, 13, 11, 7, 40];
     const form = { name: "업로드 양식", theme: "stock",
       rows: [IMPORT_HEADERS.map((h) => ({ v: h, s: IMPORT_REQUIRED.includes(h) ? "hdrNavy" : "hdr" })), ...ex],
-      widths, freezeRow: 1 };
+      widths, freezeRow: 1,
+      // 임가공 구분 칸은 누르면 목록에서 골라요
+      lists: [{ ref: `${colLetter(IMPORT_HEADERS.indexOf("임가공 구분"))}2:${colLetter(IMPORT_HEADERS.indexOf("임가공 구분"))}2000`, values: DEALS.map((x) => x.label),
+        title: "임가공 구분", hint: "임가공 · 매입 · - 중에서 고르세요. 비워두면 - 예요 (새빗켐 · 에코프로 CnG는 임가공)." }] };
     const H = (v) => ({ v, s: "hdr" }), T = (v) => ({ v, s: "secTitle" });
     const how = [
       ["품목코드", "필수*", "기준정보의 품목코드 (아래 카테고리 목록). 카테고리를 적으면 비워도 돼요", cat.code],
@@ -14100,7 +14142,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
       ["중량(Kg)", "필수", "숫자만 (1,200처럼 쉼표 있어도 돼요)", 1200],
       ["물중량(Kg)", "", "숫자. 없으면 비워요", ""],
       ["제외중량(Kg)", "", "숫자. 없으면 비워요", ""],
-      ["임가공 구분", "", "임가공이면 \"임가공\" 또는 Y", ""],
+      ["임가공 구분", "", "칸을 누르면 나오는 목록에서 임가공 · 매입 · - 중 하나를 골라요. 비워두면 - 로 들어가요. 거래처가 새빗켐 · 에코프로 CnG면 비워도 임가공이 되고, 임가공이 아니면 - 를 골라요", "매입"],
       ["이월", "", "지난해에서 넘어온 재고면 Y", ""],
       ["비고", "", "자유롭게", ""],
     ];
@@ -14141,7 +14183,8 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
             <span className="ivs-section-hint">
               엑셀(.xlsx) · CSV · QR 라벨기로 찍은 텍스트 파일을 받아요.
               보관장소 칸에는 구역 번호(예: 7-1)나 장소 이름을 적으세요 — 기준정보의 보관장소와 이어져요.${" "}
-              <b>Lot 분류</b>(#1 · #2)는 한 Lot을 톤백 여러 개로 나눠 받을 때만 적어요 — 양식의 “작성 방법” 시트에 적는 법과 목록이 있어요.
+              <b>Lot 분류</b>(#1 · #2)는 한 Lot을 톤백 여러 개로 나눠 받을 때만 적어요 — 양식의 “작성 방법” 시트에 적는 법과 목록이 있어요.${" "}
+              <b>임가공 구분</b>은 양식에서 칸을 누르면 임가공 · 매입 · - 중에 고를 수 있어요.
               ${fileName ? html` 지금 파일: <b>${fileName}</b>` : null}
             </span>
           </div>
@@ -14162,7 +14205,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
                 <thead>
                   <tr>
                     <th>줄</th><th className="ivs-import-st">상태</th><th>Lot 분류</th><th>Lot 번호</th><th>품목</th><th>거래처</th>
-                    <th>입고일</th><th>현재공정</th><th>보관장소</th><th className="ivs-right">중량(Kg)</th>
+                    <th>입고일</th><th>현재공정</th><th>보관장소</th><th className="ivs-center">임가공 구분</th><th className="ivs-right">중량(Kg)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -14183,6 +14226,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
                       <td className="ivs-mono">${r.lot.receivedDate}</td>
                       <td>${getStage(r.lot.stage).label}</td>
                       <td title=${storageName(r.lot.storageId)}>${r.lot.storageId ? storageCode(r.lot.storageId) : html`<span className="ivs-dim">-</span>`}</td>
+                      <td className="ivs-center"><${DealChip} lot=${r.lot} /></td>
                       <td className="ivs-mono ivs-right">${r.lot.qtyKg ? r.lot.qtyKg.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) : "-"}</td>
                     </tr>
                   `)}
@@ -21320,7 +21364,7 @@ function TollingTab({ lots }) {
     <div className="ivs-tolling">
       <p className="ivs-prod-desc">
         "재고현황"에서 임가공으로 체크한 Lot(거래처가 새빗켐 · 에코프로 CnG인 Lot은 자동, 그걸로 만든 생산 Lot 포함)만 모아 출고지 · 품목 · 주차별로 집계합니다.
-        개별 로트를 편집하려면 재고현황 탭에서 "임가공만 보기"를 켜세요.
+        개별 로트를 편집하려면 재고현황 탭의 "전체 임가공 구분"에서 "임가공"을 고르세요.
       </p>
 
       <div className="ivs-kpis cols-3">
@@ -21709,7 +21753,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
       categoryById[lot.categoryId]?.label || "", lot.vendor, lot.shipLoc, lotTagOf(lot), lot.lotNo,
       lot.receivedDate, weekLabel(lot.receivedDate), state.qtyKg,
       lot.waterKg ?? "", lot.excludeKg ?? "", state.lastMove ?? "",
-      lot.tolling ? "임가공" : "", lot.carriedOver ? "Y" : "",
+      dealLabel(lot), lot.carriedOver ? "Y" : "",
     ]);
     const total = ["합계", "", "", "", "", "", "", "", `${rows.length}건`, "", "", ledgerTotalKg, "", "", "", "", ""];
     const widths = [12, 13, 11, 20, 14, 20, 11, 9, 18, 12, 18, 15, 13, 14, 15, 9, 7];

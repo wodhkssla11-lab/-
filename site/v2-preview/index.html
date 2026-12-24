@@ -1465,8 +1465,12 @@
   .ivs-ut { --ut-oee: #A855F7; }
   .ivs-root[data-theme="light"] .ivs-ut { --ut-oee: #7C3AED; }
   /* 시간가동율이 100%인 날은 OEE ≈ 성능이라 두 선이 겹쳐요 — OEE는 점선 · 작은 점으로 위에 그려 둘 다 보이게 */
-  .ivs-ut-line.oee { stroke: var(--ut-oee) !important; stroke-dasharray: 6 4; }
-  .ivs-ut-dot.oee { background: var(--ut-oee); width: 5px; height: 5px; margin: 0 0 -2.5px -2.5px; z-index: 4; box-shadow: none; }
+  .ivs-ut-line.oee { stroke: var(--ut-oee) !important; stroke-width: 2.2 !important; }
+  .ivs-ut-dot.oee { background: var(--ut-oee); }
+  /* 성능가동율 — 선 대신 그날 칸에 짧은 가로 눈금 (선이 두 개면 복잡해서) */
+  .ivs-ut-perf { position: absolute; left: 50%; width: 80%; max-width: 30px; height: 0; border-top: 3px solid #4C8DFF; transform: translate(-50%, 1.5px);
+    border-radius: 2px; z-index: 2; box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 70%, transparent); }
+  .ivs-ut-lg-perf { display: inline-block; width: 14px; height: 0; border-top: 3px solid #4C8DFF; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
   .ivs-ut-dot.nil { opacity: .55; }
   .ivs-ut-yaxis { position: relative; align-self: stretch; }
   .ivs-ut-yaxis em, .ivs-ut-tlab em { position: absolute; right: 0; transform: translateY(50%); font-style: normal; font-size: 11.5px; color: var(--text-faint);
@@ -1480,7 +1484,7 @@
   .ivs-ut-v.oee, .ivs-ut-vrow.utilAll .ivs-dach-rh { color: var(--ut-oee) !important; font-weight: 600; }
   .ivs-ut-lg-line { display: inline-block; width: 16px; height: 0; border-top: 2px solid #4C8DFF; margin-right: 5px; vertical-align: middle; position: relative; }
   .ivs-ut-lg-line::after { content: ""; position: absolute; left: 5px; top: -4.5px; width: 7px; height: 7px; border-radius: 50%; background: #4C8DFF; }
-  .ivs-ut-lg-line.oee { border-top: 2px dashed var(--ut-oee); } .ivs-ut-lg-line.oee::after { background: var(--ut-oee); width: 5px; height: 5px; left: 6px; top: -3.5px; }
+  .ivs-ut-lg-line.oee { border-top-color: var(--ut-oee); } .ivs-ut-lg-line.oee::after { background: var(--ut-oee); }
   .ivs-trend-grid { stroke: var(--border); stroke-width: .5; vector-effect: non-scaling-stroke; }
   .ivs-trend-target { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
   .ivs-trend-line { fill: none; stroke: #4C8DFF; stroke-width: 1.6; vector-effect: non-scaling-stroke;
@@ -14816,7 +14820,7 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
         <div className="ivs-card">
           <div className="ivs-card-head-row">
             <h2 className="ivs-section-title">${p.gran === "day" ? "이 날의 가동" : "일자별 가동율 추이"}</h2>
-            <span className="ivs-section-hint">막대 = 시간가동율 · 선 = 성능가동율(파랑 실선) · 종합효율(보라 점선)</span>
+            <span className="ivs-section-hint">막대 = 시간가동율 · 선 = 종합효율(OEE) · 가로 눈금 = 성능가동율</span>
           </div>
           ${opDays.length === 0
             ? html`<${UtilNoPlan} from=${p.from} to=${toEff} mes=${mes} dtCount=${tot.dtCount} />`
@@ -14949,7 +14953,7 @@ function UtilTrend({ rows, target }) {
   const yy = (v) => 200 - pct(v) * 2;
   // 선은 끊기지 않게 — 그날 값을 계산할 수 없으면(가동시간 0 등) 0에 찍어요. 표의 숫자는 그대로 "–".
   const lineOf = (k) => rows.map((r, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${yy(r[k] == null ? 0 : r[k]).toFixed(1)}`).join(" ");
-  const path = lineOf("utilPerf"), pathAll = lineOf("utilAll");
+  const pathAll = lineOf("utilAll");
   const f1 = (v) => (v == null ? "–" : v >= 99.95 ? String(Math.round(v)) : v.toFixed(1));
   const dowN = (d) => new Date(`${d}T00:00:00`).getDay();
   const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
@@ -14978,12 +14982,11 @@ function UtilTrend({ rows, target }) {
                 <div key=${r.date} className="ivs-ut-col"
                   title=${`${r.date} (${r.dow}) · 시간가동율 ${f1(r.utilTime)}% · 성능가동율 ${f1(r.utilPerf)}% · 종합효율(OEE) ${f1(r.utilAll)}%${r.dtMin ? ` · 비가동 ${fmtMin(r.dtMin)}` : ""}${r.utilPerf == null || r.utilAll == null ? " · 계산할 수 없는 값은 선에서 0으로 표시" : ""}`}>
                   ${r.utilTime == null ? null : html`<div className="ivs-ut-bar" style=${{ height: `${pct(r.utilTime)}%`, background: utilColor(r.utilTime, target) }}></div>`}
-                  <span className=${`ivs-ut-dot${r.utilPerf == null ? " nil" : ""}`} style=${{ bottom: `${pct(r.utilPerf)}%` }}></span>
+                  ${r.utilPerf == null ? null : html`<span className="ivs-ut-perf" style=${{ bottom: `${pct(r.utilPerf)}%` }}></span>`}
                   <span className=${`ivs-ut-dot oee${r.utilAll == null ? " nil" : ""}`} style=${{ bottom: `${pct(r.utilAll)}%` }}></span>
                 </div>`)}
             </div>
             <svg className="ivs-dach-lines" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
-              <path d=${path} className="ivs-ut-line" vector-effect="non-scaling-stroke" />
               <path d=${pathAll} className="ivs-ut-line oee" vector-effect="non-scaling-stroke" />
             </svg>
           </div>
@@ -15005,12 +15008,12 @@ function UtilTrend({ rows, target }) {
       </div></div>
       <div className="ivs-legend" style=${{ marginTop: 8 }}>
         <span className="ivs-legend-row"><i className="ivs-legend-swatch" style=${{ background: "#22C55E" }}></i>시간가동율 (막대)</span>
-        <span className="ivs-legend-row"><i className="ivs-ut-lg-line"></i>성능가동율 (선)</span>
         <span className="ivs-legend-row"><i className="ivs-ut-lg-line oee"></i>종합효율 OEE (선)</span>
+        <span className="ivs-legend-row"><i className="ivs-ut-lg-perf"></i>성능가동율 (가로 눈금)</span>
         <span className="ivs-legend-row"><i className="ivs-legend-swatch dash"></i>목표 ${target}%</span>
       </div>
       <div className="ivs-chart-notes">
-        <div>단위 % · 시간 · 성능 숫자는 초록 목표 이상 · 노랑 목표에서 10%p 이내 · 빨강 그 아래 · OEE 숫자는 보라(선 색과 같음) · 계산할 수 없는 날(–)은 선에서 0 · 오른쪽 끝은 누계 · 막대에 마우스를 올리면 그날 상세</div>
+        <div>단위 % · 시간 · 성능 숫자는 초록 목표 이상 · 노랑 목표에서 10%p 이내 · 빨강 그 아래 · OEE 숫자는 보라(선 색과 같음) · 계산할 수 없는 날(–)은 선에서 0 · 성능가동율은 막대 위 파란 가로 눈금 · 오른쪽 끝은 누계 · 막대에 마우스를 올리면 그날 상세</div>
       </div>
     </div>`;
 }

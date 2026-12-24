@@ -524,6 +524,7 @@
   /* 표가 들어가는 창은 더 넓게 — 가로로 잘려서 스크롤하지 않아도 되게. */
   .ivs-modal-xl { max-width: 1100px; }
   .ivs-import-st { width: 170px; }
+  .ivs-table.ivs-import-table { min-width: 960px; } /* 기본 화면(창 폭 1,060px)에서 중량 칸까지 다 보이게 — 좁은 화면에선 가로로 넘겨요 */
   .ivs-import-st + td, td.ivs-import-st { white-space: normal; }
   .ivs-modal-xl .ivs-table th, .ivs-modal-xl .ivs-table td { padding-left: 9px; padding-right: 9px; }
   .ivs-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -7862,13 +7863,20 @@ function parseSheetXml(xml, shared) {
   return rows;
 }
 
-async function readXlsxRows(buffer) {
+async function readXlsxRows(buffer, isWanted) {
   const zip = await readZip(buffer);
   const shared = parseSharedStrings(await zip.text("xl/sharedStrings.xml"));
-  // 첫 번째 시트를 읽어요.
-  const sheetName = zip.names().filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
-  if (!sheetName) throw new Error("엑셀 파일 안에서 시트를 찾지 못했어요.");
-  return parseSheetXml(await zip.text(sheetName), shared);
+  const names = zip.names().filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))
+    .sort((a, b) => Number(a.match(/(\d+)\.xml$/)[1]) - Number(b.match(/(\d+)\.xml$/)[1]));
+  if (names.length === 0) throw new Error("엑셀 파일 안에서 시트를 찾지 못했어요.");
+  // 첫 시트부터 보며, 원하는 열이 있는 시트를 골라요 (없으면 첫 시트) — 집계 시트가 앞에 있는 재고현황 엑셀도 읽혀요.
+  if (isWanted) {
+    for (const n of names) {
+      const t = parseSheetXml(await zip.text(n), shared);
+      if (isWanted(t)) return t;
+    }
+  }
+  return parseSheetXml(await zip.text(names[0]), shared);
 }
 
 // 텍스트 파일: UTF-8로 먼저 읽고, 글자가 깨지면 한국어 윈도우 인코딩(EUC-KR)으로 다시 읽어요.
@@ -13604,7 +13612,9 @@ function MoveStageModal({ lot, onCancel, onConfirm }) {
 // 여러 로트를 한 번에 다음 공정으로 보낼 때 쓰는 창.
 // 단계를 하나 고르면, 고른 로트마다 "이동 후 배출 수량"을 따로 손볼 수 있어요 (기본값은 지금 수량 그대로).
 // 파일에서 읽은 표를 우리 로트 형태로 바꾸고, 넣어도 되는지 하나씩 따져봐요.
-const IMPORT_HEADERS = ["입고 Lot", "Lot 분류", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고일", "현재공정", "보관장소", "중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "임가공", "이월", "비고"];
+// 열 이름 · 순서는 재고현황 화면 · 재고현황 엑셀과 맞춰요 (Lot 분류 → Lot 번호). 예전 양식("입고 Lot", "임가공")도 그대로 읽어요.
+const IMPORT_HEADERS = ["품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "Lot 번호", "입고일", "현재공정", "보관장소", "중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "임가공 구분", "이월", "비고"];
+const IMPORT_REQUIRED = ["품목코드", "Lot 번호", "중량(Kg)"];
 
 function buildImportRows(table, existingLots, master) {
   if (!table || table.length === 0) return { rows: [], error: "파일에서 읽을 내용이 없어요." };
@@ -13630,9 +13640,9 @@ function buildImportRows(table, existingLots, master) {
     const lotNo = sp0 ? sp0.lotNo : pick(r, "lotNo");
     const lotTag = sp0 ? sp0.tag : pick(r, "lotTag");
     const lk = lotKeyOf(lotNo, lotTag);
-    if (!lotNo) errs.push("입고 Lot 없음");
-    else if (usedLotNos.has(lk)) errs.push("이미 등록된 Lot");
-    else if (seen.has(lk)) errs.push("파일 내 중복 Lot");
+    if (!lotNo) errs.push("Lot 번호 없음");
+    else if (usedLotNos.has(lk)) errs.push(lotTag ? `이미 등록된 Lot (${lotNo} ${lotTag})` : "이미 등록된 Lot");
+    else if (seen.has(lk)) errs.push(lotTag ? `파일 내 중복 Lot (${lotNo} ${lotTag})` : "파일 내 중복 Lot");
     seen.add(lk);
 
     const qtyRaw = pick(r, "qtyKg").replace(/,/g, "").replace(/kg$/i, "").trim();
@@ -13992,7 +14002,7 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
       const buf = await file.arrayBuffer();
       let table;
       if (/\.xlsx$/i.test(file.name)) {
-        table = await readXlsxRows(buf);
+        table = await readXlsxRows(buf, (t) => { const m = mapHeader((t && t[0]) || []); return m.lotNo !== undefined && m.qtyKg !== undefined; });
       } else {
         const text = decodeText(buf);
         // QR 라벨기로 찍은 파일이면 라벨 문자열을 그대로 읽어요.
@@ -14016,15 +14026,52 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
   };
 
   const downloadTemplate = () => {
-    const cat = CATEGORIES[0];
+    const cat = CATEGORIES.find((c) => c.id === "ev_module") || CATEGORIES.find((c) => !c.lot) || CATEGORIES[0];
     const vendor = (master.vendors || [])[0];
-    const sample = [
-      "SB-BM260907-1", "", cat.code, cat.label, cat.label,
-      vendor ? vendor.name : "", vendor ? (vendor.loc || "") : "",
-      localDateStr(), STAGES[0].label, LOCATIONS[0] ? LOCATIONS[0].code || LOCATIONS[0].name : "", 900, "", "", "", "", "",
+    const vName = vendor ? vendor.name : "", vLoc = vendor ? (vendor.loc || "") : "";
+    const loc = LOCATIONS[0] ? (LOCATIONS[0].code || LOCATIONS[0].name) : "";
+    const st = STAGES[0].label, d = localDateStr();
+    // 예시 — 톤백 두 개로 나눠 받은 Lot(#1 · #2)과 나누지 않은 Lot
+    const ex = [
+      [cat.code, cat.label, cat.label, vName, vLoc, "#1", "SB-E2609-01-07", d, st, loc, 900, "", "", "", "", "예시 — 한 Lot을 톤백 2개로 받음 (#1)"],
+      [cat.code, cat.label, cat.label, vName, vLoc, "#2", "SB-E2609-01-07", d, st, loc, 850, "", "", "", "", "예시 — 같은 Lot 번호의 두 번째 톤백 (#2)"],
+      [cat.code, cat.label, cat.label, vName, vLoc, "", "SB-E2609-01-08", d, st, loc, 1200, 30, "", "", "", "예시 — 나누지 않은 Lot은 Lot 분류를 비워요"],
     ];
-    downloadXlsx("입고Lot_업로드양식.xlsx", "업로드 양식", [IMPORT_HEADERS, sample],
-      [16, 9, 11, 18, 14, 20, 12, 12, 14, 12, 12, 13, 14, 9, 7, 24]);
+    const widths = [11, 16, 14, 20, 12, 9, 18, 12, 14, 10, 11, 12, 13, 11, 7, 40];
+    const form = { name: "업로드 양식", theme: "stock",
+      rows: [IMPORT_HEADERS.map((h) => ({ v: h, s: IMPORT_REQUIRED.includes(h) ? "hdrNavy" : "hdr" })), ...ex],
+      widths, freezeRow: 1 };
+    const H = (v) => ({ v, s: "hdr" }), T = (v) => ({ v, s: "secTitle" });
+    const how = [
+      ["품목코드", "필수*", "기준정보의 품목코드 (아래 카테고리 목록). 카테고리를 적으면 비워도 돼요", cat.code],
+      ["품목명", "", "비우면 카테고리 이름으로 들어가요", cat.label],
+      ["카테고리", "", "아래 카테고리 목록의 이름 그대로", cat.label],
+      ["거래처", "", "기준정보에 등록된 거래처 이름 (등록 안 된 이름은 경고만 하고 넣어요)", vName],
+      ["출고지", "", "거래처의 출고지", vLoc],
+      ["Lot 분류", "", "한 Lot을 톤백 여러 개로 나눠 받을 때만 #1 · #2 …  같은 Lot 번호라도 Lot 분류가 다르면 다른 Lot으로 들어가요. 나누지 않았으면 비워요. Lot 번호 끝에 (#1)을 붙여 적어도 알아봐요", "#1"],
+      ["Lot 번호", "필수", "거래처에서 받은 Lot 번호. 이미 등록된 번호(+ Lot 분류)는 건너뛰어요", "SB-E2609-01-07"],
+      ["입고일", "", "2026-12-24 형식. 비우면 오늘", d],
+      ["현재공정", "", "아래 현재공정 목록의 이름. 비우면 첫 공정", st],
+      ["보관장소", "", "구역 번호(예: 7-1)나 장소 이름 — 아래 보관장소 목록", loc],
+      ["중량(Kg)", "필수", "숫자만 (1,200처럼 쉼표 있어도 돼요)", 1200],
+      ["물중량(Kg)", "", "숫자. 없으면 비워요", ""],
+      ["제외중량(Kg)", "", "숫자. 없으면 비워요", ""],
+      ["임가공 구분", "", "임가공이면 \"임가공\" 또는 Y", ""],
+      ["이월", "", "지난해에서 넘어온 재고면 Y", ""],
+      ["비고", "", "자유롭게", ""],
+    ];
+    const lists = [
+      [], [T("▶ 카테고리 목록")], [H("카테고리"), H("품목코드")], ...CATEGORIES.map((c) => [c.label, c.code]),
+      [], [T("▶ 현재공정 목록")], [H("현재공정")], ...STAGES.map((x) => [x.label]),
+      [], [T("▶ 보관장소 목록")], [H("구역"), H("보관장소")], ...LOCATIONS.map((x) => [x.code || "", x.name || ""]),
+      ...((master.vendors || []).length ? [[], [T("▶ 거래처 목록")], [H("거래처"), H("출고지")], ...(master.vendors || []).map((x) => [x.name, x.loc || ""])] : []),
+    ];
+    const guide = { name: "작성 방법", theme: "stock",
+      rows: [[{ v: "입고 Lot 업로드 양식 — 작성 방법", s: "title" }],
+        [{ v: "“업로드 양식” 시트 첫 줄(열 제목)은 그대로 두고, 둘째 줄부터 한 줄에 Lot 하나씩 적어요. 예시 3줄은 지우고 쓰세요. 진한 남색 열은 필수예요 (*품목코드는 카테고리를 적으면 생략 가능).", s: "note" }],
+        [], [H("열"), H("필수"), H("적는 법"), H("예")], ...how, ...lists],
+      widths: [16, 8, 78, 20] };
+    downloadXlsxBook("입고Lot_업로드양식.xlsx", [form, guide]);
   };
 
   const okRows = (rows || []).filter((r) => r.errs.length === 0);
@@ -14049,7 +14096,8 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
             </button>
             <span className="ivs-section-hint">
               엑셀(.xlsx) · CSV · QR 라벨기로 찍은 텍스트 파일을 받아요.
-              보관장소 칸에는 구역 번호(예: 7-1)나 장소 이름을 적으세요 — 기준정보의 보관장소와 이어져요.
+              보관장소 칸에는 구역 번호(예: 7-1)나 장소 이름을 적으세요 — 기준정보의 보관장소와 이어져요.${" "}
+              <b>Lot 분류</b>(#1 · #2)는 한 Lot을 톤백 여러 개로 나눠 받을 때만 적어요 — 양식의 “작성 방법” 시트에 적는 법과 목록이 있어요.
               ${fileName ? html` 지금 파일: <b>${fileName}</b>` : null}
             </span>
           </div>
@@ -14066,10 +14114,10 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
               ` : null}
             </div>
             <div className="ivs-table-wrap" style=${{ maxHeight: 340 }}>
-              <table className="ivs-table">
+              <table className="ivs-table ivs-import-table">
                 <thead>
                   <tr>
-                    <th>줄</th><th className="ivs-import-st">상태</th><th>입고 Lot</th><th>품목</th>
+                    <th>줄</th><th className="ivs-import-st">상태</th><th>Lot 분류</th><th>Lot 번호</th><th>품목</th><th>거래처</th>
                     <th>입고일</th><th>현재공정</th><th>보관장소</th><th className="ivs-right">중량(Kg)</th>
                   </tr>
                 </thead>
@@ -14084,8 +14132,10 @@ function ImportLotsModal({ lots, master, onCancel, onConfirm }) {
                             ? html`<span className="ivs-chip accent">${r.warns.join(" · ")}</span>`
                             : html`<span className="ivs-chip ok"><${Check} size=${11} /> 확인</span>`}
                       </td>
-                      <td className="ivs-mono">${r.lot.lotNo || "-"}${tagSm(r.lot)}</td>
+                      <td className="ivs-mono">${r.lot.lotTag || html`<span className="ivs-dim">-</span>`}</td>
+                      <td className="ivs-mono">${r.lot.lotNo || "-"}</td>
                       <td>${r.lot.code} ${r.lot.name ? `· ${r.lot.name}` : ""}</td>
+                      <td>${r.lot.vendor || html`<span className="ivs-dim">-</span>`}</td>
                       <td className="ivs-mono">${r.lot.receivedDate}</td>
                       <td>${getStage(r.lot.stage).label}</td>
                       <td title=${storageName(r.lot.storageId)}>${r.lot.storageId ? storageCode(r.lot.storageId) : html`<span className="ivs-dim">-</span>`}</td>
@@ -21596,18 +21646,18 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
 
   const downloadLedger = () => {
     const headers = [
-      "기준일", "공정단계", "품목코드", "품목명", "카테고리", "거래처", "출고지", "입고 Lot",
+      "기준일", "공정단계", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "Lot 번호",
       "입고일", "주차", "기준일 중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "최종 공정이동일", "임가공 구분", "이월",
     ];
     const rows = snapshotLedger.map(({ lot, state }) => [
       asOfDate, getStage(state.stage).label, lot.code, lot.name,
-      categoryById[lot.categoryId]?.label || "", lot.vendor, lot.shipLoc, lot.lotNo,
+      categoryById[lot.categoryId]?.label || "", lot.vendor, lot.shipLoc, lotTagOf(lot), lot.lotNo,
       lot.receivedDate, weekLabel(lot.receivedDate), state.qtyKg,
       lot.waterKg ?? "", lot.excludeKg ?? "", state.lastMove ?? "",
       lot.tolling ? "임가공" : "", lot.carriedOver ? "Y" : "",
     ]);
-    const total = ["합계", "", "", "", "", "", "", `${rows.length}건`, "", "", ledgerTotalKg, "", "", "", "", ""];
-    const widths = [12, 13, 11, 20, 14, 20, 11, 16, 12, 18, 15, 13, 14, 15, 9, 7];
+    const total = ["합계", "", "", "", "", "", "", "", `${rows.length}건`, "", "", ledgerTotalKg, "", "", "", "", ""];
+    const widths = [12, 13, 11, 20, 14, 20, 11, 9, 18, 12, 18, 15, 13, 14, 15, 9, 7];
     downloadXlsx(`재공재고장부_${asOfDate}.xlsx`, `재공재고 ${asOfDate}`, [headers, ...rows, total], widths);
   };
 

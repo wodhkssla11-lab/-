@@ -9551,7 +9551,7 @@ function ioSheet(name, title, sub, rows) {
 //  wait — 지금 출하대기에 있는 Lot (출하 나갈 물건 목록). 품목별로 묶고, 날짜 칸은 생산(입고)일, 장소 칸은 보관장소.
 //  done — 이미 출하완료한 Lot (출하일 기간). 출하일별로 묶고, 장소 칸은 출고지.
 const SHIP_LIST_CFG = {
-  wait: { dateH: "생산일", locH: "보관장소", loc: (l) => storageLabel(l.storageId) || "-", group: (x) => shipCatOf(x.lot),
+  wait: { dateH: "생산(입고)일", locH: "보관장소", loc: (l) => storageLabel(l.storageId) || "-", group: (x) => shipCatOf(x.lot),
     kLot: "출하대기 Lot", kKg: "출하대기 중량", kCat: "품목", sec: "출하대기 내역", empty: "출하대기 Lot이 없습니다.",
     sheet: "출하대기 리스트" },
   done: { dateH: "출하일", locH: "출고지", loc: (l) => l.shipLoc || "-", group: (x) => x.date,
@@ -9609,7 +9609,7 @@ function shipListHtml({ items, from, to, filterText, settings, mode = "done" }) 
   const kg = (v) => (Math.round((Number(v) || 0) * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const total = items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0);
   const groups = shipListGroups(items, mode);
-  // 열: No · 생산일(출하일) · Lot 분류 · Lot 번호 · 품목코드 · 품목명 · 거래처 · 보관장소(출고지) · 중량 · 최초 입고 Lot 분류 · 최초 입고 Lot · 비고
+  // 열: No · 생산(입고)일(출하 리스트는 출하일) · Lot 분류 · Lot 번호 · 품목코드 · 품목명 · 거래처 · 보관장소(출고지) · 중량 · 최초 입고 Lot 분류 · 최초 입고 Lot · 비고
   // 칸 너비 — 칸마다 "제목 · 내용 중 가장 긴 것"에 맞춘 뒤(A4 가로 1031px), 남는 폭은 No를 뺀 칸에 고르게 나눠요.
   // 모자라면 줄을 바꿔도 되는 칸(최초 입고 Lot → 비고 → 보관장소 → 거래처 → 품목명) 순으로 줄여요.
   const PAD = 12;                                                   // 칸 안쪽 여백 (좌우 1.2mm + 테두리)
@@ -22272,8 +22272,14 @@ function labelPayload(lot, manager, prodDate) {
   return `DRT|${lot.lotNo}|${lot.code}|${lot.qtyKg}kg|${lot.receivedDate}|${prodDate}${tag ? `|${tag}` : ""}`;
 }
 
-// 생산일: 마지막 공정이동일이 있으면 그 날, 아직 이동이 없으면 입고일을 그대로 써요.
-const productionDate = (lot) => lot.lastMove || lot.receivedDate || "-";
+// 라벨의 생산일 · 근무조 — 생산실적이 있을 때만 적어요. 입고일 · 출하일 · 단순 이동일을 생산일로 적으면 안 돼요.
+//  · 생산 Lot: 그 Lot이 나온 날(산출일)과 배출 교대. 뒤에 출하하거나 다음 공정에 넣어도 바뀌지 않아요.
+//  · 입고 Lot: 생산실적에 투입된 적이 있으면 그 실적의 작업일 · 교대, 아직 투입 전이면 둘 다 "-".
+function labelProduction(lot, runById) {
+  const run = lot.runId ? runById.get(lot.runId) : null;
+  if (lot.origin === "production") return { date: lot.receivedDate || "-", shift: shiftLabel(lot.prodShift || (run && run.shift)) };
+  return run ? { date: run.date || "-", shift: shiftLabel(run.shift) } : { date: "-", shift: "-" };
+}
 
 const LABEL_SIZE = { w: 100, h: 100 }; // mm — 라벨 용지 규격. 프린터 라벨을 바꾸면 여기만 고치면 돼요.
 
@@ -22320,7 +22326,7 @@ function LabelModal({ lots, runs, manager, onClose }) {
     document.head.appendChild(st);
     return () => st.remove();
   }, [a4]);
-  // 근무조 — 생산 Lot은 그 Lot을 만든 생산실적의 주간/야간, 입고 Lot은 마지막으로 거친 실적의 것을 써요.
+  // 생산일 · 근무조는 생산실적에서 — labelProduction
   const runById = useMemo(() => new Map((runs || []).map((r) => [r.id, r])), [runs]);
   const sheetRef = useRef(null);
   useLayoutEffect(() => { fitLabelText(sheetRef.current); });
@@ -22329,9 +22335,8 @@ function LabelModal({ lots, runs, manager, onClose }) {
   // A4는 같은 내용을 더 큰 글자로 — data-fit = "최대,최소" mm
   const F = a4 ? { lot: "17,7", v: "6.6,4.2", ven: "6.4,4", loc: "4.8,3.6" } : { lot: "8,5", v: "4.2,3", ven: "3.9,2.8", loc: "3.3,2.6" };
   const label = (l, key) => {
-    const prod = productionDate(l);
     const cat = categoryById[l.categoryId];
-    const run = runById.get(l.runId);
+    const made = labelProduction(l, runById), prod = made.date;
     return html`
       <div className="ivs-label" key=${key}>
         <div className="ivs-label-top">
@@ -22347,7 +22352,7 @@ function LabelModal({ lots, runs, manager, onClose }) {
             <span data-fit=${F.ven}>${l.vendor || "-"}</span>${l.shipLoc ? html`<small data-fit=${F.loc}>${l.shipLoc}</small>` : null}</b>
           <span className="k">입고일</span><b className="v" data-fit=${F.v}>${l.receivedDate || "-"}</b>
           <span className="k">생산일</span><b className="v" data-fit=${F.v}>${prod}</b>
-          <span className="k">근무조</span><b className="v" data-fit=${F.v}>${run ? shiftLabel(run.shift) : "-"}</b>
+          <span className="k">근무조</span><b className="v" data-fit=${F.v}>${made.shift}</b>
         </div>
       </div>`;
   };

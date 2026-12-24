@@ -524,6 +524,8 @@
   /* 표가 들어가는 창은 더 넓게 — 가로로 잘려서 스크롤하지 않아도 되게. */
   .ivs-modal-xl { max-width: 1100px; }
   .ivs-import-st { width: 170px; }
+  .ivs-prod-perlab { font-size: 13px; color: var(--text); white-space: nowrap; }
+  @media (max-width: 640px) { .ivs-prod-perhint { display: none; } }
   .ivs-table.ivs-import-table { min-width: 960px; } /* 기본 화면(창 폭 1,060px)에서 중량 칸까지 다 보이게 — 좁은 화면에선 가로로 넘겨요 */
   .ivs-import-st + td, td.ivs-import-st { white-space: normal; }
   .ivs-modal-xl .ivs-table th, .ivs-modal-xl .ivs-table td { padding-left: 9px; padding-right: 9px; }
@@ -17204,16 +17206,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     return { ...f, outRows: f.outRows.filter((o) => o.rid !== rid) };
   });
 
-  const monthRuns = useMemo(() => runs.filter((r) => r.date.slice(0, 7) === ym), [runs, ym]);
-  const viewRuns = useMemo(
-    () => (procFilter === "all" ? monthRuns : monthRuns.filter((r) => (r.process || "crush") === procFilter)),
-    [monthRuns, procFilter]);
   const idleKids = useMemo(() => idleKidsByRoot(runs), [runs]); // 실적마다 이어 붙인 공회전 회수
-  const months = useMemo(() => {
-    const set = new Set(runs.map((r) => r.date.slice(0, 7)));
-    set.add(today.slice(0, 7));
-    return Array.from(set).sort().reverse();
-  }, [runs, today]);
 
   // ---------- 응축액 누적 회수율 ----------
   // 응축액은 Lot마다 계량할 수 없어서, 탱크로리로 빼낸 날짜까지의 "누적 투입량" 대비로 봐요.
@@ -17230,51 +17223,6 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   }, [runs]);
   const cdTot = cdRows.length ? cdRows[0] : null;
 
-  // 일자별로 계획과 견줘서 달성율·회수율을 뽑아요.
-  const daily = useMemo(() => {
-    const map = new Map();
-    viewRuns.filter((r) => r.process !== "cdout").forEach((r) => {
-      if (!map.has(r.date)) map.set(r.date, { date: r.date, inputKg: 0, workers: 0, shifts: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } });
-      const d = map.get(r.date);
-      d.inputKg += r.inputKg || 0;
-      d.workers += Number(r.workers) || 0;
-      d.shifts += 1;
-      (r.outputs || []).forEach((o) => { if (o.kind) d.out[o.kind] = (d.out[o.kind] || 0) + (Number(o.qtyKg) || 0); });
-    });
-    return Array.from(map.values()).sort((a, b) => (a.date < b.date ? -1 : 1)).map((d) => {
-      const plan = planForDay(mes, d.date).totalKg;
-      return { ...d, planKg: plan, achieve: plan > 0 ? (d.inputKg / plan) * 100 : null,
-        perCap: d.workers > 0 ? d.inputKg / d.workers : null };
-    });
-  }, [viewRuns, mes]);
-
-  const tot = useMemo(() => {
-    const a = { inputKg: 0, planKg: 0, workers: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } };
-    daily.forEach((d) => {
-      a.inputKg += d.inputKg; a.planKg += d.planKg; a.workers += d.workers;
-      OUTPUT_KINDS.forEach((k) => { a.out[k.key] += d.out[k.key] || 0; });
-    });
-    // 응축액은 그 달에 빼낸 실측 중량으로 세요.
-    a.out.cd = runs.filter((r) => r.process === "cdout" && r.date.slice(0, 7) === ym)
-      .reduce((x, r) => x + (r.outputs || []).reduce((y, o) => y + (Number(o.qtyKg) || 0), 0), 0);
-    a.achieve = a.planKg > 0 ? (a.inputKg / a.planKg) * 100 : null;
-    a.perCap = a.workers > 0 ? a.inputKg / a.workers : null;
-    return a;
-  }, [daily, runs, ym]);
-
-  // 조별 인당 생산성 (증감은 그 달 평균 대비)
-  const byCrew = useMemo(() => {
-    const m = new Map(CREWS.map((c) => [c, { crew: c, inputKg: 0, workers: 0, shifts: 0 }]));
-    viewRuns.filter((r) => r.process !== "cdout").forEach((r) => {
-      const o = m.get(r.crew); if (!o) return;
-      o.inputKg += r.inputKg || 0; o.workers += Number(r.workers) || 0; o.shifts += 1;
-    });
-    const rows = Array.from(m.values()).map((o) => ({ ...o, perCap: o.workers > 0 ? o.inputKg / o.workers : null }));
-    const avg = tot.perCap;
-    return rows.map((r) => ({ ...r, delta: r.perCap != null && avg ? r.perCap - avg : null }));
-  }, [viewRuns, tot]);
-
-  const rate = (v) => (tot.inputKg > 0 ? (v / tot.inputKg) * 100 : null);
 
   // ---------- 위 숫자 칸 (투입량 · 달성율 · 회수) ----------
   // 제조일보에서 고른 기간을 그대로 따라가요: 일일 = 그 날 하루, 월간 = 그 달 1일 ~ 오늘 (지난 달이면 말일까지).
@@ -17328,6 +17276,72 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
     return a;
   }, [kpPeriod, vRuns, mes]);
   const kpRate = (v) => (kp.inputKg > 0 ? (v / kp.inputKg) * 100 : null);
+  // ---------- 아래 칸 (회수 구성 · 교대조별 · 일별 · 생산실적 원장) ----------
+  // 위에서 고른 기간(일일 · 주간 · 월간 · 연간 · 기간)과 거래처를 그대로 따라가요.
+  const inPer = (r) => !kpPeriod.future && r.date >= kpPeriod.from && r.date <= kpPeriod.to;
+  const procOk = (r) => procFilter === "all" || (r.process || "crush") === procFilter;
+  const vIds = useMemo(() => new Set(vRuns.map((r) => r.id)), [vRuns]);
+  // 원장은 원래 실적 그대로 (✎ 수정이 원본을 고쳐야 해서) — 거래처를 고르면 그 거래처 Lot이 들어간 실적만
+  const viewRuns = useMemo(() => runs.filter((r) => inPer(r) && procOk(r) && (!logVendor || vIds.has(r.id))),
+    [runs, kpPeriod, procFilter, logVendor, vIds]);
+  // 합계 · 그래프는 거래처 투입분만 (위 숫자 칸과 같은 기준)
+  const aggRuns = useMemo(() => vRuns.filter((r) => inPer(r) && procOk(r)), [vRuns, kpPeriod, procFilter]);
+  // 일자별로 계획과 견줘서 달성율·회수율을 뽑아요.
+  const daily = useMemo(() => {
+    const map = new Map();
+    aggRuns.filter((r) => r.process !== "cdout").forEach((r) => {
+      if (!map.has(r.date)) map.set(r.date, { date: r.date, inputKg: 0, workers: 0, shifts: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } });
+      const d = map.get(r.date);
+      d.inputKg += r.inputKg || 0;
+      d.workers += Number(r.workers) || 0;
+      d.shifts += 1;
+      (r.outputs || []).forEach((o) => { if (o.kind) d.out[o.kind] = (d.out[o.kind] || 0) + (Number(o.qtyKg) || 0); });
+    });
+    return Array.from(map.values()).sort((a, b) => (a.date < b.date ? -1 : 1)).map((d) => {
+      const plan = planForDay(mes, d.date).totalKg;
+      return { ...d, planKg: plan, achieve: plan > 0 ? (d.inputKg / plan) * 100 : null,
+        perCap: d.workers > 0 ? d.inputKg / d.workers : null };
+    });
+  }, [aggRuns, mes]);
+
+  const tot = useMemo(() => {
+    const a = { inputKg: 0, planKg: 0, workers: 0, out: { bm: 0, cu: 0, al: 0, cd: 0 } };
+    daily.forEach((d) => {
+      a.inputKg += d.inputKg; a.planKg += d.planKg; a.workers += d.workers;
+      OUTPUT_KINDS.forEach((k) => { a.out[k.key] += d.out[k.key] || 0; });
+    });
+    // 응축액은 그 기간에 빼낸 실측 중량으로 세요 (거래처로는 나눌 수 없어서 거래처별 조회에선 빼요).
+    a.out.cd = logVendor ? 0 : runs.filter((r) => r.process === "cdout" && inPer(r))
+      .reduce((x, r) => x + (r.outputs || []).reduce((y, o) => y + (Number(o.qtyKg) || 0), 0), 0);
+    a.achieve = a.planKg > 0 ? (a.inputKg / a.planKg) * 100 : null;
+    a.perCap = a.workers > 0 ? a.inputKg / a.workers : null;
+    return a;
+  }, [daily, runs, kpPeriod, logVendor]);
+
+  // 조별 인당 생산성 (증감은 그 기간 평균 대비)
+  const byCrew = useMemo(() => {
+    const m = new Map(CREWS.map((c) => [c, { crew: c, inputKg: 0, workers: 0, shifts: 0 }]));
+    aggRuns.filter((r) => r.process !== "cdout").forEach((r) => {
+      const o = m.get(r.crew); if (!o) return;
+      o.inputKg += r.inputKg || 0; o.workers += Number(r.workers) || 0; o.shifts += 1;
+    });
+    const rows = Array.from(m.values()).map((o) => ({ ...o, perCap: o.workers > 0 ? o.inputKg / o.workers : null }));
+    const avg = tot.perCap;
+    return rows.map((r) => ({ ...r, delta: r.perCap != null && avg ? r.perCap - avg : null }));
+  }, [aggRuns, tot]);
+
+  const rate = (v) => (tot.inputKg > 0 ? (v / tot.inputKg) * 100 : null);
+  // 일별 그래프 — 연간 · 두 달 넘는 기간은 달마다 묶어요
+  const dailyChart = useMemo(() => {
+    if (!kpPeriod.byMonth) return daily.map((d) => ({ ...d, key: d.date, label: d.date.slice(5) }));
+    const m = new Map();
+    daily.forEach((d) => {
+      const k = d.date.slice(0, 7);
+      if (!m.has(k)) m.set(k, { key: k, label: `${k.slice(2, 4)}.${k.slice(5)}`, inputKg: 0, planKg: 0 });
+      const o = m.get(k); o.inputKg += d.inputKg; o.planKg += d.planKg;
+    });
+    return Array.from(m.values()).map((o) => ({ ...o, achieve: o.planKg > 0 ? (o.inputKg / o.planKg) * 100 : null }));
+  }, [daily, kpPeriod]);
   const kpLabel = kpPeriod.day ? `${mmdd(kpPeriod.from)} 하루`
     : kpPeriod.future ? `${kpPeriod.wkLabel || kpPeriod.label || kpPeriod.ym} (아직 시작 전)`
     : !kpPeriod.ym && !kpPeriod.range ? `${logYear}년 누계 (~${mmdd(kpPeriod.to)})`
@@ -17991,11 +18005,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
       ` : null}
 
       <div className="ivs-prod-periodbar">
-        <span className="ivs-dim">집계 월</span>
-        ${months.slice(0, 6).map((m) => html`
-          <button key=${m} type="button" className=${`ivs-btn ivs-btn-sm ${m === ym ? "ivs-btn-primary" : ""}`}
-            onClick=${() => setYm(m)}>${m}</button>
-        `)}
+        <span className="ivs-dim">아래 집계 기간</span>
+        <b className="ivs-prod-perlab">${kpLabel}</b>${logVendor ? html`<span className="ivs-log-vchip">${logVendor}</span>` : null}
+        <span className="ivs-dim ivs-prod-perhint">· 위에서 고른 기간을 따라가요</span>
         <span className="ivs-dim" style=${{ marginLeft: 12 }}>공정</span>
         <button type="button" className=${`ivs-btn ivs-btn-sm ${procFilter === "all" ? "ivs-btn-primary" : ""}`}
           onClick=${() => setProcFilter("all")}>전체</button>
@@ -18009,19 +18021,19 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
         <div className="ivs-card">
           <div className="ivs-card-head-row">
             <h2 className="ivs-section-title">회수 구성</h2>
-            <span className="ivs-section-hint">${ym} · 투입 ${fmtTon(tot.inputKg)} 톤 대비 · 응축액은 그 달 출고 실측</span>
+            <span className="ivs-section-hint">${kpLabel} · 투입 ${fmtTon(tot.inputKg)} 톤 대비 · ${logVendor ? "응축액은 거래처로 나눌 수 없어 빠져요" : "응축액은 그 기간 출고 실측"}</span>
           </div>
           <${DonutChart}
             rows=${OUTPUT_KINDS.map((k) => ({ key: k.key, label: k.label, color: k.color, value: tot.out[k.key] }))}
-            centerLabel="톤 회수" emptyMsg="이 달 등록된 생산실적이 없어요." />
+            centerLabel="톤 회수" emptyMsg="이 기간에 등록된 생산실적이 없어요." />
         </div>
         <div className="ivs-card">
           <div className="ivs-card-head-row">
             <h2 className="ivs-section-title">교대조별 인당 생산성</h2>
-            <span className="ivs-section-hint">투입량 ÷ 작업인원 · 월평균 대비 증감</span>
+            <span className="ivs-section-hint">${kpLabel} · 투입량 ÷ 작업인원 · 기간 평균 대비 증감</span>
           </div>
           ${byCrew.every((c) => c.shifts === 0) ? html`
-            <div className="ivs-prod-empty">이 달 등록된 생산실적이 없어요.</div>
+            <div className="ivs-prod-empty">이 기간에 등록된 생산실적이 없어요.</div>
           ` : html`
             <div className="ivs-rank-list">
               ${byCrew.map((c) => html`
@@ -18052,12 +18064,12 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
 
       <div className="ivs-card">
         <div className="ivs-card-head-row">
-          <h2 className="ivs-section-title">일별 투입 · 계획 대비</h2>
-          <span className="ivs-section-hint">단위 톤 · ${ym}</span>
+          <h2 className="ivs-section-title">${kpPeriod.byMonth ? "월별" : "일별"} 투입 · 계획 대비</h2>
+          <span className="ivs-section-hint">단위 톤 · ${kpLabel}</span>
         </div>
-        ${daily.length === 0 ? html`<div className="ivs-prod-empty">이 달 등록된 생산실적이 없어요.</div>` : html`
-          <${ColumnChart} rows=${daily.map((d) => ({
-            key: d.date, label: d.date.slice(5), value: d.inputKg,
+        ${daily.length === 0 ? html`<div className="ivs-prod-empty">이 기간에 등록된 생산실적이 없어요.</div>` : html`
+          <${ColumnChart} rows=${dailyChart.map((d) => ({
+            key: d.key, label: d.label, value: d.inputKg,
             color: d.achieve != null && d.achieve >= 100 ? "#2FBF71" : d.achieve != null && d.achieve >= 90 ? "#EDC22E" : "#E9692F",
             sub: d.achieve == null ? null : `${d.achieve.toFixed(0)}%`,
           }))} />
@@ -18067,9 +18079,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
       <div className="ivs-card">
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">생산실적 원장 (${viewRuns.length}건)</h2>
-          <span className="ivs-section-hint">투입 Lot 칸을 누르면 어떤 Lot에서 나왔는지 펼쳐져요${canEdit ? " · ✎ 누르면 실적 수정 (빠뜨린 Lot · 산출 추가)" : ""}</span>
+          <span className="ivs-section-hint">${kpLabel}${logVendor ? ` · ${logVendor} Lot이 들어간 실적 (섞어 넣은 실적은 줄 전체)` : ""} · 투입 Lot 칸을 누르면 어떤 Lot에서 나왔는지 펼쳐져요${canEdit ? " · ✎ 누르면 실적 수정 (빠뜨린 Lot · 산출 추가)" : ""}</span>
         </div>
-        ${viewRuns.length === 0 ? html`<div className="ivs-prod-empty">이 달 등록된 생산실적이 없어요.</div>` : html`
+        ${viewRuns.length === 0 ? html`<div className="ivs-prod-empty">이 기간에 등록된 생산실적이 없어요.</div>` : html`
           <div className="ivs-table-wrap">
             <table className="ivs-table" style=${{ minWidth: 980 }}>
               <thead>

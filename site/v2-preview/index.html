@@ -1877,7 +1877,6 @@
   .ivs-slide-banner.insight b { color: #10B981; }
 
   .ivs-slide-table { background: transparent; }
-  .ivs-slide-cellhi { font-weight: 700; font-size: 13px; line-height: 1; white-space: nowrap; }
   .ivs-slide-table th { font-size: 11px; color: #94A3B8; border-color: #2E3B52; }
   .ivs-slide-table td { font-size: 11.5px; color: #fff; border-color: #2E3B52; }
   .ivs-slide .ivs-table-wrap { border-color: #2E3B52; }
@@ -2470,6 +2469,25 @@
     .ivs-sv-cmpgroups.many .ivs-sv-cmpach small { display: none; }
     .ivs-sv-cmptable { font-size: 11px; } .ivs-sv-cmptable th, .ivs-sv-cmptable td { padding: 6px 2px; } .ivs-sv-cmptable thead th { font-size: 10.5px; letter-spacing: -.02em; } .ivs-sv-cmptable tbody th { padding-left: 6px; }
   }
+  /* 재고 현황 — 주차별 공정별 재고 (누적 막대 + 표) */
+  .ivs-slides :is(.ivs-slide-title, .ivs-slide-sub, .ivs-slide-kpi, .ivs-slide-point, .ivs-slide-banner) { word-break: keep-all; overflow-wrap: break-word; }
+  .ivs-sv-sw { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); margin-top: 14px; }
+  .ivs-sv-swleg { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 7px; font-size: 11px; color: #5C667E; }
+  .ivs-sv-swleg span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .ivs-sv-swleg i, .ivs-sv-swtable th i { display: inline-block; width: 9px; height: 9px; flex: none; }
+  .ivs-sv-swtable th i { margin-right: 6px; }
+  .ivs-sv-cmpgroups.many .ivs-sv-swcol { flex-direction: column; align-items: center; justify-content: flex-end; gap: 0; padding-top: 6px; }
+  .ivs-sv-swcol b { font-size: 13px; line-height: 1.25; color: #121A3A; font-variant-numeric: tabular-nums; }
+  .ivs-sv-swcol small { font-size: 11px; line-height: 1.3; margin-bottom: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ivs-sv-swcol i { flex: none; width: min(52px, 86%); box-sizing: border-box; border-bottom: 2px solid #F4F6FB; background-clip: padding-box !important; font-style: normal; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+  .ivs-sv-swcol i:last-child { border-bottom-width: 0 !important; }
+  .ivs-sv-swcol .none { font-size: 11.5px; color: #5C667E; margin-bottom: 8px; }
+  .ivs-sv-swtable td span { display: block; line-height: 1.3; }
+  .ivs-sv-swtable td small { display: block; font-size: 10.5px; line-height: 1.3; }
+  .ivs-sv-swtable td.hi { font-weight: 400; }
+  .ivs-sv-swtable tr.tot > * { border-top: 2px solid #1D33A8; }
+  .ivs-sv-swtable tr.tot th, .ivs-sv-swtable tr.tot td span { color: #000000; font-weight: 700; }
   @media screen and (max-width: 1240px) { .ivs-sv-cmp { grid-template-columns: minmax(0, 1fr); } }
   .ivs-weekseg .ivs-seg-btn { padding-left: 10px; padding-right: 10px; }
 
@@ -9994,6 +10012,7 @@ const PT = {
   cardAlt: "E6EBF5",   // 트랙 · 막대 바탕
   line: "D2DDF4",      // 경계선
   text: "121A3A",      // 본문 (사업계획 dk1)
+  ink: "000000",       // 가장 진한 글씨 — 표에서 꼭 봐야 할 숫자
   dim: "5C667E",       // 보조 글씨
   faint: "9AA0A6",     // 비강조 데이터
   green: "0E9F6E",     // 달성 · 개선
@@ -10118,7 +10137,7 @@ function ppTable(x, y, w, rows, opts = {}) {
     row.forEach((c0, ci) => {
       const cell = c0 && typeof c0 === "object" ? c0 : { t: c0 };   // 칸마다 색 · 굵기를 따로 줄 수 있어요
       out += ppText(cx + 9, ry, colW[ci] - 18, rh, [{
-        t: String(cell.t), size: cell.strong ? 10.5 : 9.5, bold: ri === 0 || ci === 0 || !!cell.strong,
+        t: String(cell.t), size: 9.5, bold: ri === 0 || ci === 0 || !!cell.bold,
         color: ri === 0 ? "FFFFFF" : cell.color || PT.text, align: ri === 0 ? "ctr" : ci > 0 ? "r" : "l",
       }], { anchor: "ctr" });
       cx += colW[ci];
@@ -10717,8 +10736,93 @@ function bodyCompare(v, s) {
   return out;
 }
 
+// 막대 조각 위 글자색 — 밝은 색(호박 · 청록) 위에는 검정, 나머지는 흰색
+const inkOn = (c) => { const n = parseInt(hex(c), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 125 ? "121A3A" : "FFFFFF"; };
+// 재고 현황 — 위 = 핵심 숫자 4칸, 왼쪽 = 주차별 공정별 누적 막대, 오른쪽 = 같은 숫자를 표로(재고 + 앞 주차 대비 ▲▼), 아래 = 시사점
+function bodyStockWeeks(v, s) {
+  let out = "";
+  const n = Math.max(1, v.kpis.length), gap = 14, kw = (1152 - gap * (n - 1)) / n;
+  v.kpis.forEach((k, i) => {
+    const x = 64 + (kw + gap) * i;
+    out += ppRect(x, 194, kw, 60, PT.card, { geom: "roundRect" });
+    out += ppText(x + 14, 198, kw - 120, 32, [{ t: k.label, size: 10, bold: true, color: PT.text }], { anchor: "ctr" });
+    out += ppText(x + kw - 114, 198, 100, 32, [{ t: [{ t: k.value, size: 18, bold: true, color: k.color || PT.text }, { t: ` ${k.unit}`, size: 10, color: PT.dim }], align: "r" }], { anchor: "ctr" });
+    out += ppText(x + 14, 230, kw - 28, 18, [{ t: `${k.deltaDir === "up" ? "▲ " : k.deltaDir === "down" ? "▼ " : ""}${k.delta}`, size: 9, color: k.deltaColor || PT.dim }], { anchor: "ctr" });
+  });
+  const gy = 264, gh = 288, gx = 64, gw = 588;
+  // 왼쪽 그래프
+  out += ppRect(gx, gy, gw, gh, PT.card, { geom: "roundRect" });
+  out += ppText(gx + 16, gy + 8, gw - 32, 20, [{ t: [{ t: "■ ", size: 10, color: PT.blue }, { t: v.title, size: 10.5, bold: true, color: PT.text }] }]);
+  let lx = gx + 18;
+  v.stages.forEach((st) => {
+    const w = printTextW(st.label, 9) * 1.12 + 8;
+    out += ppRect(lx, gy + 34, 10, 10, st.color);
+    out += ppText(lx + 14, gy + 29, w, 20, [{ t: st.label, size: 9, color: PT.dim }], { anchor: "ctr" });
+    lx += 14 + w + 10;
+  });
+  const grp = v.pts.filter((p) => !p.base);
+  const plotTop = gy + 90, plotBot = gy + gh - 42, plotH = plotBot - plotTop;
+  const maxV = Math.max(1e-6, ...grp.map((p) => p.kg || 0));
+  const gwid = (gw - 32) / Math.max(1, grp.length), bw = 46;
+  grp.forEach((p, i) => {
+    const cx = gx + 16 + gwid * i + gwid / 2;
+    if (p.cur) out += ppRect(cx - gwid / 2 + 2, gy + 52, gwid - 4, plotBot - gy - 52, PT.blueSoft);
+    if (p.future) out += ppText(cx - gwid / 2, plotBot - 26, gwid, 18, [{ t: "예정", size: 9.5, color: PT.dim, align: "ctr" }], { anchor: "ctr" });
+    else {
+      let y = plotBot;
+      v.stages.forEach((st) => {
+        const kg = p.by[st.key] || 0, h = (kg / maxV) * plotH;
+        if (h < 1) return;
+        y -= h;
+        const vh = h > 4 ? h - 1.5 : h;
+        out += ppRect(cx - bw / 2, y, bw, vh, st.color);
+        if (h >= 17) out += ppText(cx - bw / 2, y, bw, vh, [{ t: fmtTon(kg), size: 9, bold: true, color: inkOn(st.color), align: "ctr" }], { anchor: "ctr" });
+      });
+      const d = stockUpdn(p.kg - p.prev.kg);
+      out += ppText(cx - gwid / 2, y - 36, gwid, 18, [{ t: fmtTon(p.kg), size: 11, bold: true, color: PT.text, align: "ctr" }], { anchor: "ctr" });
+      out += ppText(cx - gwid / 2, y - 20, gwid, 16, [{ t: d.t, size: 9, color: d.color, align: "ctr" }], { anchor: "ctr" });
+    }
+    out += ppText(cx - gwid / 2, plotBot + 4, gwid, 20, [{ t: p.label, size: 10.5, bold: !!p.cur, color: p.cur ? PT.blue : PT.dim, align: "ctr" }]);
+    out += ppText(cx - gwid / 2, plotBot + 22, gwid, 16, [{ t: p.sub, size: 8.5, color: p.cur ? PT.blue : PT.faint, align: "ctr" }]);
+  });
+  out += ppRect(gx + 16, plotBot, gw - 32, 1, PT.line);
+  // 오른쪽 표
+  const tx = 666, tw = 550, c0 = 100, cw = (tw - c0) / v.pts.length, hh = 36, rh = (gh - hh) / v.rows.length;
+  out += ppRect(tx, gy, tw, hh, PT.blue);
+  out += ppText(tx, gy, c0, hh, [{ t: "구분", size: 10, bold: true, color: "FFFFFF", align: "ctr" }], { anchor: "ctr" });
+  v.pts.forEach((p, i) => {
+    const x = tx + c0 + cw * i;
+    if (p.cur) { out += ppRect(x, gy, cw, hh, "16288A"); out += ppRect(x, gy + hh, cw, gh - hh, PT.blueSoft); }
+    out += ppText(x, gy + 3, cw, hh - 6, [{ t: p.label, size: 9.5, bold: true, color: "FFFFFF", align: "ctr" }, { t: p.base ? p.sub : p.endSub, size: 8, color: PT.navySoft, align: "ctr" }], { anchor: "ctr", lnSpc: 100000 });
+  });
+  v.rows.forEach((r, ri) => {
+    const y = gy + hh + rh * ri;
+    out += ppRect(tx, y, c0, rh, PT.card);
+    if (r.total) out += ppRect(tx, y, tw, 1.4, PT.blue);
+    out += ppRect(tx, y + rh - 0.8, tw, 0.8, PT.line);
+    if (r.color) out += ppRect(tx + 8, y + rh / 2 - 4, 8, 8, r.color);
+    out += ppText(tx + (r.color ? 21 : 8), y, c0 - (r.color ? 21 : 8), rh, [{ t: r.label, size: r.total ? 10.5 : 9.5, bold: true, color: r.total ? PT.ink : PT.text }], { anchor: "ctr" });
+    r.cells.forEach((c, ci) => {
+      const d = c && c.d != null ? stockUpdn(c.d) : null;
+      out += ppText(tx + c0 + cw * ci, y, cw, rh, c == null ? [{ t: "-", size: 9.5, color: PT.faint, align: "ctr" }]
+        : [{ t: fmtTon(c.kg), size: r.total ? 10.5 : 10, bold: !!r.total, color: r.total ? PT.ink : PT.text, align: "ctr" }, d ? { t: d.t, size: 8.5, color: d.color, align: "ctr" } : null], { anchor: "ctr", lnSpc: 100000 });
+    });
+  });
+  // 시사점 + 특이사항
+  (s.points || []).slice(0, 2).forEach((p, i) => {
+    const y = 560 + i * 29;
+    out += ppRect(64, y, 1152, 26, PT.card, { geom: "roundRect" });
+    out += ppShape(78, y + 6, 14, 14, p.color || PT.blue, { geom: "ellipse" });
+    out += ppText(78, y + 6, 14, 14, [{ t: String(i + 1), size: 8, bold: true, color: "FFFFFF", align: "ctr" }], { anchor: "ctr" });
+    out += ppText(102, y, 1100, 26, [{ t: [{ t: `${p.label}  `, size: 10.5, bold: true, color: p.color || PT.text }, { t: p.text, size: 10.5, color: PT.text }] }], { anchor: "ctr" });
+  });
+  if (s.banner) out += ppBanner(624, s.banner.kind, s.banner.label, s.banner.text, 38);
+  return out;
+}
+
 function slideBody(s) {
   const v = s.visual || {};
+  if (v.type === "stockWeeks") return bodyStockWeeks(v, s);
   if (v.type === "cover") return bodyCover(v);
   if (v.type === "compare") return bodyCompare(v, s);
   if (v.type === "kpi") return bodyKpi(v, s);
@@ -15871,7 +15975,7 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
   }
 
   // ── 재고 현황 — 핵심 · 증감 · 추이 · 특이사항 ──────────────
-  // 기초 = 기간 시작 전날, 기말 = 기간 끝(아직 안 지났으면 오늘). 둘 다 공정이동 이력으로 그날 재고를 되살려 셉니다.
+  // 기초 = 기간 시작 전날, 총 재고 = 기간 끝(아직 안 지났으면 오늘). 둘 다 공정이동 이력으로 그날 재고를 되살려 셉니다.
   if (stockRpt) stockRpt.slides.forEach((x) => S.push({ ...x, kicker: "재고 현황" }));
 
   // ── 7. 현안 과제 및 대응 방안 ───────────────────────────
@@ -15964,6 +16068,23 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
 }
 
 // 보고서용 재고 장표 두 장 — ① 핵심 · 증감 (KPI + 세 줄 요약) ② 추이 (기간 중 재고 흐름 + 특이사항)
+// ▲ 늘어남(초록) · ▼ 줄어듦(빨강) — 보고서 재고 장표가 함께 써요
+const stockUpdn = (kg) => (Math.abs(kg) < 50 ? { t: "0.0", color: PT.dim } : { t: `${kg > 0 ? "▲" : "▼"} ${fmtTon(Math.abs(kg))}`, color: kg > 0 ? PT.green : PT.red });
+// 그 달 주차별 재고 — 주차 마지막 날(진행 중이면 오늘) 재고를 공정별로 다시 세고, 바로 앞 주차와 견줘요.
+// 1주차는 지난달 말일과 견줍니다. 아직 시작하지 않은 주차는 비워 둬요.
+function stockByWeeks(ym, curFrom, lots, idx, today) {
+  const wk = monthWeeks(ym), base = addDaysStr(wk[0].from, -1);
+  const at = (d) => { const m = {}; let kg = 0; stockItemsAt(lots, idx, d).forEach((x) => { m[x.stage] = (m[x.stage] || 0) + x.kg; kg += x.kg; }); return { date: d, by: m, kg }; };
+  const pts = [{ ...at(base), label: "전월 말", sub: mmdd(base), base: true }];
+  wk.forEach((w) => {
+    const sub = `${mmdd(w.from)}~${mmdd(w.to)}`;
+    if (w.from > today) { pts.push({ label: `${w.n}주차`, sub, endSub: `~${mmdd(w.to)}`, future: true }); return; }
+    const d = w.to < today ? w.to : today;
+    pts.push({ ...at(d), label: `${w.n}주차`, sub, endSub: d < w.to ? `${mmdd(d)} 현재` : `~${mmdd(d)}`, cur: w.from === curFrom, prev: pts[pts.length - 1] });
+  });
+  return pts;
+}
+
 function buildStockReport(isMonth, from, to, weeks, src, label) {
   const today = localDateStr();
   const end = to < today ? to : today;
@@ -16061,59 +16182,56 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
   if (!notes.length && sEnd.oldest) notes.push(`최장기 Lot ${sEnd.oldest.lot.lotNo} (${sEnd.oldest.st.cls.label} · ${sEnd.oldest.st.age}일) 외 특이사항 없음`);
   if (!notes.length) notes.push("특이사항 없음");
   const riskColor = sEnd.riskPct >= 20 ? PT.red : sEnd.riskPct >= 10 ? PT.amber : PT.green;
-  const endTag = end === to ? "기말" : `${mmdd(end)} 현재`;
+  const endTag = end === to ? "총 재고" : `총 재고 (${mmdd(end)} 현재)`;
 
   const slides = [];
+  // 첫 장 — 핵심 숫자 · 주차별 공정별 재고(그래프 + 표) · 시사점을 한 장에
+  const stageRows = STAGES.filter((x) => !FINAL_STAGE_KEYS.includes(x.key));
+  const wkPts = stockByWeeks(from.slice(0, 7), isMonth ? "" : from, allLots, idx, today);
+  const cellOf = (p, get) => (p.future ? null : { kg: get(p), d: p.prev ? get(p) - get(p.prev) : null });
+  const mNo = Number(from.slice(5, 7));
   slides.push({
     kicker: "분석", accent: riskColor,
-    title: `${endTag} 재고 ${fmtTon(sEnd.kg)}톤, 기초 대비 ${fmtTon(Math.abs(delta))}톤 ${delta >= 0 ? "증가" : "감소"},\n장기 · 악성재고 ${fmtTon(sEnd.riskKg)}톤 (${sEnd.riskPct.toFixed(1)}%) ${sEnd.riskPct >= 10 ? "집중 관리 필요" : "관리 수준 유지"}`,
-    subtitle: `재고 현황 · 핵심 · 증감 · 추이 · 특이사항 · ${open} → ${end}`,
-    visual: { type: "kpi", items: [
-      { label: `${endTag} 재고`, value: fmtTon(sEnd.kg), unit: "톤", color: PT.text,
-        delta: `기초 ${fmtTon(sOpen.kg)}톤 대비 ${tonD(delta)}`, deltaColor: PT.dim, deltaDir: delta > 0 ? "up" : delta < 0 ? "down" : "flat" },
-      { label: "기간 입고", value: fmtTon(inKg), unit: "톤", color: PT.text,
-        delta: `출하 ${fmtTon(outKg)}톤 · 공정 감량 · 분리 ${tonD(convKg)}`, deltaColor: PT.dim, deltaDir: "flat" },
-      { label: "장기 · 악성 비중", value: sEnd.riskPct.toFixed(1), unit: "%", color: riskColor,
-        delta: `${sEnd.riskCount}건 ${fmtTon(sEnd.riskKg)}톤 · 기초 대비 ${sign(riskUp)}${Math.abs(riskUp).toFixed(1)}%p`,
-        deltaColor: riskUp > 0 ? PT.red : PT.green, deltaDir: riskUp > 0 ? "up" : riskUp < 0 ? "down" : "flat",
-        bar: { pct: sEnd.riskPct, max: Math.max(30, sEnd.riskPct), mark: 10, color: riskColor } },
-      { label: "평균 재고연령 (중량 가중)", value: sEnd.avgAge.toFixed(0), unit: "일", color: PT.text,
-        delta: `기초 ${sOpen.avgAge.toFixed(0)}일 대비 ${sign(sEnd.avgAge - sOpen.avgAge)}${Math.abs(sEnd.avgAge - sOpen.avgAge).toFixed(0)}일`,
-        deltaColor: PT.dim, deltaDir: "flat" },
-    ] },
+    title: `${endTag} ${fmtTon(sEnd.kg)}톤, 기초 대비 ${fmtTon(Math.abs(delta))}톤 ${delta >= 0 ? "증가" : "감소"},\n장기 · 악성재고 ${fmtTon(sEnd.riskKg)}톤 (${sEnd.riskPct.toFixed(1)}%) ${sEnd.riskPct >= 10 ? "집중 관리 필요" : "관리 수준 유지"}`,
+    subtitle: `재고 현황 · ${label} · ${mNo}월 주차별 공정별 · 총 재고 증감 (단위: 톤)`,
+    visual: { type: "stockWeeks",
+      kpis: [
+        { label: endTag, value: fmtTon(sEnd.kg), unit: "톤", color: PT.text,
+          delta: `기초 ${fmtTon(sOpen.kg)}톤 대비 ${tonD(delta)}`, deltaColor: PT.dim, deltaDir: delta > 0 ? "up" : delta < 0 ? "down" : "flat" },
+        { label: "기간 입고", value: fmtTon(inKg), unit: "톤", color: PT.text,
+          delta: `출하 ${fmtTon(outKg)}톤 · 공정 감량 · 분리 ${tonD(convKg)}`, deltaColor: PT.dim, deltaDir: "flat" },
+        { label: "장기 · 악성 비중", value: sEnd.riskPct.toFixed(1), unit: "%", color: riskColor,
+          delta: `${sEnd.riskCount}건 ${fmtTon(sEnd.riskKg)}톤 · 기초 대비 ${sign(riskUp)}${Math.abs(riskUp).toFixed(1)}%p`,
+          deltaColor: riskUp > 0 ? PT.red : PT.green, deltaDir: riskUp > 0 ? "up" : riskUp < 0 ? "down" : "flat" },
+        { label: "평균 재고연령", value: sEnd.avgAge.toFixed(0), unit: "일", color: PT.text,
+          delta: `기초 ${sOpen.avgAge.toFixed(0)}일 대비 ${sign(sEnd.avgAge - sOpen.avgAge)}${Math.abs(sEnd.avgAge - sOpen.avgAge).toFixed(0)}일 · 중량 가중`,
+          deltaColor: PT.dim, deltaDir: "flat" },
+      ],
+      title: `공정별 재고 (톤) · ${mNo}월 주차별`,
+      stages: stageRows.map((x) => ({ key: x.key, label: x.label, color: x.color.replace("#", "") })),
+      pts: wkPts,
+      rows: stageRows.map((x) => ({ label: x.label, color: x.color.replace("#", ""), cells: wkPts.map((p) => cellOf(p, (q) => q.by[x.key] || 0)) }))
+        .concat([{ label: "총 재고", total: true, cells: wkPts.map((p) => cellOf(p, (q) => q.kg)) }]),
+    },
     points: [
       { label: "증감", color: delta >= 0 ? PT.amber : PT.green,
         text: `기초 ${fmtTon(sOpen.kg)} → ${endTag} ${fmtTon(sEnd.kg)}톤 (${tonD(delta)}) = 입고 ${fmtTon(inKg)} − 출하 ${fmtTon(outKg)} ${sign(convKg)} 공정 감량 · 분리 ${fmtTon(Math.abs(convKg))}톤` },
       { label: "추이", color: PT.blue,
         text: `최고 ${peak.label.replace("\n", " ")} ${fmtTon(peak.kg)}톤 · 최저 ${low.label.replace("\n", " ")} ${fmtTon(low.kg)}톤 · 폭 ${fmtTon(peak.kg - low.kg)}톤 · 상태별 ${statusLine}` },
-      { label: "특이사항", color: sEnd.byStatus.obsolete.count || turned.length ? PT.red : PT.green, text: notes.slice(0, 2).join(" / ") },
     ],
+    banner: { kind: sEnd.byStatus.obsolete.count || turned.length ? "action" : "insight", label: "특이사항",
+      text: `${notes.join(" · ")} — 장기 · 악성은 관리용 분류, 평가손실 별도` },
   });
-  if (trend.length >= 2) {
-    const rising = sEnd.kg >= sOpen.kg;
-    slides.push({
-      kicker: "분석", accent: rising ? PT.amber : PT.green,
-      title: rising
-        ? `기간 중 재고 ${fmtTon(Math.abs(delta))}톤 누적,\n최고 ${fmtTon(peak.kg)}톤 (${peak.label.replace("\n", " ")}) 도달`
-        : `기간 중 재고 ${fmtTon(Math.abs(delta))}톤 소진,\n${endTag} ${fmtTon(sEnd.kg)}톤으로 기초 대비 감소`,
-      subtitle: `${isMonth ? "주차별" : "일자별"} 재고 추이 · ${label} (단위: 톤, 공정이동 이력으로 그날 재고 재구성)`,
-      visual: { type: "trend", color: rising ? PT.amber : PT.green,
-        rows: trend.map((p) => ({ label: p.label, value: p.kg / 1000, text: (p.kg / 1000).toFixed(1) })) },
-      banner: { kind: sEnd.byStatus.obsolete.count || turned.length ? "action" : "insight",
-        label: sEnd.byStatus.obsolete.count || turned.length ? "Action Required" : "Insight",
-        text: `${notes.join(" · ")} — 장기 · 악성은 관리용 분류이며 평가손실은 NRV · 진부화 기준 별도 검토` },
-    });
-  }
   if (flow.length) {
     const T = (kg) => fmtTon(Math.abs(kg));
     const sg = (kg) => (Math.abs(kg) < 50 ? "0.0" : `${kg > 0 ? "+" : "−"}${T(kg)}`); // 0.05톤 미만은 0으로
     const hasEtc = flow.some((f) => Math.abs(f.etcK) >= 50);
     const sum = (k) => flow.reduce((a, f) => a + f[k], 0);
-    // 증감 칸 — ▲ 늘어남(초록) · ▼ 줄어듦(빨강). 재고현황의 전일 대비 표시와 같은 색이에요.
-    const updn = (kg) => (Math.abs(kg) < 50 ? { t: "0.0", color: PT.dim } : { t: `${kg > 0 ? "▲" : "▼"} ${T(kg)}`, color: kg > 0 ? PT.green : PT.red, strong: true });
+    // 증감 칸 — ▲ 늘어남(초록) · ▼ 줄어듦(빨강). 글자 크기 · 굵기는 옆 숫자와 같아요.
+    const updn = (kg) => (Math.abs(kg) < 50 ? "0.0" : stockUpdn(kg));
     const head = ["구간", "시작 재고", "입고 (+)", "출하 (−)", "공정 투입 (−)", "공정 산출 (+)", "공정 감량", ...(hasEtc ? ["기타"] : []), "증감", "총 재고"];
     const row = (lbl, f) => [lbl, T(f.openKg), f.inK ? `+${T(f.inK)}` : "-", f.outK ? `−${T(f.outK)}` : "-",
-      f.useK ? `−${T(f.useK)}` : "-", f.makeK ? `+${T(f.makeK)}` : "-", f.useK || f.makeK ? sg(f.procK) : "-", ...(hasEtc ? [sg(f.etcK)] : []), updn(f.d), T(f.endKg)];
+      f.useK ? `−${T(f.useK)}` : "-", f.makeK ? `+${T(f.makeK)}` : "-", f.useK || f.makeK ? sg(f.procK) : "-", ...(hasEtc ? [sg(f.etcK)] : []), updn(f.d), { t: T(f.endKg), color: PT.ink, bold: true }];
     const rows = flow.map((f) => row(isMonth ? `${f.label} ${mmdd(f.from)}~${mmdd(f.to)}` : f.label, f));
     rows.push(row("합계", { openKg: flow[0].openKg, endKg: flow[flow.length - 1].endKg, inK: sum("inK"), outK: sum("outK"),
       useK: sum("useK"), makeK: sum("makeK"), procK: sum("procK"), etcK: sum("etcK"), d: sum("d") }));
@@ -16136,13 +16254,13 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
         note: [
           "총 재고 = 공장 안에 남아 있는 재고 (출하대기 포함 · 출하완료 미포함)",
           "공정 투입 = 생산실적으로 다 쓰였거나 일부 투입한 Lot (재고에서 빠짐) · 공정 산출 = 그때 생긴 생산 Lot (재고로 들어옴)",
-          "공정 감량 = 공정 산출 − 공정 투입 (공정을 거치며 줄어든 무게)",
+          "공정 감량 = 공정 산출 − 공정 투입 (공정을 거치며 줄어든 무게) · 입고와 출하가 없는 구간은 증감과 같은 값",
           backlog.length ? `${backlog.map((f) => f.label).join(" · ")}: 산출이 투입보다 많음 — 앞 구간에 투입한 양(설비 안에 있던 양)이 이 구간에 배출된 것` : "",
           hasEtc ? "기타 = Lot을 지우거나 무게를 고친 것처럼 이동 기록으로 설명되지 않는 차이" : "",
         ].filter(Boolean).join("\n") },
     });
   }
-  return { slides, sOpen, sEnd, itemsEnd, inKg, outKg, delta, convKg, trend, flow, turned, notes, open, end, endTag };
+  return { slides, sOpen, sEnd, itemsEnd, inKg, outKg, delta, convKg, trend, flow, wkPts, turned, notes, open, end };
 }
 
 // 주차 — 한 주는 "금요일 ~ 목요일"이고, 달이 바뀌면 그 자리에서 끊어요. 새 달은 1일부터 1주차예요.
@@ -16364,6 +16482,40 @@ function SlideVisual({ v }) {
     </div>` : null}
     </div>`;
   }
+  // 재고 현황 — 핵심 숫자 + 주차별 공정별 재고 (누적 막대 + 표)
+  if (v.type === "stockWeeks") {
+    const grp = v.pts.filter((p) => !p.base);
+    const maxV = Math.max(1e-6, ...grp.map((p) => p.kg || 0));
+    const H = 190; // 가장 높은 막대(px)
+    const dn = (kg) => { const d = stockUpdn(kg); return html`<small style=${{ color: hx2(d.color) }}>${d.t}</small>`; };
+    return html`<div>
+      <${SlideVisual} v=${{ type: "kpi", items: v.kpis }} />
+      <div className="ivs-sv-cmp ivs-sv-sw">
+        <div className="ivs-sv-cmpchart">
+          <div className="ivs-sv-cmpchart-h"><span>■ ${v.title}</span></div>
+          <div className="ivs-sv-swleg">${v.stages.map((st) => html`<span key=${st.key}><i style=${{ background: `#${st.color}` }}></i>${st.label}</span>`)}</div>
+          <div className="ivs-sv-cmpgroups many">
+            ${grp.map((p, gi) => html`<div className=${`ivs-sv-cmpgroup ${p.cur ? "cur" : ""}`} key=${gi}>
+              <div className="ivs-sv-cmpbars ivs-sv-swcol">
+                ${p.future ? html`<span className="none">예정</span>` : html`
+                  <b>${fmtTon(p.kg)}</b>${dn(p.kg - p.prev.kg)}
+                  ${v.stages.slice().reverse().map((st) => { const kg = p.by[st.key] || 0, h = (kg / maxV) * H;
+                    return h < 1 ? null : html`<i key=${st.key} title=${`${p.label} ${st.label} ${fmtTon(kg)}톤`} style=${{ height: `${h}px`, borderBottomWidth: h > 5 ? 2 : 0, background: `#${st.color}`, color: `#${inkOn(st.color)}` }}>${h >= 18 ? fmtTon(kg) : ""}</i>`; })}`}
+              </div>
+              <div className="ivs-sv-cmpgl">${p.label}<small>${p.sub.split("~")[0]}~<wbr />${p.sub.split("~")[1]}</small></div>
+            </div>`)}
+          </div>
+        </div>
+        <div className="ivs-table-wrap"><table className="ivs-sv-cmptable ivs-sv-swtable">
+          <thead><tr><th>구분</th>${v.pts.map((p, i) => html`<th key=${i} className=${p.cur ? "hi" : ""}>${p.label}<small>${p.base ? p.sub : p.endSub}</small></th>`)}</tr></thead>
+          <tbody>${v.rows.map((r, ri) => html`<tr key=${ri} className=${r.total ? "tot" : ""}>
+            <th>${r.color ? html`<i style=${{ background: `#${r.color}` }}></i>` : null}${r.label}</th>
+            ${r.cells.map((c, ci) => html`<td key=${ci} className=${v.pts[ci].cur ? "hi" : ""}>${c == null ? "-" : html`<span>${fmtTon(c.kg)}</span>${c.d == null ? null : dn(c.d)}`}</td>`)}
+          </tr>`)}</tbody>
+        </table></div>
+      </div>
+    </div>`;
+  }
   if (v.type === "kpi") {
     return html`<div className="ivs-slide-kpis">
       ${v.items.map((k, i) => html`<div className="ivs-slide-kpi" key=${i}>
@@ -16580,7 +16732,7 @@ function SlideVisual({ v }) {
         <thead><tr>${v.head.map((h, i) => html`<th key=${i} className=${i > 0 ? "ivs-right" : ""}>${h}</th>`)}</tr></thead>
         <tbody>${v.rows.map((r, i) => html`<tr key=${i}>
           ${r.map((c, j) => (c && typeof c === "object"
-            ? html`<td key=${j} className="ivs-right"><span className=${c.strong ? "ivs-slide-cellhi" : ""} style=${{ color: hx2(c.color) }}>${c.t}</span></td>`
+            ? html`<td key=${j} className="ivs-right"><span style=${{ color: hx2(c.color), fontWeight: c.bold ? 700 : null, whiteSpace: "nowrap" }}>${c.t}</span></td>`
             : html`<td key=${j} className=${j > 0 ? "ivs-right" : ""}>${c}</td>`))}
         </tr>`)}</tbody>
       </table></div>

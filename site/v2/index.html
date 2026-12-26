@@ -1038,6 +1038,7 @@
   .ivs-ut-noplan-fix { color: var(--text); }
   .ivs-chart-notes { margin-top: 6px; font-size: 12px; line-height: 1.55; color: var(--text-faint); word-break: keep-all; overflow-wrap: anywhere; }
   .ivs-chart-notes b { color: var(--text-dim); }
+  .ivs-dailyach-card .ivs-section-hint { word-break: keep-all; }
   .ivs-dach-vrow.rate .ivs-dach-rh { font-size: 11.5px; line-height: 1.25; color: var(--info); font-weight: 600; }
   .ivs-dach-vrow.rate .ivs-dach-vals span, .ivs-dach-vrow.rate .ivs-dach-cum, .ivs-dach-vrow.rate .ivs-dach-rh { color: var(--dach-rate); font-weight: 600; }
   .ivs-dach-vrow.rate .ivs-dach-cum { font-weight: 700; }
@@ -9473,6 +9474,22 @@ function runsOfVendor(runs, lots, vendor) {
   });
   return out;
 }
+// 그날 가동시간 중 이 거래처 몫(분). 가동시간은 거래처별로 적지 않으니, 주간 · 야간마다 투입 중량 비율로 나눠요.
+// 투입이 없던 교대의 시간은 투입이 있던 교대로 넘겨서, 거래처 몫을 다 더하면 그날 전체 가동시간과 같아요.
+// rec = dayRecord 결과, all · mine = 그날의 전체 실적 · 거래처 실적(runsOfVendor), dayDowns = 그날의 비가동
+function vendorRunMin(rec, all, mine, dayDowns) {
+  const kg = (list, sh) => list.reduce((a, r) => a + (r.process !== "cdout" && (sh == null || (r.shift === "night" ? "night" : "day") === sh) ? Number(r.inputKg) || 0 : 0), 0);
+  const total = kg(all), own = kg(mine);
+  if (!(rec.runMin > 0) || !(total > 0) || !(own > 0)) return 0;
+  const parts = [["day", rec.plan.dayHours], ["night", rec.plan.nightHours]]
+    .map(([sh, hours]) => ({ all: kg(all, sh), own: kg(mine, sh),
+      min: Math.max(0, (Number(hours) || 0) * 60 - (dayDowns || []).reduce((a, d) => a + ((d.shift === "night" ? "night" : "day") === sh && dtRuleOf(d) !== "quality" ? Number(d.min) || 0 : 0), 0)) }))
+    .filter((p) => p.all > 0);
+  // 계획에 없던 교대에 투입한 날(특근 등)은 교대로 나눌 시간이 없어 하루 전체를 중량 비율로 나눠요
+  if (parts.some((p) => p.min <= 0)) return rec.runMin * (own / total);
+  const sum = parts.reduce((a, p) => a + p.min, 0);
+  return parts.reduce((a, p) => a + rec.runMin * (p.min / sum) * (p.own / p.all), 0);
+}
 // 일자별 요약을 달마다 묶어요 (연간 · 긴 기간 제조일보)
 function monthRollup(days) {
   const m = new Map();
@@ -17676,8 +17693,10 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
       cp += plan; ca += act;
       // 시간당 투입량 — 실적 ÷ 가동시간(조업시간 − 비가동). 계획 쪽은 계획량 ÷ 조업시간.
       const rec = dayRecord(d, mes, runs, downs || []);
-      cr += rec.runMin;
-      return { date: d, plan, act, cumPlan: cp, cumAct: ca, runMin: rec.runMin, planMin: rec.planMin, capa: rec.capa, cumRun: cr };
+      const onDay = (r) => r.date === d;
+      const runMin = logVendor ? vendorRunMin(rec, runs.filter(onDay), vRuns.filter(onDay), (downs || []).filter(onDay)) : rec.runMin;
+      cr += runMin;
+      return { date: d, plan, act, cumPlan: cp, cumAct: ca, runMin, planMin: rec.planMin, capa: rec.capa, cumRun: cr };
     });
     if (kpPeriod.ym || !kpPeriod.byMonth) return list;
     const byM = new Map();
@@ -17689,7 +17708,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
       byM.set(k, g);
     });
     return Array.from(byM.values());
-  }, [kpPeriod, vRuns, runs, downs, mes, today]);
+  }, [kpPeriod, vRuns, runs, downs, mes, today, logVendor]);
   const toggleInput = (id) => { setOverride(false); setForm((f) => ({
     ...f, inputQty: Object.fromEntries(Object.entries(f.inputQty || {}).filter(([k]) => k !== id)),
     inputIds: f.inputIds.includes(id) ? f.inputIds.filter((x) => x !== id) : [...f.inputIds, id] })); };
@@ -17863,11 +17882,11 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
       <div className="ivs-card ivs-dailyach-card">
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">${kpPeriod.ym ? `${Number(kpPeriod.ym.slice(5))}월 일별` : kpPeriod.range ? `기간 ${kpPeriod.byMonth ? "월별" : "일별"}` : `${logYear}년 월별`} 투입 · 계획${logVendor ? html` <span className="ivs-log-vchip">${logVendor}</span>` : null}</h2>
-          <span className="ivs-section-hint">${kpDays.length ? (kpPeriod.ym ? `${mmdd(kpDays[0].date)} ~ ${mmdd(kpDays[kpDays.length - 1].date)}` : `${ymd2(kpPeriod.from)} ~ ${ymd2(kpPeriod.to)}`) : ""} · 막대 = ${kpPeriod.byMonth && !kpPeriod.ym ? "한 달" : "하루"} 실적(진한색) · 계획(옅은색) · ${logVendor ? "실적은 이 거래처 투입분, 계획은 전체" : "선 = 처리량 (kg/hr)"}</span>
+          <span className="ivs-section-hint">${kpDays.length ? (kpPeriod.ym ? `${mmdd(kpDays[0].date)} ~ ${mmdd(kpDays[kpDays.length - 1].date)}` : `${ymd2(kpPeriod.from)} ~ ${ymd2(kpPeriod.to)}`) : ""} · 막대 = ${kpPeriod.byMonth && !kpPeriod.ym ? "한 달" : "하루"} 실적(진한색) · 계획(옅은색) · 선 = 처리량 (kg/hr)${logVendor ? " · 실적과 처리량은 이 거래처 투입분, 계획은 전체" : ""}</span>
         </div>
         <${DailyAchieveChart} days=${kpDays} selected=${kpPeriod.day ? kpPeriod.from : logMode === "week" && logWeek ? logWeek.from : null}
           selTo=${!kpPeriod.day && logMode === "week" && logWeek ? logWeek.to : null}
-          unit=${kpPeriod.byMonth && !kpPeriod.ym ? "month" : "day"} hideRate=${!!logVendor}
+          unit=${kpPeriod.byMonth && !kpPeriod.ym ? "month" : "day"} vendor=${logVendor}
           emptyText=${kpPeriod.ym ? null : "고른 기간이 아직 시작되지 않았어요."} />
       </div>
 
@@ -22402,7 +22421,7 @@ const dachNum = (kg, cum) => {
   const t = kg / 1000;
   return cum && t >= 100 ? Math.round(t).toLocaleString("ko-KR") : fmtTon(kg);
 };
-function DailyAchieveChart({ days, selected, selTo, unit = "day", hideRate = false, emptyText }) {
+function DailyAchieveChart({ days, selected, selTo, unit = "day", vendor = "", emptyText }) {
   // 고른 날(일일) 또는 고른 주(주간)를 음영으로 — selTo가 있으면 selected ~ selTo 범위
   const isSel = (d) => !!selected && d >= selected && d <= (selTo || selected);
   if (!days || days.length === 0) return html`<div className="ivs-prod-empty center">${emptyText || "아직 시작하지 않은 달이에요."}</div>`;
@@ -22417,7 +22436,7 @@ function DailyAchieveChart({ days, selected, selTo, unit = "day", hideRate = fal
   const x = (i) => ((i + 0.5) / n) * 1000;
   // 처리량(kg/hr) 선 — 막대(톤)와 단위가 달라 오른쪽에 kg/hr 눈금을 따로 둬요. 눈금은 배경 격자(25%)에 맞춰요.
   // 실적이 없는 날(휴무 등)은 처리량 0으로 찍어 선이 끊기지 않게 이어요.
-  const rates = hideRate ? [] : days.map((d) => kgPerHr(d.act, d.runMin) || 0);
+  const rates = days.map((d) => kgPerHr(d.act, d.runMin) || 0);
   const maxRate = Math.max(0, ...rates.filter((v) => v != null));
   const rateTop = maxRate > 0 ? Math.ceil((maxRate * 1.05) / 200) * 200 : 0;
   const ry = (v) => 200 - (v / rateTop) * 200;
@@ -22475,18 +22494,18 @@ function DailyAchieveChart({ days, selected, selTo, unit = "day", hideRate = fal
             </div>
             <span className=${`ivs-dach-cum ${k === "act" && last.cumAct > 0 ? (last.cumAct >= last.cumPlan ? "up" : "down") : ""}`}>${last[ck] ? fmtTon(last[ck]) : "–"}</span>
           </div>`)}
-        ${hideRate ? null : html`<div className="ivs-dach-row ivs-dach-vrow rate" title=${`처리량 (kg/hr) = ${mon ? "그 달" : "그날"} 실적 ÷ 가동시간 (조업시간 − 비가동)`}>
+        <div className="ivs-dach-row ivs-dach-vrow rate" title=${`처리량 (kg/hr) = ${mon ? "그 달" : "그날"} ${vendor ? "이 거래처 " : ""}실적 ÷ ${vendor ? "이 거래처 몫 " : ""}가동시간 (조업시간 − 비가동)`}>
           <span className="ivs-dach-rh">처리량<br />(kg/hr)</span>
           <div className="ivs-dach-vals">
             ${days.map((d) => {
               const v = kgPerHr(d.act, d.runMin);
               const pr = kgPerHr(d.plan, d.planMin);
               return html`<span key=${d.date} className=${isSel(d.date) ? "sel" : ""}
-                title=${`${d.date} 처리량 ${v == null ? "–" : `${Math.round(v).toLocaleString("ko-KR")} kg/hr`} · 가동 ${fmtMin(d.runMin)}${pr != null ? ` · 계획 기준 ${Math.round(pr).toLocaleString("ko-KR")} kg/hr` : ""}${d.capa ? ` · 설비 능력 ${Number(d.capa).toLocaleString("ko-KR")} kg/hr` : ""}`}>${rateNum(v)}</span>`;
+                title=${`${d.date} 처리량 ${v == null ? "–" : `${Math.round(v).toLocaleString("ko-KR")} kg/hr`} · ${vendor ? "이 거래처 몫 " : ""}가동 ${fmtMin(Math.round(d.runMin))}${pr != null ? ` · 계획 기준 ${Math.round(pr).toLocaleString("ko-KR")} kg/hr` : ""}${d.capa ? ` · 설비 능력 ${Number(d.capa).toLocaleString("ko-KR")} kg/hr` : ""}`}>${rateNum(v)}</span>`;
             })}
           </div>
           <span className="ivs-dach-cum" title="기간 실적 ÷ 기간 가동시간">${rateNum(kgPerHr(last.cumAct, last.cumRun))}</span>
-        </div>`}
+        </div>
       </div>
       </div></div>
       <div className="ivs-legend" style=${{ marginTop: 8 }}>
@@ -22496,7 +22515,7 @@ function DailyAchieveChart({ days, selected, selTo, unit = "day", hideRate = fal
       </div>
       <div className="ivs-chart-notes">
         <div>막대 단위 톤 · 실적이 계획 이상이면 초록, 미달이면 빨강 · 오른쪽 끝은 누계${ratePath ? " · 주황 선은 처리량(kg/hr) — 오른쪽 주황 눈금으로 읽어요" : ""}</div>
-        ${hideRate ? html`<div>거래처별로 볼 때는 처리량(kg/hr) 줄을 숨겨요 — 가동시간은 거래처로 나눌 수 없어서요</div>`
+        ${vendor ? html`<div><b>처리량(kg/hr)</b> = 이 거래처 실적 ÷ 이 거래처 몫 가동시간 · 같은 교대에 여러 거래처를 넣었으면 가동시간을 투입 중량 비율로 나눠요 · 오른쪽 끝은 이 거래처를 작업한 날만의 평균</div>`
           : html`<div><b>처리량(kg/hr)</b> = ${mon ? "그 달" : "그날"} 실적 ÷ 가동시간 (가동시간 = 조업시간 − 비가동) · 오른쪽 끝은 기간 평균 · 숫자에 마우스를 올리면 계획 속도와 설비 능력</div>`}
       </div>
     </div>`;

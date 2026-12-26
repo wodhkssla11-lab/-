@@ -2392,18 +2392,18 @@
   .ivs-slide.cover .ivs-slide-foot { border-top-color: rgba(201,213,245,.5); color: #C9D5F5; }
   @media (max-width: 860px) { .ivs-slide-coverbody { grid-template-columns: 1fr; } }
   /* 요약 — 비교표 + 투입량 막대 */
-  .ivs-sv-cmp { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+  .ivs-sv-cmp { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
   .ivs-sv-cmp .ivs-table-wrap { border: none; }
-  .ivs-sv-cmptable { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-  .ivs-sv-cmptable th, .ivs-sv-cmptable td { padding: 7px 8px; text-align: center; border-bottom: 1px solid #D2DDF4; white-space: nowrap; }
-  .ivs-sv-cmptable thead th { background: #1D33A8; color: #FFFFFF; font-weight: 700; font-size: 11.5px; line-height: 1.25; }
+  .ivs-sv-cmptable { width: 100%; height: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .ivs-sv-cmptable th, .ivs-sv-cmptable td { padding: 6px 4px; text-align: center; border-bottom: 1px solid #D2DDF4; white-space: nowrap; }
+  .ivs-sv-cmptable thead th { background: #1D33A8; color: #FFFFFF; font-weight: 700; font-size: 11px; line-height: 1.25; }
   .ivs-sv-cmptable thead th.hi { background: #16288A; }
   .ivs-sv-cmptable thead th small { display: block; font-weight: 400; font-size: 10px; color: #C9D5F5; }
-  .ivs-sv-cmptable tbody th { background: #F4F6FB; color: #121A3A; font-weight: 700; text-align: left; }
+  .ivs-sv-cmptable tbody th { padding-left: 9px; background: #F4F6FB; color: #121A3A; font-weight: 700; text-align: left; }
   .ivs-sv-cmptable td { color: #121A3A; }
   .ivs-sv-cmptable td.hi { background: #EEF2FB; font-weight: 700; }
-  .ivs-sv-cmpchart { background: #F4F6FB; border-radius: 8px; padding: 12px 14px 10px; display: flex; flex-direction: column; min-height: 230px; }
-  .ivs-sv-cmpchart-h { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #121A3A; }
+  .ivs-sv-cmpchart { background: #F4F6FB; border-radius: 8px; padding: 12px 14px 10px; display: flex; flex-direction: column; min-height: 320px; }
+  .ivs-sv-cmpchart-h { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; white-space: nowrap; font-size: 12px; font-weight: 700; color: #121A3A; }
   .ivs-sv-cmpchart-h > span:first-child { color: #121A3A; }
   .ivs-sv-cmpleg { font-size: 11px; font-weight: 400; color: #5C667E; display: inline-flex; align-items: center; gap: 5px; }
   .ivs-sv-cmpleg i { width: 9px; height: 9px; display: inline-block; margin-left: 6px; }
@@ -2411,11 +2411,11 @@
   .ivs-sv-cmpgroups { flex: 1; display: flex; gap: 10px; margin-top: 10px; }
   .ivs-sv-cmpgroup { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
   .ivs-sv-cmpbars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 6px; border-bottom: 1px solid #D2DDF4; min-height: 140px; }
-  .ivs-sv-cmpbar { width: 30px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .ivs-sv-cmpbar { width: 46px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
   .ivs-sv-cmpbar i { width: 100%; display: block; }
-  .ivs-sv-cmpbar em { font-style: normal; font-size: 10.5px; color: #5C667E; margin-bottom: 3px; }
+  .ivs-sv-cmpbar em { font-style: normal; font-size: 12px; color: #5C667E; margin-bottom: 3px; }
   .ivs-sv-cmpbar em.act { color: #1D33A8; font-weight: 700; }
-  .ivs-sv-cmpgl { text-align: center; font-size: 11.5px; color: #5C667E; margin-top: 6px; white-space: nowrap; }
+  .ivs-sv-cmpgl { text-align: center; font-size: 12.5px; color: #5C667E; margin-top: 6px; white-space: nowrap; }
   .ivs-sv-cmpgroup.cur .ivs-sv-cmpgl { color: #1D33A8; font-weight: 700; }
   .ivs-sv-stock { display: grid; grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
   .ivs-sv-stk-card { background: #F4F6FB; border-radius: 8px; padding: 10px 14px; min-width: 0; }
@@ -2433,14 +2433,40 @@
   .ivs-sv-stk-rows b { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .ivs-sv-stk-none { font-size: 11px; color: #9AA0A6; }
   @media (max-width: 980px) { .ivs-sv-stock { grid-template-columns: 1fr; } }
-  .ivs-sv-cmpgl small { display: block; font-size: 9.5px; font-weight: 400; color: #9AA0A6; letter-spacing: -.02em; }
+  .ivs-sv-cmpgl small { display: block; font-size: 10.5px; font-weight: 400; color: #9AA0A6; letter-spacing: -.02em; }
   .ivs-sv-cmpgroup.cur .ivs-sv-cmpgl small { color: #1D33A8; }
   .ivs-sv-cmpgroups.many { gap: 4px; }
   .ivs-sv-cmpgroups.many .ivs-sv-cmpgroup.cur .ivs-sv-cmpbars { background: #EEF2FB; border-radius: 4px 4px 0 0; }
   .ivs-sv-cmpgroups.many .ivs-sv-cmpbars { gap: 3px; padding-top: 18px; }
-  .ivs-sv-cmpgroups.many .ivs-sv-cmpbar { width: 20px; }
-  .ivs-sv-cmpgroups.many .ivs-sv-cmpbar em { font-size: 9.5px; letter-spacing: -.03em; white-space: nowrap; }
-  @media (max-width: 980px) { .ivs-sv-cmp { grid-template-columns: 1fr; } }
+  .ivs-sv-cmpgroups.many .ivs-sv-cmpbar { width: 32px; }
+  .ivs-sv-cmpgroups.many .ivs-sv-cmpbar em { font-size: 11px; letter-spacing: -.03em; white-space: nowrap; }
+  /* 달성율 — 막대 위에 글자 + 얇은 게이지. 채워진 만큼이 달성율이고(100%에서 가득), 100% 이상이면 초록 */
+  .ivs-sv-cmpach { margin: 0 6px 6px; text-align: center; }
+  .ivs-sv-cmpach span { display: block; font-size: 13px; line-height: 18px; font-weight: 700; color: #121A3A; white-space: nowrap; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .ivs-sv-cmpach small { font-size: 11px; font-weight: 400; color: #5C667E; }
+  .ivs-sv-cmpach u { display: block; height: 6px; margin-top: 3px; border-radius: 3px; background: #DDE4F2; overflow: hidden; text-decoration: none; }
+  .ivs-sv-cmpach i { display: block; height: 100%; background: #E8992E; }
+  .ivs-sv-cmpach.ok i { background: #0E9F6E; }
+  .ivs-sv-cmpach.none u { visibility: hidden; }
+  .ivs-sv-cmpach.none span { font-size: 11.5px; color: #5C667E; font-weight: 400; }
+  .ivs-sv-cmpleg i.ach { background: #E8992E; }
+  @media screen and (max-width: 640px) {
+    .ivs-sv-cmpchart { padding-left: 8px; padding-right: 8px; }
+    .ivs-sv-cmpach { margin-left: 1px; margin-right: 1px; }
+    .ivs-sv-cmpach span { font-size: 12px; }
+    .ivs-sv-cmpgroups.many .ivs-sv-cmpach.none span { font-size: 10px; }
+    .ivs-sv-cmpgroups.many .ivs-sv-cmpach small { display: none; }
+    .ivs-sv-cmpgroups.many .ivs-sv-cmpgl small { white-space: normal; line-height: 1.25; }
+    .ivs-sv-cmpgroups.many .ivs-sv-cmpbars { gap: 2px; }
+    .ivs-sv-cmpgroups.many .ivs-sv-cmpbar { width: 24px; }
+    .ivs-sv-cmpgroups.many .ivs-sv-cmpbar em { font-size: 9.5px; }
+  }
+  @media (max-width: 980px) { .ivs-sv-cmp { grid-template-columns: minmax(0, 1fr); } }
+  @media screen and (min-width: 1241px) and (max-width: 1360px) {
+    .ivs-sv-cmpgroups.many .ivs-sv-cmpach small { display: none; }
+    .ivs-sv-cmptable { font-size: 11px; } .ivs-sv-cmptable th, .ivs-sv-cmptable td { padding: 6px 2px; } .ivs-sv-cmptable thead th { font-size: 10.5px; letter-spacing: -.02em; } .ivs-sv-cmptable tbody th { padding-left: 6px; }
+  }
+  @media screen and (max-width: 1240px) { .ivs-sv-cmp { grid-template-columns: minmax(0, 1fr); } }
   .ivs-weekseg .ivs-seg-btn { padding-left: 10px; padding-right: 10px; }
 
 </style>
@@ -7651,7 +7677,7 @@ let LIVE_DATA = FALLBACK_DATA;
 const fmtKg = (n) => (n == null ? "-" : `${Number(n).toLocaleString("ko-KR", { maximumFractionDigits: 1 })} Kg`);
 const fmtTon = (kg) =>
   (kg / 1000).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-// 주차 — 주간 보고와 같은 "금요일 ~ 목요일" 주 (그 주 목요일이 속한 달의 주차)
+// 주차 — 주간 보고와 같은 주 (금 ~ 목, 달이 바뀌면 끊어요 → monthWeeks)
 const weekLabel = (dateStr) => {
   if (!dateStr) return "-";
   const w = weekOfDate(dateStr);
@@ -8730,8 +8756,8 @@ function recoveryRecords(runs, lots, opts) {
   });
   return { recs, cd };
 }
-// 기간 칸 열쇠 — 일 · 주(금 ~ 목, 그 주 목요일 날짜) · 월 · 연
-const periodKeyOf = (date, gran) => (gran === "all" ? "all" : gran === "day" ? date : gran === "week" ? thursdayOf(date)
+// 기간 칸 열쇠 — 일 · 주(그 주차의 마지막 날) · 월 · 연
+const periodKeyOf = (date, gran) => (gran === "all" ? "all" : gran === "day" ? date : gran === "week" ? weekEndOf(date)
   : gran === "month" ? date.slice(0, 7) : date.slice(0, 4));
 // 합계 칸 하나 — 투입 · 배출 · 회수율
 const recCell = () => ({ inKg: 0, cell: 0, bm: 0, cu: 0, al: 0, cd: 0, calcineIn: 0 });
@@ -8865,10 +8891,8 @@ function recoveryPeriods(gran, ref, years) {
     return Array.from({ length: last }, (_, i) => `${ref}-${pad2(i + 1)}`);
   }
   if (gran === "week") {
-    const keys = [];
-    // 주는 그 주 목요일이 속한 해 · 달로 셉니다 (주간 보고와 같은 금 ~ 목)
-    dateRange(`${ref}-01-01`, `${ref}-12-31`).forEach((d) => { const k = thursdayOf(d); if (k.slice(0, 4) === String(ref) && !keys.includes(k)) keys.push(k); });
-    return keys;
+    // 1월 1주차 ~ 12월 마지막 주차 (주간 보고와 같은 주차)
+    return Array.from({ length: 12 }, (_, i) => monthWeeks(`${ref}-${pad2(i + 1)}`).map((w) => w.to)).flat();
   }
   if (gran === "month") return Array.from({ length: 12 }, (_, i) => `${ref}-${pad2(i + 1)}`);
   return (years || []).slice().sort();
@@ -9435,10 +9459,10 @@ function monthRollup(days) {
   return Array.from(m.values()).map((g) => ({ ...g, rates: recRates(g) }));
 }
 const ymLabel = (ym) => `${Number(ym.slice(0, 4))}년 ${Number(ym.slice(5, 7))}월`;
-// 제조일보 기간 — 월간(그 달 전체) 또는 주간(금 ~ 목, week = monthWeeks 의 한 주)
+// 제조일보 기간 — 월간(그 달 전체) 또는 주간(week = monthWeeks 의 한 주)
 function logSpan(ym, week) {
   if (week) return { from: week.from, to: week.to, week: true, doc: "주간 제조일보", per: "이 주",
-    title: `${week.label} (${mmdd(week.from)}~${mmdd(week.to)})`, key: thursdayOf(week.to), gran: "week" };
+    title: `${week.label} (${mmdd(week.from)}~${mmdd(week.to)})`, key: week.to, gran: "week" };
   const l = monthDateList(ym);
   const [y, m] = ym.split("-").map(Number);
   return { from: l[0], to: l[l.length - 1], week: false, doc: "월간 제조일보", per: "이 달", title: `${y}년 ${m}월`, key: ym, gran: "month" };
@@ -10123,13 +10147,13 @@ function slideFrame(s, idx, total) {
 }
 
 // 하단 강조 배너 — "그래서 무엇을 할 것인가"를 한 줄로 못박아요.
-function ppBanner(y, kind, label, text) {
+function ppBanner(y, kind, label, text, h = 54) {
   const color = kind === "action" ? PT.red : kind === "insight" ? PT.green : PT.blue;
   const soft = kind === "action" ? PT.redSoft : kind === "insight" ? PT.greenSoft : PT.blueSoft;
-  let out = ppRect(64, y, 1152, 54, soft, { geom: "roundRect" });
-  out += ppRect(64, y, 4, 54, color);
-  out += ppShape(86, y + 19, 16, 16, color, { geom: kind === "action" ? "triangle" : "ellipse" });
-  out += ppText(112, y, 1090, 54, [{ t: [
+  let out = ppRect(64, y, 1152, h, soft, { geom: "roundRect" });
+  out += ppRect(64, y, 4, h, color);
+  out += ppShape(86, y + (h - 16) / 2, 16, 16, color, { geom: kind === "action" ? "triangle" : "ellipse" });
+  out += ppText(112, y, 1090, h, [{ t: [
     { t: `${label}  `, size: 11.5, bold: true, color },
     { t: text, size: 11.5, color: PT.text },
   ] }], { anchor: "ctr" });
@@ -10567,68 +10591,78 @@ function bodyPlanActual(v, s) {
   return out;
 }
 
-// 요약 — 결론 먼저. 왼쪽 표 = 지난 기간 실적 · 이번 기간 계획/실적 · 계획 대비 · 다음 기간 계획,
-// 오른쪽 그래프 = 투입량 막대 (지난 · 이번 · 다음), 아래 = 핵심 시사점 3줄 + 요청사항 배너.
+// 요약 — 결론 먼저. 왼쪽 그래프(크게) = 투입량 막대 + 달성율 게이지,
+// 오른쪽 표(작게) = 지난 기간 실적 · 이번 기간 계획/실적 · 계획 대비 · 다음 기간 계획, 아래 = 핵심 시사점 3줄 + 요청사항 배너.
+const ACH = { track: "DDE4F2", fill: "E8992E", ok: "0E9F6E" }; // 달성율 게이지 — 바탕 · 100% 미만 · 100% 이상
 function bodyCompare(v, s) {
   let out = "";
   const cols = v.cols || [], rows = v.rows || [];
   // 재고 칸이 붙으면 표 줄 높이를 줄여 자리를 만들어요 (표 · 재고 · 시사점 · 배너가 한 장에).
   const stk = v.stock || null;
-  const tx = 64, ty = 196, tw = 704, rh = stk ? 28 : 34, c0 = 148;
+  const tx = 708, ty = 196, tw = 508, rh = stk ? 31 : 36, c0 = 104;
   const cw = (tw - c0) / Math.max(1, cols.length);
   out += ppRect(tx, ty, tw, rh, PT.blue);
   out += ppText(tx + 10, ty, c0 - 20, rh, [{ t: "구분", size: 10.5, bold: true, color: "FFFFFF", align: "ctr" }], { anchor: "ctr" });
   cols.forEach((c, i) => {
     const hi = i === v.hiCol;
     if (hi) out += ppRect(tx + c0 + cw * i, ty, cw, rh, "16288A");
-    out += ppText(tx + c0 + cw * i + 4, ty, cw - 8, rh, [{ t: c, size: 10, bold: true, color: "FFFFFF", align: "ctr" }], { anchor: "ctr" });
+    out += ppText(tx + c0 + cw * i + 2, ty, cw - 4, rh, [{ t: c, size: 9.5, bold: true, color: "FFFFFF", align: "ctr" }], { anchor: "ctr" });
   });
   rows.forEach((r, ri) => {
     const y = ty + rh * (ri + 1);
     out += ppRect(tx, y, c0, rh, PT.card);
     if (v.hiCol != null) out += ppRect(tx + c0 + cw * v.hiCol, y, cw, rh, PT.blueSoft);
     out += ppRect(tx, y + rh - 0.8, tw, 0.8, PT.line);
-    out += ppText(tx + 10, y, c0 - 16, rh, [{ t: r.label, size: 10.5, bold: true, color: PT.text }], { anchor: "ctr" });
+    out += ppText(tx + 8, y, c0 - 8, rh, [{ t: r.label, size: 10, bold: true, color: PT.text }], { anchor: "ctr" });
     r.cells.forEach((c, ci) => {
-      out += ppText(tx + c0 + cw * ci + 4, y, cw - 8, rh, [{ t: String(c == null ? "-" : c), size: 10.5,
+      out += ppText(tx + c0 + cw * ci + 2, y, cw - 4, rh, [{ t: String(c == null ? "-" : c), size: /시간 /.test(String(c)) ? (String(c).length > 8 ? 8 : 8.5) : 10,
         bold: ci === v.hiCol || !!(r.colors && r.colors[ci]), color: (r.colors && r.colors[ci]) || PT.text, align: "ctr" }], { anchor: "ctr" });
     });
   });
-  // 오른쪽 — 투입량 막대
+  // 왼쪽 — 투입량 막대 + 달성율
   const ch = v.chart || { groups: [] };
-  const gx = 792, gy = 196, gw = 424, gh = rh * (rows.length + 1);
+  const gx = 64, gy = 196, gw = 628, gh = rh * (rows.length + 1);
   out += ppRect(gx, gy, gw, gh, PT.card, { geom: "roundRect" });
   out += ppText(gx + 16, gy + 10, gw - 32, 20, [{ t: [
     { t: "■ ", size: 10, color: PT.blue }, { t: ch.title || "투입량 (톤)", size: 10.5, bold: true, color: PT.text }] }]);
-  out += ppRect(gx + gw - 150, gy + 15, 10, 10, PT.navySoft);
-  out += ppText(gx + gw - 136, gy + 10, 40, 20, [{ t: "계획", size: 9, color: PT.dim }]);
-  out += ppRect(gx + gw - 92, gy + 15, 10, 10, PT.blue);
-  out += ppText(gx + gw - 78, gy + 10, 60, 20, [{ t: "실적", size: 9, color: PT.dim }]);
+  [["계획", PT.navySoft], ["실적", PT.blue], ["달성율", ACH.fill]].forEach(([t, c], i) => {
+    out += ppRect(gx + gw - 176 + i * 54, gy + 15, 10, 10, c);
+    out += ppText(gx + gw - 162 + i * 54, gy + 10, 44, 20, [{ t, size: 9, color: PT.dim }]);
+  });
   const groups = ch.groups || [];
-  const many = groups.length > 3;          // 주차별(4 ~ 5묶음)이면 막대를 좁혀요
+  const many = groups.length > 3;          // 주차별(4 ~ 6묶음)이면 막대를 좁혀요
   const hasSub = groups.some((g) => g.sub);
   const maxV = Math.max(1e-6, ...groups.flatMap((g) => g.bars.map((b) => Number(b.v) || 0)));
-  const plotTop = gy + (stk ? 46 : 56), plotBot = gy + gh - (hasSub ? 46 : 34), plotH = plotBot - plotTop;
+  const achY = gy + 36, achH = 17;         // 막대 위 달성율 게이지
+  const plotTop = achY + achH + 28, plotBot = gy + gh - (hasSub ? 42 : 30), plotH = plotBot - plotTop;
   const gwid = (gw - 32) / Math.max(1, groups.length);
   out += ppRect(gx + 16, plotBot, gw - 32, 1, PT.line);
   groups.forEach((g, gi) => {
     const cx = gx + 16 + gwid * gi + gwid / 2;
-    if (g.cur && many) out += ppRect(cx - gwid / 2 + 3, plotTop - 22, gwid - 6, plotBot - plotTop + 22, PT.blueSoft);
-    const bw = many ? 24 : 34, gap = many ? 4 : 8, tot = g.bars.length * bw + (g.bars.length - 1) * gap;
+    if (g.cur && many) out += ppRect(cx - gwid / 2 + 2, achY - 4, gwid - 4, plotBot - achY + 4, PT.blueSoft);
+    // 달성율 — 채워진 만큼이 달성율 (100%에서 가득, 100% 이상이면 초록)
+    const pw = Math.min(150, gwid - 12), px = cx - pw / 2;
+    if (g.ach != null) {
+      out += ppRect(px, achY + achH + 1, pw, 5, ACH.track);
+      if (g.ach > 0.5) out += ppRect(px, achY + achH + 1, pw * Math.min(1, g.ach / 100), 5, g.ach >= 100 ? ACH.ok : ACH.fill);
+    }
+    if (g.achText) out += ppText(cx - gwid / 2, achY, gwid, achH, [{ t: g.achText, size: groups.length > 5 ? 9 : 10, bold: g.ach != null,
+      color: g.ach != null ? PT.text : PT.dim, align: "ctr" }], { anchor: "ctr" });
+    const bw = many ? 34 : 54, gap = many ? 5 : 10, tot = g.bars.length * bw + (g.bars.length - 1) * gap;
     g.bars.forEach((b, bi) => {
       const val = Number(b.v) || 0;
       const h = Math.max(1.5, (val / maxV) * plotH);
       const x = cx - tot / 2 + bi * (bw + gap);
       out += ppRect(x, plotBot - h, bw, h, b.k === "실적" ? PT.blue : PT.navySoft);
-      out += ppText(x - 14, plotBot - h - 18, bw + 28, 16, [{ t: (val / 1000).toFixed(1), size: many ? 8 : 9, bold: b.k === "실적", color: b.k === "실적" ? PT.blue : PT.dim, align: "ctr" }]);
+      out += ppText(x - 10, plotBot - h - 18, bw + 20, 16, [{ t: fmtTon(val), size: many ? 9.5 : 10.5, bold: b.k === "실적", color: b.k === "실적" ? PT.blue : PT.dim, align: "ctr" }]);
     });
-    out += ppText(cx - gwid / 2, plotBot + 4, gwid, 20, [{ t: g.label, size: 10, bold: !!g.cur, color: g.cur ? PT.blue : PT.dim, align: "ctr" }]);
-    if (g.sub) out += ppText(cx - gwid / 2, plotBot + 22, gwid, 16, [{ t: g.sub, size: 7.5, color: g.cur ? PT.blue : PT.faint, align: "ctr" }]);
+    out += ppText(cx - gwid / 2, plotBot + 4, gwid, 20, [{ t: g.label, size: 10.5, bold: !!g.cur, color: g.cur ? PT.blue : PT.dim, align: "ctr" }]);
+    if (g.sub) out += ppText(cx - gwid / 2, plotBot + 22, gwid, 16, [{ t: g.sub, size: 8.5, color: g.cur ? PT.blue : PT.faint, align: "ctr" }]);
   });
   // 재고 현황 — 총 재고 · 공정별 · 업체별
   let after = ty + gh;
   if (stk) {
-    const sy = after + 10, sh = 92;
+    const sy = after + 8, sh = 92;
     const card = (x, w) => ppRect(x, sy, w, sh, PT.card, { geom: "roundRect" });
     // ① 총 재고
     out += card(64, 236);
@@ -10660,11 +10694,11 @@ function bodyCompare(v, s) {
   }
   // 핵심 시사점
   if (s.points && s.points.length) {
-    const py = after + (stk ? 8 : 16);
+    const py = after + (stk ? 6 : 16);
     const step = stk ? 28 : 36, rowH = stk ? 26 : 30;
     out += ppText(64, py, 600, 20, [{ t: [{ t: "■ ", size: 10, color: PT.blue }, { t: "핵심 시사점", size: 11, bold: true, color: PT.text }] }]);
     s.points.slice(0, 3).forEach((p, i) => {
-      const y = py + (stk ? 20 : 24) + i * step;
+      const y = py + (stk ? 19 : 24) + i * step;
       out += ppRect(64, y, 1152, rowH, PT.card, { geom: "roundRect" });
       out += ppShape(78, y + (rowH - 14) / 2, 14, 14, p.color || PT.blue, { geom: "ellipse" });
       out += ppText(78, y + (rowH - 14) / 2, 14, 14, [{ t: String(i + 1), size: 8, bold: true, color: "FFFFFF", align: "ctr" }], { anchor: "ctr" });
@@ -10674,7 +10708,7 @@ function bodyCompare(v, s) {
       ] }], { anchor: "ctr" });
     });
   }
-  if (s.banner) out += ppBanner(612, s.banner.kind, s.banner.label, s.banner.text);
+  if (s.banner) out += ppBanner(stk ? 627 : 612, s.banner.kind, s.banner.label, s.banner.text, stk ? 38 : 54);
   return out;
 }
 
@@ -14672,13 +14706,11 @@ function groupWeeks(recs) {
     key: k,
   }));
 }
-// 보고서(월간) 주차 — 주간 보고와 같은 "금요일 ~ 목요일" 주로 묶어요 (그 주 목요일이 속한 달의 주차).
-// 달 안의 날만 들어가니 첫 주 · 끝 주는 짧을 수 있어요 (예: 12월 1주차 = 12/01 ~ 12/03).
-// 달 끝이 다음 달 1주차에 걸리면 그 조각은 "1월 1주차"처럼 달 이름을 붙여요.
+// 보고서(월간) 주차 — 주간 보고와 같은 주차로 묶어요 (금 ~ 목, 달이 바뀌면 끊어요).
 function groupReportWeeks(recs) {
   const m = new Map();
   recs.forEach((r) => {
-    const k = thursdayOf(r.date);
+    const k = weekEndOf(r.date);
     if (!m.has(k)) m.set(k, []);
     m.get(k).push(r);
   });
@@ -14745,13 +14777,14 @@ function usePeriod(initial = "month") {
   const today = localDateStr();
   const [gran, setGran] = useState(initial); // "day" | "week" | "month"
   const [anchor, setAnchor] = useState(today);
-  // 주간 = 주간 보고와 같은 금요일 ~ 목요일
-  const from = gran === "day" ? anchor : gran === "week" ? addDaysStr(thursdayOf(anchor), -6) : `${anchor.slice(0, 7)}-01`;
+  // 주간 = 주간 보고와 같은 주차 (금 ~ 목, 달이 바뀌면 끊어요)
+  const wk = weekOfDate(anchor) || { from: anchor, to: anchor, label: "" };
+  const from = gran === "day" ? anchor : gran === "week" ? wk.from : `${anchor.slice(0, 7)}-01`;
   const to = gran === "day" ? anchor
-    : gran === "week" ? thursdayOf(anchor)
+    : gran === "week" ? wk.to
     : monthDateList(anchor.slice(0, 7)).slice(-1)[0];
   const label = gran === "day" ? `${anchor} (${dowOf(anchor)})`
-    : gran === "week" ? `${(weekOfDate(anchor) || {}).label || ""} · ${from}(금) ~ ${to}(목)`
+    : gran === "week" ? `${wk.label} · ${weekSpanText(wk)}`
     : anchor.slice(0, 7);
   return { gran, setGran, anchor, setAnchor, from, to, label, today };
 }
@@ -14765,7 +14798,7 @@ function PeriodBar({ p, right }) {
         `)}
       </div>
       ${p.gran === "week" ? (() => {
-        // 주간 — 보고서처럼 달을 고르고 1~5주차를 눌러요 (금 ~ 목, 목요일이 속한 달의 주차)
+        // 주간 — 보고서처럼 달을 고르고 1주차, 2주차 …를 눌러요
         const wk = weekOfDate(p.anchor) || {};
         const weeks = wk.ym ? monthWeeks(wk.ym) : [];
         return html`
@@ -14774,9 +14807,9 @@ function PeriodBar({ p, right }) {
           <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
             ${weeks.map((w) => html`
               <button key=${w.n} className=${`ivs-seg-btn ${w.n === wk.n ? "on" : ""}`} onClick=${() => p.setAnchor(w.to)}
-                title=${`${w.from}(금) ~ ${w.to}(목)`}>${w.n}주차</button>`)}
+                title=${weekSpanText(w)}>${w.n}주차</button>`)}
           </div>
-          <span className="ivs-section-hint">${p.from}(금) ~ ${p.to}(목)</span>`;
+          <span className="ivs-section-hint">${weekSpanText(p)}</span>`;
       })() : html`
         <input className="ivs-input" type=${p.gran === "month" ? "month" : "date"}
           value=${p.gran === "month" ? p.anchor.slice(0, 7) : p.anchor}
@@ -15603,7 +15636,7 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
   const byMajor = groupDowns(dtRows, (r) => r.major);
   const byDetail = groupDowns(dtRows, (r) => r.detail);
   const byEq = groupDowns(dtRows, (r) => r.eqId);
-  const weeks = groupReportWeeks(recs); // 주간 보고와 같은 금 ~ 목 주차
+  const weeks = groupReportWeeks(recs); // 주간 보고와 같은 주차
   const label = cx.label || (isMonth ? from.slice(0, 7) : `${from} ~ ${to}`);
   // 재고 — 요약 장표(총 재고 · 공정별 · 업체별)와 재고 현황 장표가 같은 계산을 써요.
   const stockRpt = stockSrc && stockSrc.lots ? buildStockReport(isMonth, from, to, weeks, stockSrc, label) : null;
@@ -15667,19 +15700,22 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
     { label: "비가동", cells: [prev.dtMin > 0 ? fmtMin(prev.dtMin) : "-", "-", tot.dtMin > 0 ? fmtMin(tot.dtMin) : "-", "-", "-"] },
     { label: "조업일", cells: [`${prev.actDays}일`, `${tot.opDays}일`, `${tot.actDays}일`, "", `${nextRoll.opDays}일`] },
   ];
-  // 오른쪽 막대 — 주간 보고는 어느 주차를 골라도 그 달 1 ~ 5주차를 한꺼번에 보여주고, 고른 주차만 진하게 표시해요.
+  // 왼쪽 막대 — 주간 보고는 어느 주차를 골라도 그 달 모든 주차를 한꺼번에 보여주고, 고른 주차만 진하게 표시해요.
   // 아직 시작하지 않은 주차는 계획 막대만 둡니다. 월간 보고는 지난 달 · 이번 달 · 다음 달 그대로.
   const todayStr = localDateStr();
+  // 달성율 = 실적 ÷ 계획. 아직 시작하지 않은 기간은 "예정", 계획이 없으면 "계획 없음"으로 적어요.
+  const achOf = (r, future) => (future ? { achText: "예정" } : r.achieve == null ? { achText: "계획 없음" }
+    : { ach: r.achieve, achText: `달성율 ${r.achieve.toFixed(1)}%` });
   const cmpChart = !isMonth && cx.weeks && cx.weeks.length
-    ? { title: `투입량 (톤) · ${Number(cx.weeks[0].to.slice(5, 7))}월 주차별`, groups: cx.weeks.map((w) => {
+    ? { title: `투입량 (톤) · 달성율 · ${Number(cx.weeks[0].to.slice(5, 7))}월 주차별`, groups: cx.weeks.map((w) => {
         const r = w.from === from && w.to === to ? tot : rollupDays(recordsFor(w.from, w.to, mes, runs, downs));
-        return { label: `${w.n}주차`, sub: `${mmdd(w.from)}~${mmdd(w.to)}`, cur: w.from === from,
+        return { label: `${w.n}주차`, sub: `${mmdd(w.from)}~${mmdd(w.to)}`, cur: w.from === from, ...achOf(r, w.from > todayStr),
           bars: w.from > todayStr ? [{ k: "계획", v: r.planKg }] : [{ k: "계획", v: r.planKg }, { k: "실적", v: r.inputKg }] };
       }) }
-    : { title: "투입량 (톤)", groups: [
-        { label: cx.prev ? cx.prev.label : `지난 ${W}`, bars: [{ k: "계획", v: prev.planKg }, { k: "실적", v: prev.inputKg }] },
-        { label: label, cur: true, bars: [{ k: "계획", v: tot.planKg }, { k: "실적", v: tot.inputKg }] },
-        { label: cx.next ? cx.next.label : `다음 ${W}`, bars: [{ k: "계획", v: nextRoll.planKg }] },
+    : { title: "투입량 (톤) · 달성율", groups: [
+        { label: cx.prev ? cx.prev.label : `지난 ${W}`, ...achOf(prev), bars: [{ k: "계획", v: prev.planKg }, { k: "실적", v: prev.inputKg }] },
+        { label: label, cur: true, ...achOf(tot, from > todayStr), bars: [{ k: "계획", v: tot.planKg }, { k: "실적", v: tot.inputKg }] },
+        { label: cx.next ? cx.next.label : `다음 ${W}`, ...achOf(nextRoll, true), bars: [{ k: "계획", v: nextRoll.planKg }] },
       ] };
   // 요약 재고 칸 — 기말(아직 안 끝났으면 오늘) 재고를 공정 단계별 · 업체별로 (많은 순 7개 + 기타)
   const sumStock = (() => {
@@ -16095,24 +16131,33 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
   return { slides, sOpen, sEnd, itemsEnd, inKg, outKg, delta, convKg, trend, flow, turned, notes, open, end, endTag };
 }
 
-// 보고 주차 — 금요일에 주간 보고를 쓰니, 한 주를 "금요일 ~ 목요일" 7일로 끊어요.
-// 그 주의 목요일(마감일)이 속한 달의 주차로 셉니다. 주가 달을 걸쳐도 7일을 그대로 둬서 빠지거나 겹치는 날이 없어요.
-// 예: 2026-12 → 1주차 11/27(금)~12/03(목), 2주차 12/04~12/10 … 5주차 12/25~12/31
-const thursdayOf = (d) => addDaysStr(d, (4 - new Date(`${d}T00:00:00`).getDay() + 7) % 7);
-function monthWeeks(ym) {
-  const thus = monthDateList(ym).filter((d) => new Date(`${d}T00:00:00`).getDay() === 4);
-  const m = Number(ym.slice(5));
-  return thus.map((t, i) => ({ n: i + 1, ym, from: addDaysStr(t, -6), to: t, label: `${m}월 ${i + 1}주차` }));
-}
+// 주차 — 한 주는 "금요일 ~ 목요일"이고, 달이 바뀌면 그 자리에서 끊어요. 새 달은 1일부터 1주차예요.
+// 예: 2026-12 → 1주차 12/01(화)~12/03(목), 2주차 12/04(금)~12/10(목) … 5주차 12/25~12/31
+//     2026-11 → 5주차 11/27(금)~11/30(월) — 첫 주 · 끝 주는 7일보다 짧을 수 있고, 달에 따라 6주차까지 나와요.
+// 모든 화면 · 엑셀 · 보고서의 주차는 여기(monthWeeks · weekOfDate) 한 곳에서 나와요.
+const thursdayOf = (d) => addDaysStr(d, (4 - new Date(`${d}T00:00:00`).getDay() + 7) % 7); // 달을 끊지 않은 7일 묶음 (주 52시간 판정용)
 const WEEK_CACHE = new Map();
+function monthWeeks(ym) {
+  if (WEEK_CACHE.has(ym)) return WEEK_CACHE.get(ym);
+  const days = monthDateList(ym), m = Number(ym.slice(5)), out = [];
+  let from = days[0];
+  days.forEach((d, i) => {
+    if (i < days.length - 1 && dowOf(d) !== "목") return;
+    out.push({ n: out.length + 1, ym, from, to: d, label: `${m}월 ${out.length + 1}주차` });
+    from = days[i + 1];
+  });
+  WEEK_CACHE.set(ym, out);
+  return out;
+}
 const weekOfDate = (d) => {
-  const t = thursdayOf(d);
-  if (!WEEK_CACHE.has(t)) WEEK_CACHE.set(t, monthWeeks(t.slice(0, 7)).find((w) => w.to === t));
-  return WEEK_CACHE.get(t);
+  const k = String(d || "").slice(0, 10);
+  return /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(k) ? monthWeeks(k.slice(0, 7)).find((w) => k >= w.from && k <= w.to) : undefined;
 };
-// 화면 · 엑셀에 적는 주차 이름 — 기준 달(ym) 안이면 "3주차", 다음 달 1주차에 걸친 날이면 "1월 1주차"
+const weekEndOf = (d) => (weekOfDate(d) || {}).to || d; // 그 주차의 마지막 날 — 주차 열쇠로 써요
+const weekSpanText = (w) => `${w.from}(${dowOf(w.from)}) ~ ${w.to}(${dowOf(w.to)})`;
+// 화면 · 엑셀에 적는 주차 이름 — 기준 달(ym) 안이면 "3주차", 다른 달이면 "1월 1주차"
 const weekTagOf = (d, ym) => { const w = weekOfDate(d); return !w ? "" : (!ym || w.ym === ym) ? `${w.n}주차` : w.label; };
-// 처음 열 때 고를 주차 — 어제가 들어 있는 주. 금요일에 열면 어제(목) 마감된 주가 바로 골라져요.
+// 처음 열 때 고를 주차 — 어제가 들어 있는 주. 금요일이나 매달 1일에 열면 어제 마감된 주가 바로 골라져요.
 const reportDefaultWeek = (today) => weekOfDate(addDaysStr(today, -1));
 
 function ReportTab({ mes, runs, downs, lots, settings, stockSrc }) {
@@ -16162,9 +16207,9 @@ function ReportTab({ mes, runs, downs, lots, settings, stockSrc }) {
           <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
             ${weeks.map((w) => html`
               <button key=${w.n} className=${`ivs-seg-btn ${w.n === week.n ? "on" : ""}`} onClick=${() => setWn(w.n)}
-                title=${`${w.from}(금) ~ ${w.to}(목)`}>${w.n}주차</button>`)}
+                title=${weekSpanText(w)}>${w.n}주차</button>`)}
           </div>` : null}
-        <span className="ivs-section-hint">${per.from}${kind === "week" ? "(금)" : ""} ~ ${per.to}${kind === "week" ? "(목)" : ""} · 표지 포함 ${rep.slides.length}장</span>
+        <span className="ivs-section-hint">${kind === "week" ? weekSpanText(per) : `${per.from} ~ ${per.to}`} · 표지 포함 ${rep.slides.length}장</span>
         <span className="ivs-spacer"></span>
         <button className="ivs-btn ivs-btn-primary" onClick=${download} disabled=${busy}>
           <${Icon} name="download" size=${14} /> ${busy ? "만드는 중…" : "PPT 내려받기"}
@@ -16268,6 +16313,24 @@ function SlideVisual({ v }) {
       </div>`;
     };
     return html`<div className="ivs-sv-cmpwrap"><div className="ivs-sv-cmp">
+      <div className="ivs-sv-cmpchart">
+        <div className="ivs-sv-cmpchart-h"><span>■ ${(v.chart && v.chart.title) || "투입량 (톤)"}</span>
+          <span className="ivs-sv-cmpleg"><i className="plan"></i>계획 <i className="act"></i>실적 <i className="ach"></i>달성율</span></div>
+        <div className=${`ivs-sv-cmpgroups ${groups.length > 3 ? "many" : ""}`}>
+          ${groups.map((g, gi) => html`<div className=${`ivs-sv-cmpgroup ${g.cur ? "cur" : ""}`} key=${gi}>
+            <div className=${`ivs-sv-cmpach ${g.ach == null ? "none" : g.ach >= 100 ? "ok" : ""}`}>
+              <span>${g.ach == null ? g.achText || "" : html`<small>달성율 </small>${g.ach.toFixed(1)}%`}</span>
+              <u>${g.ach == null ? null : html`<i style=${{ width: `${Math.min(100, g.ach)}%` }}></i>`}</u></div>
+            <div className="ivs-sv-cmpbars">
+              ${g.bars.map((b, bi) => html`<div className="ivs-sv-cmpbar" key=${bi}>
+                <em className=${b.k === "실적" ? "act" : ""}>${fmtTon(Number(b.v) || 0)}</em>
+                <i className=${b.k === "실적" ? "act" : "plan"} style=${{ height: `${Math.max(1, ((Number(b.v) || 0) / maxV) * 100)}%` }}></i>
+              </div>`)}
+            </div>
+            <div className="ivs-sv-cmpgl">${g.label}${g.sub ? html`<small>${g.sub.split("~")[0]}~<wbr />${g.sub.split("~")[1]}</small>` : null}</div>
+          </div>`)}
+        </div>
+      </div>
       <div className="ivs-table-wrap"><table className="ivs-sv-cmptable">
         <thead><tr><th>구분</th>${v.cols.map((c, i) => html`<th key=${i} className=${i === v.hiCol ? "hi" : ""}>${c}
           ${v.colsSub && v.colsSub[i] ? html`<small>${v.colsSub[i]}</small>` : null}</th>`)}</tr></thead>
@@ -16275,21 +16338,6 @@ function SlideVisual({ v }) {
           ${r.cells.map((c, ci) => html`<td key=${ci} className=${ci === v.hiCol ? "hi" : ""}
             style=${r.colors && r.colors[ci] ? { color: hx2(r.colors[ci]), fontWeight: 700 } : null}>${c == null ? "-" : c}</td>`)}</tr>`)}</tbody>
       </table></div>
-      <div className="ivs-sv-cmpchart">
-        <div className="ivs-sv-cmpchart-h"><span>■ ${(v.chart && v.chart.title) || "투입량 (톤)"}</span>
-          <span className="ivs-sv-cmpleg"><i className="plan"></i>계획 <i className="act"></i>실적</span></div>
-        <div className=${`ivs-sv-cmpgroups ${groups.length > 3 ? "many" : ""}`}>
-          ${groups.map((g, gi) => html`<div className=${`ivs-sv-cmpgroup ${g.cur ? "cur" : ""}`} key=${gi}>
-            <div className="ivs-sv-cmpbars">
-              ${g.bars.map((b, bi) => html`<div className="ivs-sv-cmpbar" key=${bi}>
-                <em className=${b.k === "실적" ? "act" : ""}>${((Number(b.v) || 0) / 1000).toFixed(1)}</em>
-                <i className=${b.k === "실적" ? "act" : "plan"} style=${{ height: `${Math.max(1, ((Number(b.v) || 0) / maxV) * 100)}%` }}></i>
-              </div>`)}
-            </div>
-            <div className="ivs-sv-cmpgl">${g.label}${g.sub ? html`<small>${g.sub}</small>` : null}</div>
-          </div>`)}
-        </div>
-      </div>
     </div>
     ${stk ? html`<div className="ivs-sv-stock">
       <div className="ivs-sv-stk-card ivs-sv-stk-tot">
@@ -17097,10 +17145,10 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
   const [procFilter, setProcFilter] = useState("all");
   const [cd, setCd] = useState({ date: today, kg: "", lotNo: "", note: "" }); // 응축액 출고
   const [logDate, setLogDate] = useState(today); // 일 작업일보로 뽑을 날짜
-  // 제조일보 — 일일(하루) / 주간(금 ~ 목, 보고서와 같은 1~5주차) / 월간(한 달) 중 무엇을 뽑을지
+  // 제조일보 — 일일(하루) / 주간(보고서와 같은 주차) / 월간(한 달) 중 무엇을 뽑을지
   const [logMode, setLogMode] = useState("day");
   const [logYm, setLogYm] = useState(() => localDateStr().slice(0, 7));
-  const [logWk, setLogWk] = useState(() => thursdayOf(localDateStr())); // 고른 주의 목요일
+  const [logWk, setLogWk] = useState(() => localDateStr()); // 고른 주 안의 날짜 (버튼을 누르면 그 주 마지막 날)
   const logWkInfo = weekOfDate(logWk) || {};
   const logWeeks = logWkInfo.ym ? monthWeeks(logWkInfo.ym) : [];
   const logWeek = logWeeks.find((w) => w.n === logWkInfo.n) || logWeeks[0];
@@ -17570,9 +17618,9 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
             <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
               ${logWeeks.map((w) => html`
                 <button key=${w.n} className=${`ivs-seg-btn ${logWeek && w.n === logWeek.n ? "on" : ""}`} onClick=${() => setLogWk(w.to)}
-                  title=${`${w.from}(금) ~ ${w.to}(목)`}>${w.n}주차</button>`)}
+                  title=${weekSpanText(w)}>${w.n}주차</button>`)}
             </div>
-            ${logWeek ? html`<span className="ivs-section-hint">${logWeek.from}(금) ~ ${logWeek.to}(목)</span>` : null}
+            ${logWeek ? html`<span className="ivs-section-hint">${weekSpanText(logWeek)}</span>` : null}
           ` : logMode === "month" ? html`
             <input type="month" className="ivs-input ivs-input-cell" value=${logYm}
               onChange=${(e) => e.target.value && setLogYm(e.target.value)} />
@@ -18875,13 +18923,12 @@ function planByMonth(mes, days) {
     ...o, phaseNames: Array.from(o.phases), avg: o.opDays > 0 ? o.kg / o.opDays : 0, bm: bmOf(mes, o.kg),
   }));
 }
-// 주별 — 주간 보고와 같은 "금요일 ~ 목요일" 주로 묶되 월이 바뀌면 거기서 잘라요 (월별 합계와 어긋나지 않게).
-// 주차 이름은 그 주 목요일이 속한 달의 주차예요 (예: 12월 1주차 = 12/01 ~ 12/03 조각).
+// 주별 — 주간 보고와 같은 주차로 묶어요 (금 ~ 목, 달이 바뀌면 끊어요 → 월별 합계와 맞아요).
 // 주 52시간 판정은 잘린 조각이 아니라 금 ~ 목 7일 전체로 봐요 — 달 경계 밖 날짜는 계획에서 다시 펼쳐요.
 function planByWeek(mes, days) {
   const groups = [];
   days.forEach((d) => {
-    const key = `${d.date.slice(0, 7)}|${thursdayOf(d.date)}`;
+    const key = weekEndOf(d.date);
     const last = groups[groups.length - 1];
     if (last && last.key === key) last.rows.push(d);
     else groups.push({ key, ym: d.date.slice(0, 7), thu: thursdayOf(d.date), rows: [d] });
@@ -19270,7 +19317,7 @@ function PlanTab({ mes, canEdit, onSave }) {
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">주별 생산계획 요약</h2>
           <div className="ivs-card-head-actions">
-            <span className="ivs-section-hint">월이 바뀌는 곳에서 주를 나누고, 3일 이하 조각은 다음 주에 붙였어요</span>
+            <span className="ivs-section-hint">한 주는 금 ~ 목이고, 달이 바뀌면 그날부터 새 달 1주차예요</span>
             <button className="ivs-btn ivs-btn-sm" onClick=${() => {
               const rows = [["월", "주차", "기간", "단계", "근무형태", "조업일수", "계획 생산량(kg)", "BM 계획(kg)", "배치 인원", "1인 주 근로시간(hr)", "비고"]];
               view.weeks.forEach((w) => rows.push([`${Number(w.ym.slice(5))}월`, w.week, w.label, w.phaseName, w.workLabel,

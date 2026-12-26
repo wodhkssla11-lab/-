@@ -10693,7 +10693,7 @@ function bodyCompare(v, s) {
       });
       return o;
     };
-    out += barList(312, 446, "공정별 재고 (톤)", stk.byStage, "출하완료는 누적");
+    out += barList(312, 446, "공정별 재고 (톤)", stk.byStage, stk.doneNote);
     out += barList(770, 446, "업체별 재고 (톤)", stk.byVendor);
     after = sy + sh;
   }
@@ -15723,7 +15723,8 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
         { label: cx.next ? cx.next.label : `다음 ${W}`, ...achOf(nextRoll, true), bars: [{ k: "계획", v: nextRoll.planKg }] },
       ] };
   // 요약 재고 칸 — 기간 끝(아직 안 끝났으면 오늘) 재고를 공정 단계별 · 업체별로 (많은 순 7개 + 기타)
-  // 출하완료는 재고가 아니라서 총 재고 · 업체별에는 넣지 않고, 공정별 맨 뒤에 그날까지 나간 누적을 다른 색으로 보여요 (재고현황 · 재고집계와 같은 기준).
+  // 출하완료는 재고가 아니라서 총 재고 · 업체별에는 넣지 않고, 공정별 맨 뒤에 다른 색으로 보여요.
+  // 값은 보고 기간(그 달 · 그 주차) 안에서 나간 중량 — 재고 증감 내역의 "출하" 합계와 같은 숫자예요 (전체 누적이 아니에요).
   const sumStock = (() => {
     if (!stockRpt) return null;
     const items = stockRpt.itemsEnd || [];
@@ -15744,8 +15745,9 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
     });
     const vSorted = new Map(Array.from(vd.entries()).sort((a, b) => b[1] - a[1]));
     const byStage = top(st, 8 - FINAL_STAGE_KEYS.length, true)
-      .concat(STAGES.filter((x) => FINAL_STAGE_KEYS.includes(x.key)).map((x) => ({ label: x.label, kg: stockRpt.stagesEnd[x.key].kg, done: true })));
-    return { tag: stockRpt.end < to ? ` (${mmdd(stockRpt.end)} 현재)` : "", kg: stockRpt.sEnd.kg, count: stockRpt.sEnd.count, delta: stockRpt.delta,
+      .concat(STAGES.filter((x) => FINAL_STAGE_KEYS.includes(x.key)).map((x) => ({ label: x.label, kg: stockRpt.outKg, done: true })));
+    const doneNote = `출하완료는 ${from === stockRpt.end ? mmdd(from) : `${mmdd(from)}~${mmdd(stockRpt.end)}`} 출하 합계`;
+    return { doneNote, tag: stockRpt.end < to ? ` (${mmdd(stockRpt.end)} 현재)` : "", kg: stockRpt.sEnd.kg, count: stockRpt.sEnd.count, delta: stockRpt.delta,
       riskPct: stockRpt.sEnd.riskPct, byStage, byVendor: top(vSorted, 8) };
   })();
   const points = [];
@@ -16140,8 +16142,7 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
         ].filter(Boolean).join("\n") },
     });
   }
-  const stagesEnd = stockStagesAt(allLots, idx, end, today).byStage; // 공정별 (출하완료는 누적)
-  return { slides, sOpen, sEnd, itemsEnd, stagesEnd, inKg, outKg, delta, convKg, trend, flow, turned, notes, open, end, endTag };
+  return { slides, sOpen, sEnd, itemsEnd, inKg, outKg, delta, convKg, trend, flow, turned, notes, open, end, endTag };
 }
 
 // 주차 — 한 주는 "금요일 ~ 목요일"이고, 달이 바뀌면 그 자리에서 끊어요. 새 달은 1일부터 1주차예요.
@@ -16358,7 +16359,7 @@ function SlideVisual({ v }) {
         <b>${fmtTon(stk.kg)}<em> 톤 <i>(출하완료 미포함)</i></em></b>
         <span>Lot ${stk.count.toLocaleString("ko-KR")}건 · 기초 대비 ${stk.delta >= 0 ? "+" : "−"}${fmtTon(Math.abs(stk.delta))}톤</span>
       </div>
-      ${stkList("공정별 재고 (톤)", stk.byStage, "출하완료는 누적")}
+      ${stkList("공정별 재고 (톤)", stk.byStage, stk.doneNote)}
       ${stkList("업체별 재고 (톤)", stk.byVendor)}
     </div>` : null}
     </div>`;

@@ -2430,6 +2430,9 @@
   .ivs-sv-stk-rows i { display: block; height: 8px; }
   .ivs-sv-stk-rows u { display: block; height: 100%; background: #1D33A8; }
   .ivs-sv-stk-rows u.etc { background: #C9D5F5; }
+  .ivs-sv-stk-rows u.done { background: #0E9F6E; }
+  .ivs-sv-stk-card h5 small { margin-left: 8px; font-size: 10.5px; font-weight: 400; color: #5C667E; white-space: nowrap; }
+  .ivs-sv-stk-tot b em i { font-style: normal; display: inline-block; font-size: 11px; white-space: nowrap; }
   .ivs-sv-stk-rows b { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .ivs-sv-stk-none { font-size: 11px; color: #9AA0A6; }
   @media (max-width: 980px) { .ivs-sv-stock { grid-template-columns: 1fr; } }
@@ -10666,14 +10669,14 @@ function bodyCompare(v, s) {
     const card = (x, w) => ppRect(x, sy, w, sh, PT.card, { geom: "roundRect" });
     // ① 총 재고
     out += card(64, 236);
-    out += ppText(78, sy + 8, 210, 18, [{ t: [{ t: "■ ", size: 10, color: PT.blue }, { t: `총 재고 (${stk.tag})`, size: 10.5, bold: true, color: PT.text }] }]);
-    out += ppText(78, sy + 28, 210, 34, [{ t: [{ t: fmtTon(stk.kg), size: 22, bold: true, color: PT.blue }, { t: " 톤", size: 11, color: PT.dim }] }], { anchor: "ctr" });
+    out += ppText(78, sy + 8, 210, 18, [{ t: [{ t: "■ ", size: 10, color: PT.blue }, { t: `총 재고${stk.tag}`, size: 10.5, bold: true, color: PT.text }] }]);
+    out += ppText(78, sy + 28, 218, 34, [{ t: [{ t: fmtTon(stk.kg), size: 22, bold: true, color: PT.blue }, { t: " 톤 ", size: 11, color: PT.dim }, { t: "(출하완료 미포함)", size: 8.5, color: PT.dim }] }], { anchor: "ctr" });
     const dsg = stk.delta >= 0 ? "+" : "−";
     out += ppText(78, sy + 64, 210, 18, [{ t: `Lot ${stk.count.toLocaleString("ko-KR")}건 · 기초 대비 ${dsg}${fmtTon(Math.abs(stk.delta))}톤`, size: 9, color: PT.dim }]);
     // ② · ③ 막대 목록 — 2열 × 4줄
-    const barList = (x, w, title, list) => {
+    const barList = (x, w, title, list, note) => {
       let o = card(x, w);
-      o += ppText(x + 14, sy + 8, w - 28, 18, [{ t: [{ t: "■ ", size: 10, color: PT.blue }, { t: title, size: 10.5, bold: true, color: PT.text }] }]);
+      o += ppText(x + 14, sy + 8, w - 28, 18, [{ t: [{ t: "■ ", size: 10, color: PT.blue }, { t: title, size: 10.5, bold: true, color: PT.text }, ...(note ? [{ t: `   ${note}`, size: 8.5, color: PT.dim }] : [])] }]);
       if (!list.length) return o + ppText(x + 14, sy + 34, w - 28, 18, [{ t: "재고 없음", size: 9.5, color: PT.faint }]);
       const max = Math.max(1e-6, ...list.map((r) => r.kg));
       // 이름 칸은 가장 긴 이름에 맞춰요 (슬라이드 좌표는 1280 폭 기준이라 pt → px 환산 그대로) — 이름이 막대에 닿지 않게.
@@ -10683,12 +10686,12 @@ function bodyCompare(v, s) {
       list.slice(0, 8).forEach((r, i) => {
         const cx0 = x + 14 + (i >= 4 ? colW + 12 : 0), y = sy + 30 + (i % 4) * 15;
         o += ppText(cx0, y, nameW, 14, [{ t: r.label, size: 8.5, color: PT.text }], { anchor: "ctr" });
-        o += ppRect(cx0 + nameW + 2, y + 3, Math.max(1.5, (r.kg / max) * barW), 8, r.label.startsWith("기타") ? PT.navySoft : PT.blue);
+        o += ppRect(cx0 + nameW + 2, y + 3, Math.max(1.5, (r.kg / max) * barW), 8, r.done ? PT.green : r.label.startsWith("기타") ? PT.navySoft : PT.blue);
         o += ppText(cx0 + nameW + barW + 4, y, valW, 14, [{ t: fmtTon(r.kg), size: 8.5, bold: true, color: PT.text, align: "r" }], { anchor: "ctr" });
       });
       return o;
     };
-    out += barList(312, 446, "공정별 재고 (톤)", stk.byStage);
+    out += barList(312, 446, "공정별 재고 (톤)", stk.byStage, "출하완료는 누적");
     out += barList(770, 446, "업체별 재고 (톤)", stk.byVendor);
     after = sy + sh;
   }
@@ -15717,7 +15720,8 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
         { label: label, cur: true, ...achOf(tot, from > todayStr), bars: [{ k: "계획", v: tot.planKg }, { k: "실적", v: tot.inputKg }] },
         { label: cx.next ? cx.next.label : `다음 ${W}`, ...achOf(nextRoll, true), bars: [{ k: "계획", v: nextRoll.planKg }] },
       ] };
-  // 요약 재고 칸 — 기말(아직 안 끝났으면 오늘) 재고를 공정 단계별 · 업체별로 (많은 순 7개 + 기타)
+  // 요약 재고 칸 — 기간 끝(아직 안 끝났으면 오늘) 재고를 공정 단계별 · 업체별로 (많은 순 7개 + 기타)
+  // 출하완료는 재고가 아니라서 총 재고 · 업체별에는 넣지 않고, 공정별 맨 뒤에 그날까지 나간 누적을 다른 색으로 보여요 (재고현황 · 재고집계와 같은 기준).
   const sumStock = (() => {
     if (!stockRpt) return null;
     const items = stockRpt.itemsEnd || [];
@@ -15737,8 +15741,10 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
       vd.set(v, (vd.get(v) || 0) + (Number(x.kg) || 0));
     });
     const vSorted = new Map(Array.from(vd.entries()).sort((a, b) => b[1] - a[1]));
-    return { tag: stockRpt.endTag, kg: stockRpt.sEnd.kg, count: stockRpt.sEnd.count, delta: stockRpt.delta,
-      riskPct: stockRpt.sEnd.riskPct, byStage: top(st, 8, true), byVendor: top(vSorted, 8) };
+    const byStage = top(st, 8 - FINAL_STAGE_KEYS.length, true)
+      .concat(STAGES.filter((x) => FINAL_STAGE_KEYS.includes(x.key)).map((x) => ({ label: x.label, kg: stockRpt.stagesEnd[x.key].kg, done: true })));
+    return { tag: stockRpt.end < to ? ` (${mmdd(stockRpt.end)} 현재)` : "", kg: stockRpt.sEnd.kg, count: stockRpt.sEnd.count, delta: stockRpt.delta,
+      riskPct: stockRpt.sEnd.riskPct, byStage, byVendor: top(vSorted, 8) };
   })();
   const points = [];
   points.push({ label: "생산", color: okAch ? PT.green : PT.blue,
@@ -16128,7 +16134,8 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
         ].filter(Boolean).join("\n") },
     });
   }
-  return { slides, sOpen, sEnd, itemsEnd, inKg, outKg, delta, convKg, trend, flow, turned, notes, open, end, endTag };
+  const stagesEnd = stockStagesAt(allLots, idx, end, today).byStage; // 공정별 (출하완료는 누적)
+  return { slides, sOpen, sEnd, itemsEnd, stagesEnd, inKg, outKg, delta, convKg, trend, flow, turned, notes, open, end, endTag };
 }
 
 // 주차 — 한 주는 "금요일 ~ 목요일"이고, 달이 바뀌면 그 자리에서 끊어요. 새 달은 1일부터 1주차예요.
@@ -16300,13 +16307,13 @@ function SlideVisual({ v }) {
     const groups = (v.chart && v.chart.groups) || [];
     const maxV = Math.max(1e-6, ...groups.flatMap((g) => g.bars.map((b) => Number(b.v) || 0)));
     const stk = v.stock;
-    const stkList = (title, list) => {
+    const stkList = (title, list, note) => {
       const mx = Math.max(1e-6, ...list.map((r) => r.kg));
       return html`<div className="ivs-sv-stk-card">
-        <h5>■ ${title}</h5>
+        <h5>■ ${title}${note ? html`<small>${note}</small>` : null}</h5>
         ${list.length ? html`<div className="ivs-sv-stk-rows">${[0, 1, 2, 3].map((i) => [list[i], list[i + 4]].map((r, side) => (r
           ? html`<span key=${`n${i}${side}`} className=${r.label.startsWith("기타") ? "etc" : ""}>${r.label}</span>
-              <i key=${`b${i}${side}`}><u className=${r.label.startsWith("기타") ? "etc" : ""} style=${{ width: `${Math.max(1.5, (r.kg / mx) * 100)}%` }}></u></i>
+              <i key=${`b${i}${side}`}><u className=${r.done ? "done" : r.label.startsWith("기타") ? "etc" : ""} style=${{ width: `${Math.max(1.5, (r.kg / mx) * 100)}%` }}></u></i>
               <b key=${`v${i}${side}`}>${fmtTon(r.kg)}</b>`
           : html`<span key=${`n${i}${side}`}></span><i key=${`b${i}${side}`}></i><b key=${`v${i}${side}`}></b>`)))}</div>`
           : html`<div className="ivs-sv-stk-none">재고 없음</div>`}
@@ -16341,11 +16348,11 @@ function SlideVisual({ v }) {
     </div>
     ${stk ? html`<div className="ivs-sv-stock">
       <div className="ivs-sv-stk-card ivs-sv-stk-tot">
-        <h5>■ 총 재고 (${stk.tag})</h5>
-        <b>${fmtTon(stk.kg)}<em> 톤</em></b>
+        <h5>■ 총 재고${stk.tag}</h5>
+        <b>${fmtTon(stk.kg)}<em> 톤 <i>(출하완료 미포함)</i></em></b>
         <span>Lot ${stk.count.toLocaleString("ko-KR")}건 · 기초 대비 ${stk.delta >= 0 ? "+" : "−"}${fmtTon(Math.abs(stk.delta))}톤</span>
       </div>
-      ${stkList("공정별 재고 (톤)", stk.byStage)}
+      ${stkList("공정별 재고 (톤)", stk.byStage, "출하완료는 누적")}
       ${stkList("업체별 재고 (톤)", stk.byVendor)}
     </div>` : null}
     </div>`;

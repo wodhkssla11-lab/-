@@ -2476,10 +2476,15 @@
   .ivs-sv-swleg span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
   .ivs-sv-swleg i, .ivs-sv-swtable th i { display: inline-block; width: 9px; height: 9px; flex: none; }
   .ivs-sv-swtable th i { margin-right: 6px; }
-  .ivs-sv-cmpgroups.many .ivs-sv-swcol { flex-direction: column; align-items: center; justify-content: flex-end; gap: 0; padding-top: 6px; }
+  .ivs-sv-cmpgroups.many .ivs-sv-swpair { padding-top: 6px; gap: 3px; }
+  .ivs-sv-swcol { flex: 0 1 56px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+  .ivs-sv-swout { flex: 0 1 26px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+  .ivs-sv-swout b { font-size: 11px; line-height: 1.4; color: #121A3A; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ivs-sv-swout i { display: block; width: 100%; }
+  .ivs-sv-swtable tbody th small { display: block; margin-left: 15px; font-size: 10px; font-weight: 400; color: #5C667E; line-height: 1.3; }
   .ivs-sv-swcol b { font-size: 13px; line-height: 1.25; color: #121A3A; font-variant-numeric: tabular-nums; }
   .ivs-sv-swcol small { font-size: 11px; line-height: 1.3; margin-bottom: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .ivs-sv-swcol i { flex: none; width: min(52px, 86%); box-sizing: border-box; border-bottom: 2px solid #F4F6FB; background-clip: padding-box !important; font-style: normal; font-size: 11px; font-weight: 700;
+  .ivs-sv-swcol i { flex: none; width: min(52px, 100%); box-sizing: border-box; border-bottom: 2px solid #F4F6FB; background-clip: padding-box !important; font-style: normal; font-size: 11px; font-weight: 700;
     display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
   .ivs-sv-swcol i:last-child { border-bottom-width: 0 !important; }
   .ivs-sv-swcol .none { font-size: 11.5px; color: #5C667E; margin-bottom: 8px; }
@@ -2488,6 +2493,7 @@
   .ivs-sv-swtable td.hi { font-weight: 400; }
   .ivs-sv-swtable tr.tot > * { border-top: 2px solid #1D33A8; }
   .ivs-sv-swtable tr.tot th, .ivs-sv-swtable tr.tot td span { color: #000000; font-weight: 700; }
+  @media screen and (max-width: 640px) { .ivs-sv-swcol i, .ivs-sv-swout b { font-size: 9.5px; letter-spacing: -.03em; } .ivs-sv-cmpgroups.many .ivs-sv-swpair { gap: 2px; } }
   @media screen and (max-width: 1240px) { .ivs-sv-cmp { grid-template-columns: minmax(0, 1fr); } }
   .ivs-weekseg .ivs-seg-btn { padding-left: 10px; padding-right: 10px; }
 
@@ -10757,29 +10763,37 @@ function bodyStockWeeks(v, s) {
     const w = printTextW(st.label, 9) * 1.12 + 8;
     out += ppRect(lx, gy + 34, 10, 10, st.color);
     out += ppText(lx + 14, gy + 29, w, 20, [{ t: st.label, size: 9, color: PT.dim }], { anchor: "ctr" });
-    lx += 14 + w + 10;
+    lx += 14 + w + 8;
   });
+  out += ppRect(lx, gy + 34, 10, 10, PT.green) + ppText(lx + 14, gy + 29, 70, 20, [{ t: "출하완료", size: 9, color: PT.dim }], { anchor: "ctr" });
   const grp = v.pts.filter((p) => !p.base);
   const plotTop = gy + 90, plotBot = gy + gh - 42, plotH = plotBot - plotTop;
-  const maxV = Math.max(1e-6, ...grp.map((p) => p.kg || 0));
-  const gwid = (gw - 32) / Math.max(1, grp.length), bw = 46;
+  const maxV = Math.max(1e-6, ...grp.map((p) => Math.max(p.kg || 0, p.out || 0)));
+  const hasOut = grp.some((p) => p.out > 0), sw = 26;       // 출하완료 막대 — 재고 막대 오른쪽에 따로
+  const gwid = (gw - 32) / Math.max(1, grp.length), bw = hasOut ? 42 : 46;
   grp.forEach((p, i) => {
     const cx = gx + 16 + gwid * i + gwid / 2;
     if (p.cur) out += ppRect(cx - gwid / 2 + 2, gy + 52, gwid - 4, plotBot - gy - 52, PT.blueSoft);
     if (p.future) out += ppText(cx - gwid / 2, plotBot - 26, gwid, 18, [{ t: "예정", size: 9.5, color: PT.dim, align: "ctr" }], { anchor: "ctr" });
     else {
       let y = plotBot;
+      const sx = p.out > 0 ? cx - (sw + 4) / 2 : cx;        // 재고 막대의 가운데 (출하가 없으면 칸 가운데)
       v.stages.forEach((st) => {
         const kg = p.by[st.key] || 0, h = (kg / maxV) * plotH;
         if (h < 1) return;
         y -= h;
         const vh = h > 4 ? h - 1.5 : h;
-        out += ppRect(cx - bw / 2, y, bw, vh, st.color);
-        if (h >= 17) out += ppText(cx - bw / 2, y, bw, vh, [{ t: fmtTon(kg), size: 9, bold: true, color: inkOn(st.color), align: "ctr" }], { anchor: "ctr" });
+        out += ppRect(sx - bw / 2, y, bw, vh, st.color);
+        if (h >= 17) out += ppText(sx - bw / 2, y, bw, vh, [{ t: fmtTon(kg), size: 9, bold: true, color: inkOn(st.color), align: "ctr" }], { anchor: "ctr" });
       });
       const d = stockUpdn(p.kg - p.prev.kg);
-      out += ppText(cx - gwid / 2, y - 36, gwid, 18, [{ t: fmtTon(p.kg), size: 11, bold: true, color: PT.text, align: "ctr" }], { anchor: "ctr" });
-      out += ppText(cx - gwid / 2, y - 20, gwid, 16, [{ t: d.t, size: 9, color: d.color, align: "ctr" }], { anchor: "ctr" });
+      out += ppText(sx - gwid / 2, y - 36, gwid, 18, [{ t: fmtTon(p.kg), size: 11, bold: true, color: PT.text, align: "ctr" }], { anchor: "ctr" });
+      out += ppText(sx - gwid / 2, y - 20, gwid, 16, [{ t: d.t, size: 9, color: d.color, align: "ctr" }], { anchor: "ctr" });
+      if (p.out > 0) {
+        const oh = Math.max(1.5, (p.out / maxV) * plotH), ox = sx + bw / 2 + 4;
+        out += ppRect(ox, plotBot - oh, sw, oh, PT.green);
+        out += ppText(ox - 5, plotBot - oh - 17, sw + 10, 16, [{ t: fmtTon(p.out), size: 9, bold: true, color: PT.text, align: "ctr" }], { anchor: "ctr" });
+      }
     }
     out += ppText(cx - gwid / 2, plotBot + 4, gwid, 20, [{ t: p.label, size: 10.5, bold: !!p.cur, color: p.cur ? PT.blue : PT.dim, align: "ctr" }]);
     out += ppText(cx - gwid / 2, plotBot + 22, gwid, 16, [{ t: p.sub, size: 8.5, color: p.cur ? PT.blue : PT.faint, align: "ctr" }]);
@@ -10800,7 +10814,8 @@ function bodyStockWeeks(v, s) {
     if (r.total) out += ppRect(tx, y, tw, 1.4, PT.blue);
     out += ppRect(tx, y + rh - 0.8, tw, 0.8, PT.line);
     if (r.color) out += ppRect(tx + 8, y + rh / 2 - 4, 8, 8, r.color);
-    out += ppText(tx + (r.color ? 21 : 8), y, c0 - (r.color ? 21 : 8), rh, [{ t: r.label, size: r.total ? 10.5 : 9.5, bold: true, color: r.total ? PT.ink : PT.text }], { anchor: "ctr" });
+    out += ppText(tx + (r.color ? 21 : 8), y, c0 - (r.color ? 21 : 8), rh, [{ t: r.label, size: r.total ? 10.5 : 9.5, bold: true, color: r.total ? PT.ink : PT.text },
+      r.sub ? { t: r.sub, size: 8, color: PT.dim } : null], { anchor: "ctr", lnSpc: 100000 });
     r.cells.forEach((c, ci) => {
       const d = c && c.d != null ? stockUpdn(c.d) : null;
       out += ppText(tx + c0 + cw * ci, y, cw, rh, c == null ? [{ t: "-", size: 9.5, color: PT.faint, align: "ctr" }]
@@ -16071,7 +16086,8 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
 const stockUpdn = (kg) => (Math.abs(kg) < 50 ? { t: "0.0", color: PT.dim } : { t: `${kg > 0 ? "▲" : "▼"} ${fmtTon(Math.abs(kg))}`, color: kg > 0 ? PT.green : PT.red });
 // 그 달 주차별 재고 — 주차 마지막 날(진행 중이면 오늘) 재고를 공정별로 다시 세고, 바로 앞 주차와 견줘요.
 // 1주차는 지난달 말일과 견줍니다. 아직 시작하지 않은 주차는 비워 둬요.
-function stockByWeeks(ym, curFrom, lots, idx, today) {
+// out = 그 주차 안에서 나간 출하완료 중량 (누적 아님) — 재고가 아니라서 총 재고(kg)에는 넣지 않아요.
+function stockByWeeks(ym, curFrom, lots, idx, today, outKgOf) {
   const wk = monthWeeks(ym), base = addDaysStr(wk[0].from, -1);
   const at = (d) => { const m = {}; let kg = 0; stockItemsAt(lots, idx, d).forEach((x) => { m[x.stage] = (m[x.stage] || 0) + x.kg; kg += x.kg; }); return { date: d, by: m, kg }; };
   const pts = [{ ...at(base), label: "전월 말", sub: mmdd(base), base: true }];
@@ -16079,7 +16095,7 @@ function stockByWeeks(ym, curFrom, lots, idx, today) {
     const sub = `${mmdd(w.from)}~${mmdd(w.to)}`;
     if (w.from > today) { pts.push({ label: `${w.n}주차`, sub, endSub: `~${mmdd(w.to)}`, future: true }); return; }
     const d = w.to < today ? w.to : today;
-    pts.push({ ...at(d), label: `${w.n}주차`, sub, endSub: d < w.to ? `${mmdd(d)} 현재` : `~${mmdd(d)}`, cur: w.from === curFrom, prev: pts[pts.length - 1] });
+    pts.push({ ...at(d), label: `${w.n}주차`, sub, endSub: d < w.to ? `${mmdd(d)} 현재` : `~${mmdd(d)}`, cur: w.from === curFrom, prev: pts[pts.length - 1], out: outKgOf(addDaysStr(w.from, -1), d) });
   });
   return pts;
 }
@@ -16186,13 +16202,13 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
   const slides = [];
   // 첫 장 — 핵심 숫자 · 주차별 공정별 재고(그래프 + 표) · 시사점을 한 장에
   const stageRows = STAGES.filter((x) => !FINAL_STAGE_KEYS.includes(x.key));
-  const wkPts = stockByWeeks(from.slice(0, 7), isMonth ? "" : from, allLots, idx, today);
+  const wkPts = stockByWeeks(from.slice(0, 7), isMonth ? "" : from, allLots, idx, today, outKgOf);
   const cellOf = (p, get) => (p.future ? null : { kg: get(p), d: p.prev ? get(p) - get(p.prev) : null });
   const mNo = Number(from.slice(5, 7));
   slides.push({
     kicker: "분석", accent: riskColor,
     title: `${endTag} ${fmtTon(sEnd.kg)}톤, 기초 대비 ${fmtTon(Math.abs(delta))}톤 ${delta >= 0 ? "증가" : "감소"},\n장기 · 악성재고 ${fmtTon(sEnd.riskKg)}톤 (${sEnd.riskPct.toFixed(1)}%) ${sEnd.riskPct >= 10 ? "집중 관리 필요" : "관리 수준 유지"}`,
-    subtitle: `재고 현황 · ${label} · ${mNo}월 주차별 공정별 · 총 재고 증감 (단위: 톤)`,
+    subtitle: `재고 현황 · ${label} · ${mNo}월 주차별 공정별 · 총 재고 증감 (단위: 톤) · 출하완료는 그 주차에 나간 중량`,
     visual: { type: "stockWeeks",
       kpis: [
         { label: endTag, value: fmtTon(sEnd.kg), unit: "톤", color: PT.text,
@@ -16210,7 +16226,8 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
       stages: stageRows.map((x) => ({ key: x.key, label: x.label, color: x.color.replace("#", "") })),
       pts: wkPts,
       rows: stageRows.map((x) => ({ label: x.label, color: x.color.replace("#", ""), cells: wkPts.map((p) => cellOf(p, (q) => q.by[x.key] || 0)) }))
-        .concat([{ label: "총 재고", total: true, cells: wkPts.map((p) => cellOf(p, (q) => q.kg)) }]),
+        .concat([{ label: "총 재고", total: true, cells: wkPts.map((p) => cellOf(p, (q) => q.kg)) },
+          { label: "출하완료", sub: "총 재고 미포함", ship: true, color: PT.green, cells: wkPts.map((p) => (p.future || p.base ? null : { kg: p.out, d: null })) }]),
     },
     points: [
       { label: "증감", color: delta >= 0 ? PT.amber : PT.green,
@@ -16484,7 +16501,7 @@ function SlideVisual({ v }) {
   // 재고 현황 — 핵심 숫자 + 주차별 공정별 재고 (누적 막대 + 표)
   if (v.type === "stockWeeks") {
     const grp = v.pts.filter((p) => !p.base);
-    const maxV = Math.max(1e-6, ...grp.map((p) => p.kg || 0));
+    const maxV = Math.max(1e-6, ...grp.map((p) => Math.max(p.kg || 0, p.out || 0)));
     const H = 190; // 가장 높은 막대(px)
     const dn = (kg) => { const d = stockUpdn(kg); return html`<small style=${{ color: hx2(d.color) }}>${d.t}</small>`; };
     return html`<div>
@@ -16492,23 +16509,24 @@ function SlideVisual({ v }) {
       <div className="ivs-sv-cmp ivs-sv-sw">
         <div className="ivs-sv-cmpchart">
           <div className="ivs-sv-cmpchart-h"><span>■ ${v.title}</span></div>
-          <div className="ivs-sv-swleg">${v.stages.map((st) => html`<span key=${st.key}><i style=${{ background: `#${st.color}` }}></i>${st.label}</span>`)}</div>
+          <div className="ivs-sv-swleg">${v.stages.map((st) => html`<span key=${st.key}><i style=${{ background: `#${st.color}` }}></i>${st.label}</span>`)}<span><i style=${{ background: hx2(PT.green) }}></i>출하완료</span></div>
           <div className="ivs-sv-cmpgroups many">
             ${grp.map((p, gi) => html`<div className=${`ivs-sv-cmpgroup ${p.cur ? "cur" : ""}`} key=${gi}>
-              <div className="ivs-sv-cmpbars ivs-sv-swcol">
+              <div className="ivs-sv-cmpbars ivs-sv-swpair"><div className="ivs-sv-swcol">
                 ${p.future ? html`<span className="none">예정</span>` : html`
                   <b>${fmtTon(p.kg)}</b>${dn(p.kg - p.prev.kg)}
                   ${v.stages.slice().reverse().map((st) => { const kg = p.by[st.key] || 0, h = (kg / maxV) * H;
                     return h < 1 ? null : html`<i key=${st.key} title=${`${p.label} ${st.label} ${fmtTon(kg)}톤`} style=${{ height: `${h}px`, borderBottomWidth: h > 5 ? 2 : 0, background: `#${st.color}`, color: `#${inkOn(st.color)}` }}>${h >= 18 ? fmtTon(kg) : ""}</i>`; })}`}
-              </div>
+              </div>${p.out > 0 ? html`<div className="ivs-sv-swout"><b>${fmtTon(p.out)}</b>
+                <i title=${`${p.label} 출하완료 ${fmtTon(p.out)}톤 (총 재고 미포함)`} style=${{ height: `${Math.max(2, (p.out / maxV) * H)}px`, background: hx2(PT.green) }}></i></div>` : null}</div>
               <div className="ivs-sv-cmpgl">${p.label}<small>${p.sub.split("~")[0]}~<wbr />${p.sub.split("~")[1]}</small></div>
             </div>`)}
           </div>
         </div>
         <div className="ivs-table-wrap"><table className="ivs-sv-cmptable ivs-sv-swtable">
           <thead><tr><th>구분</th>${v.pts.map((p, i) => html`<th key=${i} className=${p.cur ? "hi" : ""}>${p.label}<small>${p.base ? p.sub : p.endSub}</small></th>`)}</tr></thead>
-          <tbody>${v.rows.map((r, ri) => html`<tr key=${ri} className=${r.total ? "tot" : ""}>
-            <th>${r.color ? html`<i style=${{ background: `#${r.color}` }}></i>` : null}${r.label}</th>
+          <tbody>${v.rows.map((r, ri) => html`<tr key=${ri} className=${r.total ? "tot" : r.ship ? "ship" : ""}>
+            <th>${r.color ? html`<i style=${{ background: `#${r.color}` }}></i>` : null}${r.label}${r.sub ? html`<small>${r.sub}</small>` : null}</th>
             ${r.cells.map((c, ci) => html`<td key=${ci} className=${v.pts[ci].cur ? "hi" : ""}>${c == null ? "-" : html`<span>${fmtTon(c.kg)}</span>${c.d == null ? null : dn(c.d)}`}</td>`)}
           </tr>`)}</tbody>
         </table></div>

@@ -1877,6 +1877,7 @@
   .ivs-slide-banner.insight b { color: #10B981; }
 
   .ivs-slide-table { background: transparent; }
+  .ivs-slide-cellhi { font-weight: 700; font-size: 13px; line-height: 1; white-space: nowrap; }
   .ivs-slide-table th { font-size: 11px; color: #94A3B8; border-color: #2E3B52; }
   .ivs-slide-table td { font-size: 11.5px; color: #fff; border-color: #2E3B52; }
   .ivs-slide .ivs-table-wrap { border-color: #2E3B52; }
@@ -10114,10 +10115,11 @@ function ppTable(x, y, w, rows, opts = {}) {
     else if (ri % 2 === 0) out += ppRect(x, ry, w, rh, PT.card);
     if (ri > 0) out += ppRect(x, ry + rh - 0.8, w, 0.8, PT.line);
     let cx = x;
-    row.forEach((cell, ci) => {
+    row.forEach((c0, ci) => {
+      const cell = c0 && typeof c0 === "object" ? c0 : { t: c0 };   // 칸마다 색 · 굵기를 따로 줄 수 있어요
       out += ppText(cx + 9, ry, colW[ci] - 18, rh, [{
-        t: String(cell), size: 9.5, bold: ri === 0 || ci === 0,
-        color: ri === 0 ? "FFFFFF" : PT.text, align: ri === 0 ? "ctr" : ci > 0 ? "r" : "l",
+        t: String(cell.t), size: cell.strong ? 10.5 : 9.5, bold: ri === 0 || ci === 0 || !!cell.strong,
+        color: ri === 0 ? "FFFFFF" : cell.color || PT.text, align: ri === 0 ? "ctr" : ci > 0 ? "r" : "l",
       }], { anchor: "ctr" });
       cx += colW[ci];
     });
@@ -16105,9 +16107,11 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
     const sg = (kg) => (Math.abs(kg) < 50 ? "0.0" : `${kg > 0 ? "+" : "−"}${T(kg)}`); // 0.05톤 미만은 0으로
     const hasEtc = flow.some((f) => Math.abs(f.etcK) >= 50);
     const sum = (k) => flow.reduce((a, f) => a + f[k], 0);
-    const head = ["구간", "시작 재고", "입고 (+)", "출하 (−)", "공정 투입 (−)", "공정 산출 (+)", "공정 감량", ...(hasEtc ? ["기타"] : []), "증감", "끝 재고"];
+    // 증감 칸 — ▲ 늘어남(초록) · ▼ 줄어듦(빨강). 재고현황의 전일 대비 표시와 같은 색이에요.
+    const updn = (kg) => (Math.abs(kg) < 50 ? { t: "0.0", color: PT.dim } : { t: `${kg > 0 ? "▲" : "▼"} ${T(kg)}`, color: kg > 0 ? PT.green : PT.red, strong: true });
+    const head = ["구간", "시작 재고", "입고 (+)", "출하 (−)", "공정 투입 (−)", "공정 산출 (+)", "공정 감량", ...(hasEtc ? ["기타"] : []), "증감", "총 재고"];
     const row = (lbl, f) => [lbl, T(f.openKg), f.inK ? `+${T(f.inK)}` : "-", f.outK ? `−${T(f.outK)}` : "-",
-      f.useK ? `−${T(f.useK)}` : "-", f.makeK ? `+${T(f.makeK)}` : "-", f.useK || f.makeK ? sg(f.procK) : "-", ...(hasEtc ? [sg(f.etcK)] : []), sg(f.d), T(f.endKg)];
+      f.useK ? `−${T(f.useK)}` : "-", f.makeK ? `+${T(f.makeK)}` : "-", f.useK || f.makeK ? sg(f.procK) : "-", ...(hasEtc ? [sg(f.etcK)] : []), updn(f.d), T(f.endKg)];
     const rows = flow.map((f) => row(isMonth ? `${f.label} ${mmdd(f.from)}~${mmdd(f.to)}` : f.label, f));
     rows.push(row("합계", { openKg: flow[0].openKg, endKg: flow[flow.length - 1].endKg, inK: sum("inK"), outK: sum("outK"),
       useK: sum("useK"), makeK: sum("makeK"), procK: sum("procK"), etcK: sum("etcK"), d: sum("d") }));
@@ -16128,7 +16132,9 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
         colRatio: hasEtc ? [0.17, 0.09, 0.08, 0.08, 0.1, 0.1, 0.09, 0.08, 0.1, 0.11] : [0.19, 0.1, 0.09, 0.09, 0.11, 0.11, 0.1, 0.1, 0.11],
         rows,
         note: [
-          "공정 투입 = 생산실적으로 다 쓰였거나 일부 투입한 Lot (재고에서 빠짐) · 공정 산출 = 그때 생긴 생산 Lot (재고로 들어옴) · 공정 감량 = 산출 − 투입",
+          "총 재고 = 공장 안에 남아 있는 재고 (출하대기 포함 · 출하완료 미포함)",
+          "공정 투입 = 생산실적으로 다 쓰였거나 일부 투입한 Lot (재고에서 빠짐) · 공정 산출 = 그때 생긴 생산 Lot (재고로 들어옴)",
+          "공정 감량 = 공정 산출 − 공정 투입 (공정을 거치며 줄어든 무게)",
           backlog.length ? `${backlog.map((f) => f.label).join(" · ")}: 산출이 투입보다 많음 — 앞 구간에 투입한 양(설비 안에 있던 양)이 이 구간에 배출된 것` : "",
           hasEtc ? "기타 = Lot을 지우거나 무게를 고친 것처럼 이동 기록으로 설명되지 않는 차이" : "",
         ].filter(Boolean).join("\n") },
@@ -16572,7 +16578,9 @@ function SlideVisual({ v }) {
       <div className="ivs-table-wrap"><table className="ivs-table ivs-slide-table">
         <thead><tr>${v.head.map((h, i) => html`<th key=${i} className=${i > 0 ? "ivs-right" : ""}>${h}</th>`)}</tr></thead>
         <tbody>${v.rows.map((r, i) => html`<tr key=${i}>
-          ${r.map((c, j) => html`<td key=${j} className=${j > 0 ? "ivs-right" : ""}>${c}</td>`)}
+          ${r.map((c, j) => (c && typeof c === "object"
+            ? html`<td key=${j} className="ivs-right"><span className=${c.strong ? "ivs-slide-cellhi" : ""} style=${{ color: hx2(c.color) }}>${c.t}</span></td>`
+            : html`<td key=${j} className=${j > 0 ? "ivs-right" : ""}>${c}</td>`))}
         </tr>`)}</tbody>
       </table></div>
       ${v.note ? html`<div className="ivs-section-hint" style=${{ marginTop: 10 }}>${String(v.note).split("\n").map((x, i) => html`<div key=${i}>${x}</div>`)}</div>` : null}

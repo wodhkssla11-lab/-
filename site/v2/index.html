@@ -17057,6 +17057,7 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
   const [shipDate, setShipDate] = useState(today);
   const [q, setQ] = useState("");
   const [wVendor, setWVendor] = useState(""); // 출하대기 거래처별 조회 ("" = 전체)
+  const [hVendor, setHVendor] = useState(""); // 출하 이력 거래처별 조회 ("" = 전체) — 표 · 합계 · 엑셀 · 인쇄가 모두 따라가요
   const [buf, setBuf] = useState("");
   const [flash, setFlash] = useState(null);
   const [ym, setYm] = useState(today.slice(0, 7));
@@ -17085,6 +17086,14 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
   // 출하일 기준으로 얼마나 나갔는지 — 출하일이 없는 옛 데이터는 마지막 이동일로 봐요.
   const shipDayOf = (l) => l.shippedDate || l.lastMove || l.receivedDate;
   const monthShipped = shipped.filter((l) => String(shipDayOf(l)).slice(0, 7) === ym);
+  // 출하 이력에 보이는 Lot — 고른 달, 고른 거래처. 위 "출하완료" 숫자 칸은 거래처와 상관없이 그 달 전체예요.
+  const histShipped = hVendor ? monthShipped.filter((l) => (l.vendor || "-") === hVendor) : monthShipped;
+  // 그 달에 출하한 거래처 — 많이 나간 순. 다른 달로 바꿔도 고른 거래처는 목록에 남겨요.
+  const histVendors = shipListTotals(monthShipped.map((l) => ({ lot: l })), (l) => l.vendor || "-").map((g) => g.key);
+  if (hVendor && !histVendors.includes(hVendor)) histVendors.unshift(hVendor);
+  const hLabel = hVendor === "-" ? "거래처 미입력" : hVendor; // 거래처 칸이 빈 Lot
+  const hName = hVendor ? ` ${hLabel}` : "";
+  const hFile = hVendor ? `_${hLabel.replace(/[\\/:*?"<>|\s]/g, "")}` : "";
   const todayShipped = shipped.filter((l) => shipDayOf(l) === today);
 
   const waitKg = sumBy(waiting, "qtyKg");
@@ -17256,22 +17265,27 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
             <select className="ivs-select" value=${ym} onChange=${(e) => setYm(e.target.value)}>
               ${monthOptions.map((m) => html`<option key=${m} value=${m}>${m}</option>`)}
             </select>
-            <button className="ivs-btn ivs-btn-sm" disabled=${monthShipped.length === 0} onClick=${() => {
+            <select className=${`ivs-select ivs-log-vendor${hVendor ? " on" : ""}`} value=${hVendor} onChange=${(e) => setHVendor(e.target.value)}
+              title="거래처별로 보기 — 아래 표 · 합계 · 엑셀 · 인쇄가 모두 그 거래처 출하분으로 바뀌어요">
+              <option value="">거래처 전체</option>
+              ${histVendors.map((v) => html`<option key=${v} value=${v}>${v === "-" ? "거래처 미입력" : v}</option>`)}
+            </select>
+            <button className="ivs-btn ivs-btn-sm" disabled=${histShipped.length === 0} onClick=${() => {
               const rows = [["출하일자", "Lot 분류", "생산 Lot", "입고 Lot 분류", "입고 Lot", "품목코드", "품목명", "거래처", "출고지", "중량(Kg)"]];
-              [...monthShipped].sort((a, b) => String(shipDayOf(a)).localeCompare(String(shipDayOf(b))))
+              [...histShipped].sort((a, b) => String(shipDayOf(a)).localeCompare(String(shipDayOf(b))))
                 .forEach((l) => rows.push([shipDayOf(l), lotTagOf(l), l.lotNo, rootTagsOf(l).join(", "), rootsOf(l).join(", "), l.code, l.name, l.vendor || "", l.shipLoc || "", Number(l.qtyKg) || 0]));
-              rows.push(["합계", "", "", "", "", "", "", "", "", sumBy(monthShipped, "qtyKg")]);
+              rows.push([`${hVendor ? `${hLabel} ` : ""}합계`, "", "", "", "", "", "", "", "", sumBy(histShipped, "qtyKg")]);
               const lotW = Math.min(40, Math.max(14, ...rows.slice(1).map((r) => xlTextW(r[4]) + 2)));
-              downloadXlsx(`출하이력_${ym}.xlsx`, "출하이력", rows, [13, 9, 18, 12, lotW, 12, 18, 18, 14, 12]);
+              downloadXlsx(`출하이력_${ym}${hFile}.xlsx`, "출하이력", rows, [13, 9, 18, 12, lotW, 12, 18, 18, 14, 12]);
             }}>
               <${Icon} name="download" size=${13} /> 엑셀 내려받기
             </button>
-            <button className="ivs-btn ivs-btn-sm" disabled=${monthShipped.length === 0} title="출하 리스트 양식(A4 가로)으로 인쇄 · PDF" onClick=${() => {
+            <button className="ivs-btn ivs-btn-sm" disabled=${histShipped.length === 0} title="출하 리스트 양식(A4 가로)으로 인쇄 · PDF" onClick=${() => {
               const [yy, mm] = ym.split("-").map(Number);
               const end = `${ym}-${String(new Date(yy, mm, 0).getDate()).padStart(2, "0")}`;
-              const items = monthShipped.map((l) => ({ lot: l, date: shipDayOf(l), ...(traceOf ? traceOf(l) : {}) }));
-              printDocument(`출하 이력 ${ym}`, shipListHtml({ items, from: `${ym}-01`, to: end, filterText: "", settings: settings || {} }),
-                { hf: printHF(settings || {}), vars: { 문서: "출하 이력", 날짜: ym, 출력: nowStamp(), 담당: (settings && settings.manager) || "" } });
+              const items = histShipped.map((l) => ({ lot: l, date: shipDayOf(l), ...(traceOf ? traceOf(l) : {}) }));
+              printDocument(`출하 이력 ${ym}${hName}`, shipListHtml({ items, from: `${ym}-01`, to: end, filterText: "", settings: settings || {} }),
+                { hf: printHF(settings || {}), vars: { 문서: "출하 이력", 날짜: `${ym}${hVendor ? ` · ${hLabel}` : ""}`, 출력: nowStamp(), 담당: (settings && settings.manager) || "" } });
             }}>
               <${Printer} size=${13} /> 인쇄 · PDF
             </button>
@@ -17284,9 +17298,9 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
               <th className="ivs-center ivs-nw ivs-ship-th-root">입고 Lot 분류</th><th className="ivs-ship-th-root" title="이 생산 Lot이 나온 원재료 입고 Lot">입고 Lot</th><th>품목</th><th>거래처</th><th className="ivs-right">중량(Kg)</th>
             </tr></thead>
             <tbody>
-              ${monthShipped.length === 0
-                ? html`<tr><td colSpan=${8} className="ivs-prod-empty center">${ym}에 출하한 기록이 없어요.</td></tr>`
-                : [...monthShipped].sort((a, b) => String(shipDayOf(b)).localeCompare(String(shipDayOf(a)))).map((l) => html`
+              ${histShipped.length === 0
+                ? html`<tr><td colSpan=${8} className="ivs-prod-empty center">${ym}에 ${hVendor ? `${hLabel} ` : ""}출하한 기록이 없어요.</td></tr>`
+                : [...histShipped].sort((a, b) => String(shipDayOf(b)).localeCompare(String(shipDayOf(a)))).map((l) => html`
                     <tr key=${l.id}>
                       <td className="ivs-mono">${shipDayOf(l)}</td>
                       <td className="ivs-mono ivs-center">${tagCell(l)}</td>
@@ -17298,9 +17312,9 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
                       <td className="ivs-mono ivs-right">${Number(l.qtyKg).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}</td>
                     </tr>`)}
             </tbody>
-            ${monthShipped.length > 0 ? html`<tfoot><tr className="ivs-tablefoot">
-              <td colSpan=${7}>${ym} 합계 · ${monthShipped.length} lot</td>
-              <td className="ivs-mono ivs-right">${sumBy(monthShipped, "qtyKg").toLocaleString("ko-KR", { maximumFractionDigits: 1 })}</td>
+            ${histShipped.length > 0 ? html`<tfoot><tr className="ivs-tablefoot">
+              <td colSpan=${7}>${ym}${hName} 합계 · ${histShipped.length} lot${hVendor ? ` (전체 ${monthShipped.length} lot)` : ""}</td>
+              <td className="ivs-mono ivs-right">${sumBy(histShipped, "qtyKg").toLocaleString("ko-KR", { maximumFractionDigits: 1 })}</td>
             </tr></tfoot>` : null}
           </table>
         </div>

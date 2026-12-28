@@ -8182,81 +8182,6 @@ const colLetter = (i) => {
   return s;
 };
 
-// rows: 2차원 배열. 숫자는 숫자 셀로 넣어서 엑셀에서 바로 합계/정렬이 돼요.
-// 첫 줄은 머리글로 굵게 칠하고 틀고정(스크롤해도 안 사라짐)까지 해둬요.
-function sheetXml(rows, widths) {
-  const cols = widths && widths.length
-    ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`
-    : "";
-  const body = rows.map((cells, r) => {
-    const rn = r + 1;
-    const style = r === 0 ? ' s="1"' : "";
-    const cs = cells.map((v, c) => {
-      const ref = `${colLetter(c)}${rn}`;
-      if (v === null || v === undefined || v === "") return `<c r="${ref}"${style}/>`;
-      if (typeof v === "number" && isFinite(v)) return `<c r="${ref}"${style}><v>${v}</v></c>`;
-      return `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
-    }).join("");
-    return `<row r="${rn}">${cs}</row>`;
-  }).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-    `<sheetViews><sheetView workbookViewId="0">` +
-    `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
-    `${cols}<sheetData>${body}</sheetData></worksheet>`;
-}
-
-const XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-  `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-  `<fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font>` +
-  `<font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts>` +
-  `<fills count="3"><fill><patternFill patternType="none"/></fill>` +
-  `<fill><patternFill patternType="gray125"/></fill>` +
-  `<fill><patternFill patternType="solid"><fgColor rgb="FFEDF1F7"/><bgColor indexed="64"/></patternFill></fill></fills>` +
-  `<borders count="1"><border/></borders>` +
-  `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
-  `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs>` +
-  `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
-
-function buildXlsx(sheetName, rows, widths) {
-  const safeName = String(sheetName).replace(/[\\\\\/\?\*\[\]:]/g, " ").slice(0, 31) || "Sheet1";
-  return makeZip([
-    { name: "[Content_Types].xml", content:
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
-      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-      `<Default Extension="xml" ContentType="application/xml"/>` +
-      `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
-      `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
-      `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
-      `</Types>` },
-    { name: "_rels/.rels", content:
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
-      `</Relationships>` },
-    { name: "xl/workbook.xml", content:
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-      `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
-      `xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-      `<sheets><sheet name="${xmlEsc(safeName)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
-    { name: "xl/_rels/workbook.xml.rels", content:
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
-      `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
-      `</Relationships>` },
-    { name: "xl/styles.xml", content: XLSX_STYLES },
-    { name: "xl/worksheets/sheet1.xml", content: sheetXml(rows, widths) },
-  ]);
-}
-
-function downloadXlsx(filename, sheetName, rows, widths) {
-  downloadFile(filename, buildXlsx(sheetName, rows, widths),
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-}
-
 // ---------- 인쇄 ----------
 // 화면 CSS와 섞이면 A4에 엉뚱하게 나와서, 완성된 문서를 숨은 틀(iframe)에 그려 그것만 인쇄해요.
 // 새 창이 아니라 iframe이라 팝업 차단에 걸리지 않고, "PDF로 저장"도 그대로 됩니다.
@@ -9276,6 +9201,32 @@ function downloadXlsxBook(filename, sheets) {
   downloadFile(filename, buildXlsxBook(sheets), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 }
 
+// 목록 엑셀 공통 서식 — 출하 이력 · 가동율 · 비가동 · 생산계획(월별 · 주별 · 일별) · 재공재고장부가 모두 이걸 써요.
+// 남색 제목 줄(스크롤해도 고정) · 모든 칸 테두리 · 중량은 천단위 콤마에 소수 첫째 자리 · 칸 너비는 제목과 내용 중 긴 쪽.
+//   cols = [{ h: 제목, t: 종류, max: 최대 너비 }]  종류: 없음 = 글자 · "c" = 가운데 글자 · "kg" = #,##0.0 · "n" = #,##0 · "p" = 0.0%
+//   rows = 값 배열들, foot = 합계 줄 값 배열 (없으면 합계 줄 없음). 합계 글자는 첫 숫자 칸 앞까지 합쳐요.
+const XT_FMT = {
+  kg: ["num1", "totNum1", (v) => v.toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
+  n: ["num", "totNum", (v) => Math.round(v).toLocaleString("ko-KR")],
+  p: ["pct", "totPct", (v) => `${(v * 100).toFixed(1)}%`],
+};
+const kg1 = (v) => Math.round((Number(v) || 0) * 10) / 10;
+function tableSheet({ name, cols, rows, foot }) {
+  const isNum = (v) => typeof v === "number" && isFinite(v);
+  const cell = (v, i, total) => { const f = XT_FMT[cols[i].t];
+    return { v, s: f && (isNum(v) || !total) ? f[total ? 1 : 0] : total ? "totTxt" : cols[i].t === "c" ? "txtC" : "txt" }; };
+  const span = foot ? foot.findIndex((v, i) => i > 0 && v !== "" && v != null) : 0; // 합계 글자가 차지하는 칸 수
+  const all = foot ? [...rows, foot.map((v, i) => (i === 0 ? "" : v))] : rows;
+  const widths = cols.map((c, i) => {
+    const f = XT_FMT[c.t];
+    const w = Math.max(7, xlTextW(c.h) * 1.08 + 1.8, ...all.map((r) => xlTextW(f && isNum(r[i]) ? f[2](r[i]) : r[i]) * (r === all[rows.length] ? 1.08 : 1) + 1.8));
+    return Math.round(Math.min(w, c.max || 80) * 10) / 10;
+  });
+  return { name, widths, freezeRow: 1, merges: span > 1 ? [`A${rows.length + 2}:${colLetter(span - 1)}${rows.length + 2}`] : [],
+    rows: [cols.map((c) => ({ v: c.h, s: "hdrNavy" })), ...rows.map((r) => r.map((v, i) => cell(v, i, false))), ...(foot ? [foot.map((v, i) => cell(v, i, true))] : [])] };
+}
+const downloadTable = (filename, spec) => downloadXlsxBook(filename, [tableSheet(spec)]);
+
 // ---------- 일일 제조일보 ----------
 // 고른 날짜 하루치를 A4 한 장으로 묶어요 — 생산실적, 신규 입고, 공정이동, 비가동, 확인란.
 function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes, vendor }) {
@@ -9847,6 +9798,16 @@ function shipListSheet({ items, from, to, filterText, settings, mode = "done" })
     rows: [[H(mode === "wait" ? "출하대기 합계" : "출하 합계", "title")], [], [], [H("▶ 품목별", "grpTxt")], sh, ...sumRows(cat), tot, [], [H("▶ 거래처별", "grpTxt")], sh, ...sumRows(ven), tot],
     merges: ["A1:D1"] };
   return [sheet1, sheet2];
+}
+// 출하처리 → 출하 이력 엑셀. items = [{ lot, date, rootNos, rootTags }] (출하일 순), label = 합계 줄에 붙일 거래처 이름
+function shipHistoryTable({ items, label }) {
+  return { name: "출하이력",
+    // 입고 Lot은 번호가 여러 개 이어지니 잘리지 않게 더 넓게까지 둬요
+    cols: [{ h: "출하일자", t: "c" }, { h: "Lot 분류", t: "c" }, { h: "생산 Lot" }, { h: "입고 Lot 분류", t: "c" }, { h: "입고 Lot", max: 150 },
+      { h: "품목코드", t: "c" }, { h: "품목명" }, { h: "거래처" }, { h: "출고지" }, { h: "중량(Kg)", t: "kg" }],
+    rows: items.map((x) => { const l = x.lot; return [x.date || "", lotTagOf(l), l.lotNo || "", rootTagsShown(x).join(", "), (x.rootNos || []).join(", "),
+      l.code || "", l.name || "", l.vendor || "", l.shipLoc || "", kg1(l.qtyKg)]; }),
+    foot: [`${label ? `${label} ` : ""}합계 ${items.length}건`, "", "", "", "", "", "", "", "", kg1(items.reduce((a, x) => a + (Number(x.lot.qtyKg) || 0), 0))] };
 }
 function dailyReportXlsx({ date, runs, lots, settings, vendor }) {
   const rs = (runs || []).filter((r) => r.date === date);
@@ -15108,14 +15069,16 @@ function UtilTab({ mes, runs, downs, onOpenDown }) {
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">${p.gran === "month" ? "주차별" : "일자별"} 상세</h2>
           <button className="ivs-btn ivs-btn-sm" onClick=${() => {
-            const rows = [["구분", "계획(Kg)", "투입(Kg)", "달성율(%)", "계획시간(분)", "가동(분)", "비가동(분)", "시간가동율(%)", "성능가동율(%)", "설비종합효율(%)"]];
+            const rows = [];
             const src = p.gran === "month" ? groupReportWeeks(recs) : recs.map((r) => ({ ...r, label: `${r.date} (${r.dow})` }));
-            src.forEach((r) => rows.push([r.label, Math.round(r.planKg), Math.round(r.inputKg),
+            src.forEach((r) => rows.push([r.label, kg1(r.planKg), kg1(r.inputKg),
               r.achieve == null ? "" : Number(r.achieve.toFixed(1)), r.planMin, r.runMin, r.dtMin,
               r.utilTime == null ? "" : Number(r.utilTime.toFixed(1)),
               r.utilPerf == null ? "" : Number(r.utilPerf.toFixed(1)),
               r.utilAll == null ? "" : Number(r.utilAll.toFixed(1))]));
-            downloadXlsx(`가동율_${p.from}_${p.to}.xlsx`, "가동율", rows, [16, 12, 12, 11, 12, 11, 11, 13, 13, 13]);
+            downloadTable(`가동율_${p.from}_${p.to}.xlsx`, { name: "가동율", rows,
+              cols: [{ h: "구분", t: "c" }, { h: "계획(Kg)", t: "kg" }, { h: "투입(Kg)", t: "kg" }, { h: "달성율(%)", t: "kg" }, { h: "계획시간(분)", t: "n" }, { h: "가동(분)", t: "n" },
+                { h: "비가동(분)", t: "n" }, { h: "시간가동율(%)", t: "kg" }, { h: "성능가동율(%)", t: "kg" }, { h: "설비종합효율(%)", t: "kg" }] });
           }}><${Icon} name="download" size=${13} /> 엑셀 내려받기</button>
         </div>
         <div className="ivs-table-wrap">
@@ -15623,16 +15586,17 @@ function DownTab({ mes, runs, downs, canEdit, onSave, onUpdate, onDelete, focusE
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">비가동 이력 (${rows.length}건)${eqFilter ? ` · ${eqName(eqFilter)}` : ""}</h2>
           <button className="ivs-btn ivs-btn-sm" disabled=${rows.length === 0} onClick=${() => {
-            const out = [["일자", "교대", "설비코드", "설비", "기기번호", "비가동코드", "대분류", "소분류", "상세", "계획/비계획", "가동률 반영", "정지 시작", "정지 종료", "정지시간(분)", "비고 (설비, 현상 · 조치 내용)"]];
+            const out = [];
             [...rows].sort((a, b) => a.date.localeCompare(b.date))
               .forEach((r) => {
                 const d = DT_BY_CODE[r.code] || {};
                 out.push([r.date, r.shift === "night" ? "야간" : "주간", r.eqId, eqName(r.eqId), r.device || "", r.code || "",
                   r.major, r.minor, r.detail, d.plan || "", DT_RULE_LABEL[dtRuleOf(r)] || "", r.from || "", r.to || "", Number(r.min) || 0, r.note || ""]);
               });
-            out.push(["합계", "", "", "", "", "", "", "", "", "", "", "", "", totMin, ""]);
-            downloadXlsx(`비가동_${eqFilter ? `${eqFilter}_` : ""}${p.from}_${p.to}.xlsx`, "비가동", out,
-              [12, 8, 9, 22, 11, 11, 12, 16, 22, 10, 12, 9, 9, 12, 30]);
+            downloadTable(`비가동_${eqFilter ? `${eqFilter}_` : ""}${p.from}_${p.to}.xlsx`, { name: "비가동", rows: out,
+              cols: [{ h: "일자", t: "c" }, { h: "교대", t: "c" }, { h: "설비코드", t: "c" }, { h: "설비" }, { h: "기기번호", t: "c" }, { h: "비가동코드", t: "c" }, { h: "대분류" }, { h: "소분류" }, { h: "상세" },
+                { h: "계획/비계획", t: "c" }, { h: "가동률 반영", t: "c" }, { h: "정지 시작", t: "c" }, { h: "정지 종료", t: "c" }, { h: "정지시간(분)", t: "n" }, { h: "비고 (설비, 현상 · 조치 내용)" }],
+              foot: [`합계 ${out.length}건`, "", "", "", "", "", "", "", "", "", "", "", "", totMin, ""] });
           }}><${Icon} name="download" size=${13} /> 엑셀 내려받기</button>
         </div>
         <div className="ivs-table-wrap">
@@ -17271,12 +17235,9 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
               ${histVendors.map((v) => html`<option key=${v} value=${v}>${v === "-" ? "거래처 미입력" : v}</option>`)}
             </select>
             <button className="ivs-btn ivs-btn-sm" disabled=${histShipped.length === 0} onClick=${() => {
-              const rows = [["출하일자", "Lot 분류", "생산 Lot", "입고 Lot 분류", "입고 Lot", "품목코드", "품목명", "거래처", "출고지", "중량(Kg)"]];
-              [...histShipped].sort((a, b) => String(shipDayOf(a)).localeCompare(String(shipDayOf(b))))
-                .forEach((l) => rows.push([shipDayOf(l), lotTagOf(l), l.lotNo, rootTagsOf(l).join(", "), rootsOf(l).join(", "), l.code, l.name, l.vendor || "", l.shipLoc || "", Number(l.qtyKg) || 0]));
-              rows.push([`${hVendor ? `${hLabel} ` : ""}합계`, "", "", "", "", "", "", "", "", sumBy(histShipped, "qtyKg")]);
-              const lotW = Math.min(40, Math.max(14, ...rows.slice(1).map((r) => xlTextW(r[4]) + 2)));
-              downloadXlsx(`출하이력_${ym}${hFile}.xlsx`, "출하이력", rows, [13, 9, 18, 12, lotW, 12, 18, 18, 14, 12]);
+              const items = [...histShipped].sort((a, b) => String(shipDayOf(a)).localeCompare(String(shipDayOf(b))))
+                .map((l) => ({ lot: l, date: shipDayOf(l), ...(traceOf ? traceOf(l) : {}) }));
+              downloadTable(`출하이력_${ym}${hFile}.xlsx`, shipHistoryTable({ items, label: hVendor ? hLabel : "" }));
             }}>
               <${Icon} name="download" size=${13} /> 엑셀 내려받기
             </button>
@@ -19498,11 +19459,12 @@ function PlanTab({ mes, canEdit, onSave }) {
             <div className="ivs-card-head-row">
               <h2 className="ivs-section-title">월별 상세</h2>
               <button className="ivs-btn ivs-btn-sm" onClick=${() => {
-                const rows = [["구분", "단계", "조업일수", "계획 생산량(kg)", "일 평균(kg/일)", "BM 계획량(kg)"]];
+                const rows = [];
                 winMonths.forEach((m) => rows.push([`${m.key.slice(0, 4)}년 ${Number(m.key.slice(5))}월`,
-                  m.phaseNames.join(" · "), m.opDays, Math.round(m.kg), Math.round(m.avg), Math.round(m.bm)]));
-                rows.push(["합계", "", view.opDays, Math.round(view.kg), Math.round(view.opDays > 0 ? view.kg / view.opDays : 0), Math.round(bm)]);
-                downloadXlsx(`월별생산계획_${winKeys[0]}_${winKeys[2]}.xlsx`, "월별생산계획", rows, [14, 22, 10, 16, 14, 15]);
+                  m.phaseNames.join(" · "), m.opDays, kg1(m.kg), kg1(m.avg), kg1(m.bm)]));
+                downloadTable(`월별생산계획_${winKeys[0]}_${winKeys[2]}.xlsx`, { name: "월별생산계획", rows,
+                  cols: [{ h: "구분", t: "c" }, { h: "단계" }, { h: "조업일수", t: "n" }, { h: "계획 생산량(kg)", t: "kg" }, { h: "일 평균(kg/일)", t: "kg" }, { h: "BM 계획량(kg)", t: "kg" }],
+                  foot: ["합계", "", view.opDays, kg1(view.kg), kg1(view.opDays > 0 ? view.kg / view.opDays : 0), kg1(bm)] });
               }}><${Icon} name="download" size=${13} /> 엑셀</button>
             </div>
             <div className="ivs-table-wrap">
@@ -19537,11 +19499,13 @@ function PlanTab({ mes, canEdit, onSave }) {
           <div className="ivs-card-head-actions">
             <span className="ivs-section-hint">한 주는 금 ~ 목이고, 달이 바뀌면 그날부터 새 달 1주차예요</span>
             <button className="ivs-btn ivs-btn-sm" onClick=${() => {
-              const rows = [["월", "주차", "기간", "단계", "근무형태", "조업일수", "계획 생산량(kg)", "BM 계획(kg)", "배치 인원", "1인 주 근로시간(hr)", "비고"]];
+              const rows = [];
               view.weeks.forEach((w) => rows.push([`${Number(w.ym.slice(5))}월`, w.week, w.label, w.phaseName, w.workLabel,
-                w.opDays, Math.round(w.kg), Math.round(bmOf(mes, w.kg)), w.staff, Number(w.personHours.toFixed(2)), w.note || ""]));
-              rows.push(["합계", "", "", "", "", view.opDays, Math.round(view.kg), Math.round(bm), "", "", ""]);
-              downloadXlsx(`주별생산계획_${scope === "month" ? ym : `${winKeys[0]}_${winKeys[2]}`}.xlsx`, "주별집계", rows, [7, 8, 13, 11, 13, 10, 16, 14, 10, 17, 22]);
+                w.opDays, kg1(w.kg), kg1(bmOf(mes, w.kg)), w.staff, Number(w.personHours.toFixed(2)), w.note || ""]));
+              downloadTable(`주별생산계획_${scope === "month" ? ym : `${winKeys[0]}_${winKeys[2]}`}.xlsx`, { name: "주별집계", rows,
+                cols: [{ h: "월", t: "c" }, { h: "주차", t: "c" }, { h: "기간", t: "c" }, { h: "단계", t: "c" }, { h: "근무형태", t: "c" }, { h: "조업일수", t: "n" }, { h: "계획 생산량(kg)", t: "kg" },
+                  { h: "BM 계획(kg)", t: "kg" }, { h: "배치 인원", t: "n" }, { h: "1인 주 근로시간(hr)", t: "kg" }, { h: "비고" }],
+                foot: ["합계", "", "", "", "", view.opDays, kg1(view.kg), kg1(bm), "", "", ""] });
             }}><${Icon} name="download" size=${13} /> 엑셀</button>
           </div>
         </div>
@@ -19625,15 +19589,17 @@ function PlanTab({ mes, canEdit, onSave }) {
               return html`<span className="ivs-chip accent">${calYm} 계획 ${kgTon(r.kg)} 톤 · BM ${kgTon(r.bm)} 톤</span>`;
             })()}
             <button className="ivs-btn ivs-btn-sm" onClick=${() => {
-              const rows = [["일자", "요일", "주차", "단계", "근무형태", "조업구분", "일 교대수", "가동시간(hr)", "가동률", "계획 생산량(kg)", "BM 계획(kg)", "계획 누계(kg)", "배치 인원", "비고"]];
+              const rows = [];
               let acc = 0;
               view.days.forEach((d) => {
                 acc += d.totalKg;
                 rows.push([d.date, dowOf(d.date), weekTagOf(d.date, d.date.slice(0, 7)), d.phaseName, d.workTypeLabel,
                   d.opLabel, d.shiftsPerDay, Number(d.runHours.toFixed(2)), d.isStop ? 0 : Number(d.util),
-                  Math.round(d.totalKg), Math.round(bmOf(mes, d.totalKg)), Math.round(acc), d.staff, d.holiday ? d.holiday.name : ""]);
+                  kg1(d.totalKg), kg1(bmOf(mes, d.totalKg)), kg1(acc), d.staff, d.holiday ? d.holiday.name : ""]);
               });
-              downloadXlsx(`일별생산계획_${scope === "month" ? ym : `${winKeys[0]}_${winKeys[2]}`}.xlsx`, "일별계획", rows, [12, 6, 7, 11, 12, 18, 10, 13, 9, 16, 14, 15, 10, 16]);
+              downloadTable(`일별생산계획_${scope === "month" ? ym : `${winKeys[0]}_${winKeys[2]}`}.xlsx`, { name: "일별계획", rows,
+                cols: [{ h: "일자", t: "c" }, { h: "요일", t: "c" }, { h: "주차", t: "c" }, { h: "단계", t: "c" }, { h: "근무형태", t: "c" }, { h: "조업구분", t: "c" }, { h: "일 교대수", t: "n" }, { h: "가동시간(hr)", t: "kg" },
+                  { h: "가동률", t: "p" }, { h: "계획 생산량(kg)", t: "kg" }, { h: "BM 계획(kg)", t: "kg" }, { h: "계획 누계(kg)", t: "kg" }, { h: "배치 인원", t: "n" }, { h: "비고" }] });
             }}><${Icon} name="download" size=${13} /> 엑셀</button>
           </div>
         </div>
@@ -22009,10 +21975,8 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
   );
 
   const downloadLedger = () => {
-    const headers = [
-      "기준일", "공정단계", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "Lot 번호",
-      "입고일", "주차", "기준일 중량(Kg)", "물중량(Kg)", "제외중량(Kg)", "최종 공정이동일", "임가공 구분", "이월",
-    ];
+    const cols = [{ h: "기준일", t: "c" }, { h: "공정단계", t: "c" }, { h: "품목코드", t: "c" }, { h: "품목명" }, { h: "카테고리" }, { h: "거래처" }, { h: "출고지" }, { h: "Lot 분류", t: "c" }, { h: "Lot 번호" },
+      { h: "입고일", t: "c" }, { h: "주차", t: "c" }, { h: "기준일 중량(Kg)", t: "kg" }, { h: "물중량(Kg)", t: "kg" }, { h: "제외중량(Kg)", t: "kg" }, { h: "최종 공정이동일", t: "c" }, { h: "임가공 구분", t: "c" }, { h: "이월", t: "c" }];
     const rows = snapshotLedger.map(({ lot, state }) => [
       asOfDate, getStage(state.stage).label, lot.code, lot.name,
       categoryById[lot.categoryId]?.label || "", lot.vendor, lot.shipLoc, lotTagOf(lot), lot.lotNo,
@@ -22020,9 +21984,8 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
       lot.waterKg ?? "", lot.excludeKg ?? "", state.lastMove ?? "",
       dealLabel(lot), lot.carriedOver ? "Y" : "",
     ]);
-    const total = ["합계", "", "", "", "", "", "", "", `${rows.length}건`, "", "", ledgerTotalKg, "", "", "", "", ""];
-    const widths = [12, 13, 11, 20, 14, 20, 11, 9, 18, 12, 18, 15, 13, 14, 15, 9, 7];
-    downloadXlsx(`재공재고장부_${asOfDate}.xlsx`, `재공재고 ${asOfDate}`, [headers, ...rows, total], widths);
+    const foot = [`합계 ${rows.length}건`, "", "", "", "", "", "", "", "", "", "", ledgerTotalKg, "", "", "", "", ""];
+    downloadTable(`재공재고장부_${asOfDate}.xlsx`, { name: `재공재고 ${asOfDate}`, cols, rows, foot });
   };
 
   const periodText = `${year}년${month === "all" ? " 전체" : ` ${month}월${day === "all" ? "" : ` ${day}일`}`}`;

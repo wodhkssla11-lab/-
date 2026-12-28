@@ -239,6 +239,8 @@
   .ivs-dash > .ivs-dash-band { counter-set: ivssec 0; }
   .ivs-dash > .ivs-dash-band.raw ~ * .ivs-section-title::before { background: #D97706; color: #FFFFFF; }
   .ivs-dash-flow td:first-child { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 720px) { .ivs-table.ivs-dash-flow th, .ivs-table.ivs-dash-flow td { padding-left: 7px; padding-right: 7px; font-size: 12px; }
+    .ivs-dash-flow td:first-child { max-width: 110px; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; } }
   .ivs-stockdash-kpis { margin-bottom: 18px; }
   .ivs-stockdash { display: grid; grid-template-columns: minmax(300px, 0.9fr) 1.1fr; gap: 26px; align-items: start; }
   .ivs-stkbars { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
@@ -9041,6 +9043,23 @@ function xlAutoWidths(head, rows, { filter = false, wide = [] } = {}) {
     return Math.round(Math.min(Math.max(hw, Math.min(dw, cap), 7), Math.max(cap, hw)) * 10) / 10;
   });
 }
+// 나눠 투입한 양 — Lot 하나를 여러 번에 나눠 넣으면 Lot의 중량(qtyKg)은 "남은 양"으로 줄고, 먼저 넣은 양은 실적에만 남아요.
+// 그래서 입고 · 투입 중량을 집계할 때 qtyKg만 더하면 먼저 넣은 양이 빠져요. 아래 세 함수로 셉니다.
+//   lotInKg = 처음 들어온(만들어진) 중량 · lotUsedKg = 생산에 투입한 중량 · lotLeftKg = 아직 남은 중량
+let PART_USED = new Map(); // lotId → { kg, date, process } — 앱이 실적 · 이동 기록에서 채워요 (setPartUsed)
+function setPartUsed(runs, moves) {
+  const m = new Map(), ids = new Set();
+  const add = (id, kg, date, process) => { const p = m.get(id) || { kg: 0, date: "", process: "" };
+    m.set(id, { kg: kg3(p.kg + (Number(kg) || 0)), date: date > p.date ? date : p.date, process: date >= p.date ? process : p.process }); };
+  (runs || []).forEach((r) => { ids.add(r.id); (r.inputs || []).forEach((i) => { if (i.partial) add(i.lotId, i.qtyKg, r.date || "", r.process); }); });
+  (moves || []).forEach((x) => { if (x.partial && x.lotId && !ids.has(x.runId)) add(x.lotId, x.inputQty, x.date || "", x.process); });
+  PART_USED = m;
+  return m;
+}
+const partUsedKg = (l) => (PART_USED.get(l && l.id) || { kg: 0 }).kg;
+const lotInKg = (l) => kg3((Number(l.qtyKg) || 0) + partUsedKg(l));
+const lotUsedKg = (l) => (l.closed ? lotInKg(l) : partUsedKg(l));
+const lotLeftKg = (l) => (isLiveLot(l) ? Number(l.qtyKg) || 0 : 0);
 function receiptHistorySheet(allLots) {
   // 이 Lot을 넣어 바로 만든 Lot들 (부모를 id로 기억하든 Lot 번호로 기억하든)
   const kids = new Map();
@@ -9051,20 +9070,23 @@ function receiptHistorySheet(allLots) {
   // 만들어진 Lot 두 칸은 참고용이라 비고 뒤에 두고 머리를 회색으로 구분해요
   const KID = ["만들어진 Lot 분류", "만들어진 Lot"];
   const head = ["입고일", "주차", "구분", "품목코드", "품목명", "카테고리", "거래처", "출고지", "Lot 분류", "입고 Lot", "입고 중량(Kg)",
-    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "임가공 구분", "상태", "현재공정", "투입일", "투입 공정", "구역", "보관장소", "비고", ...KID];
+    "물중량(Kg)", "제외중량(Kg)", "총 중량(Kg)", "투입 중량(Kg)", "남은 중량(Kg)", "임가공 구분", "상태", "현재공정", "투입일", "투입 공정", "구역", "보관장소", "비고", ...KID];
   const rows = allLots.filter((l) => l.origin !== "production")
     .slice().sort((a, b) => String(a.receivedDate || "").localeCompare(String(b.receivedDate || "")) || String(a.lotNo).localeCompare(String(b.lotNo)))
     .map((l) => {
       const used = !!l.closed;
-      const pr = l.process ? (processByKey[l.process] || {}).label || "" : "";
+      const part = !used && l.stage !== "shipped" ? PART_USED.get(l.id) : null; // 일부만 넣고 남은 Lot
+      const prk = part ? part.process : l.process;
+      const pr = prk ? (processByKey[prk] || {}).label || "" : "";
       const made = lotNosSplit(kids.get(l.id) || []);
       return [
         l.receivedDate || "", weekLabel(l.receivedDate), lotClassOf(l).label, l.code, l.name, categoryById[l.categoryId]?.label || "",
-        l.vendor || "", l.shipLoc || "", lotTagOf(l), l.lotNo, Number(l.qtyKg) || 0, l.waterKg ?? "", l.excludeKg ?? "", lotNetKg(l),
+        l.vendor || "", l.shipLoc || "", lotTagOf(l), l.lotNo, lotInKg(l), l.waterKg ?? "", l.excludeKg ?? "", kg3(lotNetKg(l) + partUsedKg(l)),
+        lotUsedKg(l), lotLeftKg(l),
         dealLabel(l),
-        used ? "투입 완료" : l.stage === "shipped" ? "출하" : "재고 중",
+        used ? "투입 완료" : l.stage === "shipped" ? "출하" : part ? "일부 투입" : "재고 중",
         used ? "-" : getStage(l.stage).label,
-        used ? (l.closedDate || l.lastMove || "") : "",
+        used ? (l.closedDate || l.lastMove || "") : part ? part.date : "",
         pr,
         l.storageId && locationById[l.storageId] ? locationById[l.storageId].code : "", storageName(l.storageId), l.note || "",
         { v: made.tags, s: "refTxt" }, { v: made.nos, s: "refTxt" },
@@ -9079,14 +9101,15 @@ function receiptSummarySheet(rcpt, today) {
   return summarySheet({
     name: "원재료입고_집계", src: rcpt.name, theme: "rawSum", headers: rcpt.head, rows: rcpt.data,
     title: `■ 원재료 입고 집계 — ${today} ■`,
-    note: `원재료 입고현황 시트의 ${rcpt.data.length}건 기준 (생산에 투입이 끝난 Lot 포함) · 숫자는 입고현황 시트를 가리키는 수식 · 비중 = 총 중량 기준`,
+    note: `원재료 입고현황 시트의 ${rcpt.data.length}건 기준 (생산에 투입이 끝난 Lot 포함) · 나눠 투입한 Lot은 처음 입고 중량과 투입한 양을 모두 셉니다 · 숫자는 입고현황 시트를 가리키는 수식 · 비중 = 총 중량 기준`,
     qtyH: "입고 중량(Kg)", netH: "총 중량(Kg)", keyH: "입고 Lot", dateH: "입고일",
     defs: (g) => [
       g.block("입고월별", "입고월", "입고일", g.months()),
       g.block("거래처별", "거래처", "거래처", g.exact("거래처")),
+      g.block("거래처별 투입 · 남은 양", "거래처", "거래처", g.exact("거래처"), { q: "투입 중량(Kg)", n: "남은 중량(Kg)", of: "입고 중량(Kg)", rh: "투입율" }),
+      g.block("상태별 투입 · 남은 양", "상태", "상태", g.exact("상태", ["재고 중", "일부 투입", "투입 완료", "출하"]), { q: "투입 중량(Kg)", n: "남은 중량(Kg)", of: "입고 중량(Kg)", rh: "투입율" }),
       g.block("카테고리별", "카테고리", "카테고리", g.exact("카테고리")),
       g.block("품목명별", "품목명", "품목명", g.exact("품목명")),
-      g.block("상태별 (지금 어디에)", "상태", "상태", g.exact("상태", ["재고 중", "투입 완료", "출하"])),
       g.block("임가공 구분별", "임가공 구분", "임가공 구분", g.tolling()),
     ],
   });
@@ -9126,17 +9149,22 @@ function summarySheet({ name, src, theme, headers, rows, title, note, qtyH, netH
   const totNet = rows.reduce((a, r) => a + num(r[col(netH)]), 0);
   const q = (t) => `"${String(t).replace(/"/g, '""').replace(/([~*?])/g, "~$1")}"`; // 조건 글자 (엑셀 와일드카드는 막아요)
   // groups: [{ label, crit: 수식 조건, match: (row) => bool }]
-  const block = (btitle, head, h, groups) => {
-    const out = [[{ v: `▶ ${btitle}`, s: "secTitle" }], [head, "Lot 수", qtyH, netH, "비중"].map((x) => ({ v: x, s: "hdr" }))];
+  // alt = { q, n, of, rh } — 다른 두 열을 보고 싶을 때 (예: 투입 · 남은 중량). 마지막 칸은 비중 대신 q ÷ of (예: 투입율)
+  const sumOf = (list, h) => list.reduce((a, r) => a + num(r[col(h)]), 0);
+  const block = (btitle, head, h, groups, alt) => {
+    const qh = alt ? alt.q : qtyH, nh = alt ? alt.n : netH, QT = rng(qh), NT = rng(nh);
+    const out = [[{ v: `▶ ${btitle}`, s: "secTitle" }], [head, "Lot 수", qh, nh, alt ? alt.rh : "비중"].map((x) => ({ v: x, s: "hdr" }))];
+    out.alt = alt;
     groups.forEach((g) => {
       const list = rows.filter(g.match);
-      const net = list.reduce((a, r) => a + num(r[col(netH)]), 0);
-      const R = rng(h);
+      const net = sumOf(list, nh), qv = sumOf(list, qh);
+      const R = rng(h), OF = alt ? `SUMIF(${R},${g.crit},${rng(alt.of)})` : "", ofv = alt ? sumOf(list, alt.of) : 0;
       out.push([{ v: g.label, s: "txt" },
         { f: `COUNTIF(${R},${g.crit})`, v: list.length, s: "num" },
-        { f: `SUMIF(${R},${g.crit},${QTY})`, v: list.reduce((a, r) => a + num(r[col(qtyH)]), 0), s: "num" },
-        { f: `SUMIF(${R},${g.crit},${NET})`, v: net, s: "num" },
-        { f: `IF(SUM(${NET})=0,0,SUMIF(${R},${g.crit},${NET})/SUM(${NET}))`, v: totNet ? net / totNet : 0, s: "pct" }]);
+        { f: `SUMIF(${R},${g.crit},${QT})`, v: qv, s: "num1" },
+        { f: `SUMIF(${R},${g.crit},${NT})`, v: net, s: "num1" },
+        alt ? { f: `IF(${OF}=0,0,SUMIF(${R},${g.crit},${QT})/${OF})`, v: ofv ? qv / ofv : 0, s: "pct" }
+        : { f: `IF(SUM(${NET})=0,0,SUMIF(${R},${g.crit},${NET})/SUM(${NET}))`, v: totNet ? net / totNet : 0, s: "pct" }]);
     });
     return out;
   };
@@ -9159,10 +9187,14 @@ function summarySheet({ name, src, theme, headers, rows, title, note, qtyH, netH
   const blocks = defs({ block, exact, months, tolling });
   // 표마다 합계 줄
   blocks.forEach((bk) => {
+    if (bk.alt) { const { q: qh, n: nh, of } = bk.alt, tq = sumOf(rows, qh), to = sumOf(rows, of);
+      bk.push([{ v: "합계", s: "totTxt" }, { v: n, f: `COUNTA(${rng(keyH)})`, s: "totNum" }, { v: tq, f: `SUM(${rng(qh)})`, s: "totNum1" },
+        { v: sumOf(rows, nh), f: `SUM(${rng(nh)})`, s: "totNum1" }, { v: to ? tq / to : 0, f: `IF(SUM(${rng(of)})=0,0,SUM(${rng(qh)})/SUM(${rng(of)}))`, s: "totPct" }]);
+      return; }
     bk.push([{ v: "합계", s: "totTxt" },
       { v: n, f: `COUNTA(${rng(keyH)})`, s: "totNum" },
-      { v: rows.reduce((a, r) => a + num(r[col(qtyH)]), 0), f: `SUM(${QTY})`, s: "totNum" },
-      { v: totNet, f: `SUM(${NET})`, s: "totNum" },
+      { v: rows.reduce((a, r) => a + num(r[col(qtyH)]), 0), f: `SUM(${QTY})`, s: "totNum1" },
+      { v: totNet, f: `SUM(${NET})`, s: "totNum1" },
       { v: totNet ? 1 : 0, s: "totPct" }]);
   });
   const out = [[{ v: title, s: "title" }], [{ v: note, s: "note" }], []];
@@ -9335,13 +9367,13 @@ function dailyReportHtml({ date, runs, lots, moves, downs, settings, mes, vendor
       + `<td class="io" colspan="3"></td><td class="n">${kg(outAll)}</td><td class="nt"></td></tr></tfoot></table>`;
 
   const inGroups = groupLots(dayIn, (l) => [l.code, l.name, l.vendor, l.shipLoc, lotSeqOf(l.lotNo).prefix].join("|"),
-    (l) => l.lotNo, (l) => l.qtyKg);
+    (l) => l.lotNo, (l) => lotInKg(l));
   const inRows = rows(inGroups, {
     head: [["Lot 번호", ""], ["품목코드", ""], ["품목명", ""], ["거래처", ""], ["출고지", ""], ["중량(Kg)", "n"]],
     row: (g) => [[lotCell(g), ""], [esc(g.first.code), ""], [esc(g.first.name), ""],
       [esc(g.first.vendor || "-"), ""], [esc(g.first.shipLoc || "-"), ""], [kg(g.kg), "n"]],
     foot: () => [[`합계 ${dayIn.length}건`, ""], ["", ""], ["", ""], ["", ""], ["", ""],
-      [kg(dayIn.reduce((a, l) => a + (Number(l.qtyKg) || 0), 0)), "n"]],
+      [kg(dayIn.reduce((a, l) => a + lotInKg(l), 0)), "n"]],
   }, "이 날 등록된 신규 입고가 없습니다.");
 
   const mvGroups = groupLots(dayMoves, (m) => [m.code, m.fromStage, m.toStage, lotSeqOf(m.lotNo).prefix].join("|"),
@@ -9889,14 +9921,14 @@ function productionDayHtml({ date, lots, moves, settings }) {
       + `<tbody>${list.map((x) => `<tr>${row(x).map((c) => `<td${c[1] ? ` class="${c[1]}"` : ""}>${c[0]}</td>`).join("")}</tr>`).join("")}</tbody>`
       + `<tfoot><tr>${foot.map((c) => `<td${c[1] ? ` class="${c[1]}"` : ""}>${c[0]}</td>`).join("")}</tr></tfoot></table>`);
   const inGroups = groupLots(dayIn, (l) => [l.code, l.name, l.vendor, !!l.carriedOver, lotSeqOf(l.lotNo).prefix].join("|"),
-    (l) => l.lotNo, (l) => lotNetKg(l));
+    (l) => l.lotNo, (l) => lotNetKg(l) + partUsedKg(l));
   const gsum = (g, f) => g.items.reduce((a, x) => a + (Number(f(x)) || 0), 0);
   const inT = table(inGroups,
     [["Lot 번호", ""], ["품목코드", ""], ["품목명", ""], ["거래처", ""], ["물중량", "n"], ["제외중량", "n"], ["총 중량(Kg)", "n"]],
     (g) => [[`${lotCell(g)}${g.first.carriedOver ? " (이월)" : ""}`, ""], [esc(g.first.code), ""], [esc(g.first.name), ""],
       [esc(g.first.vendor || "-"), ""], [gsum(g, (l) => l.waterKg) ? kg(gsum(g, (l) => l.waterKg)) : "-", "n"],
       [gsum(g, (l) => l.excludeKg) ? kg(gsum(g, (l) => l.excludeKg)) : "-", "n"], [kg(g.kg), "n"]],
-    [[`합계 ${dayIn.length}건`, ""], ["", ""], ["", ""], ["", ""], ["", "n"], ["", "n"], [kg(dayIn.reduce((a, l) => a + lotNetKg(l), 0)), "n"]],
+    [[`합계 ${dayIn.length}건`, ""], ["", ""], ["", ""], ["", ""], ["", "n"], ["", "n"], [kg(dayIn.reduce((a, l) => a + lotNetKg(l) + partUsedKg(l), 0)), "n"]],
     "이 날 등록된 신규 입고가 없습니다.");
   const mvGroups = groupLots(dayMoves, (m) => [m.code, m.fromStage, m.toStage, lotSeqOf(m.lotNo).prefix].join("|"),
     (m) => m.lotNo, (m) => m.inputQty);
@@ -9918,7 +9950,7 @@ function productionDayHtml({ date, lots, moves, settings }) {
   <table class="sign"><tr><td class="h">작성</td><td class="h">검토</td><td class="h">승인</td></tr><tr><td></td><td></td><td></td></tr></table>
 </div>
 <div class="kpis">
-  <div class="kpi"><span>신규 입고</span><b>${ton(dayIn.reduce((a, l) => a + (Number(l.qtyKg) || 0), 0))} 톤</b></div>
+  <div class="kpi"><span>신규 입고</span><b>${ton(dayIn.reduce((a, l) => a + lotInKg(l), 0))} 톤</b></div>
   <div class="kpi"><span>공정이동 배출</span><b>${ton(sum(dayMoves, "outputQty"))} 톤</b></div>
   <div class="kpi"><span>공정손실</span><b>${ton(sum(dayMoves, "lossQty"))} 톤</b></div>
   <div class="kpi"><span>혼합증가</span><b>${ton(sum(dayMoves, "mixQty"))} 톤</b></div>
@@ -11944,6 +11976,7 @@ function InventorySystem() {
   // 비가동은 화면에 보일 때 지금 코드표 체계로 맞춰 읽어요 (옛 설비 번호 · 대분류도 여기서 옮겨집니다).
   const downsAll = useMemo(() => archRows("downs", downs).map(normDown), [archRows, downs]);
   const lotsAll = useMemo(() => archRows("lots", lots), [archRows, lots]);
+  const partUsed = useMemo(() => setPartUsed(runsAll, movesAll), [runsAll, movesAll]); // 나눠 투입한 양 (lotInKg · lotUsedKg가 써요)
   // 재고 재구성용 — 닫힌 로트와 공정이동 이력까지 있어야 지난 날짜 재고를 되살릴 수 있어요 (보고서 · 재고집계).
   const stockSrc = useMemo(() => ({ lots: lotsAll, moves: movesAll }), [lotsAll, movesAll]);
   // Lot 추적용 색인 — 닫힌 로트도 들어있어야 출하대기 Lot에서 원입고 Lot까지 거슬러 갈 수 있어요.
@@ -12084,12 +12117,12 @@ function InventorySystem() {
 
   const totals = useMemo(() => {
     // "총 입고량"은 밖에서 사온 것만 세요. 우리가 만든 생산 Lot까지 더하면 같은 물량을 두 번 세게 돼요.
-    const totalIn = lots.filter((l) => l.origin !== "production").reduce((sum, l) => sum + (Number(l.qtyKg) || 0), 0);
-    const produced = lots.filter((l) => l.origin === "production").reduce((sum, l) => sum + (Number(l.qtyKg) || 0), 0);
+    const totalIn = lots.filter((l) => l.origin !== "production").reduce((sum, l) => sum + lotInKg(l), 0);
+    const produced = lots.filter((l) => l.origin === "production").reduce((sum, l) => sum + lotInKg(l), 0);
     const inProgress = lots.filter(isLiveLot).reduce((s, l) => s + (Number(l.qtyKg) || 0), 0);
     const done = lots.filter((l) => FINAL_STAGE_KEYS.includes(l.stage)).reduce((s, l) => s + (Number(l.qtyKg) || 0), 0);
     return { totalIn, produced, inProgress, done, count: lots.filter((l) => !l.closed).length };
-  }, [lots]);
+  }, [lots, partUsed]);
 
   // ---------- 전일 대비 증감 ----------
   // 별도의 일별 스냅샷을 저장하지 않고, 공정이동 이력을 거슬러 올라가 "어제 이 시각의 상태"를 재구성해서 비교해요.
@@ -12129,7 +12162,7 @@ function InventorySystem() {
     return {
       asOf, byStage,
       // 총 입고량 증감 = 어제 이후 새로 입고된 원재료 (투입이 끝났어도 입고는 입고예요)
-      totalKg: newIn.reduce((a2, l) => a2 + (Number(l.qtyKg) || 0), 0),
+      totalKg: newIn.reduce((a2, l) => a2 + lotInKg(l), 0),
       inProgKg: totals.inProgress - prevInProg,
       // 현재고 Lot 수 증감 (어제 그 시각에 공장 안에 있던 Lot 수와 비교)
       inProgCount: lots.filter(isLiveLot).length - prevInProgCount,
@@ -12157,7 +12190,7 @@ function InventorySystem() {
         made ? rSp.tags : lotTagOf(l), made ? rSp.nos : l.lotNo,
         made ? Array.from(new Set(tr.roots.map((x) => x.receivedDate).filter(Boolean))).join(", ") : (l.receivedDate || ""),
         // 최초 입고 중량 — 생산 Lot이면 거슬러 올라간 원재료 입고 Lot들의 입고 중량 합계 (투입돼 재고에서 빠진 Lot도 포함)
-        made ? (tr.roots.length ? tr.roots.reduce((a, x) => a + (Number(x.qtyKg) || 0), 0) : "") : (Number(l.qtyKg) || 0),
+        made ? (tr.roots.length ? kg3(tr.roots.reduce((a, x) => a + lotInKg(x), 0)) : "") : lotInKg(l),
         pr, weekLabel(l.receivedDate),
         getStage(l.stage).label, l.qtyKg, lotNetKg(l),
         st ? st.status.label : "", st ? st.age : "", st ? st.idle : "",
@@ -21984,7 +22017,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
   // 원재료 입고 기준 — 선택 기간에 밖에서 들어온 Lot 전부. 생산에 투입돼 재고에서 빠진 Lot도 그대로 셉니다.
   // (예전에는 지금 남아 있는 Lot만 세서, 투입이 끝난 만큼 입고량이 줄어 보였어요)
   const rawAll = useMemo(() => allLots.filter((l) => l.origin !== "production"), [allLots]);
-  const periodLots = useMemo(() => rawAll.filter((l) => inPeriod(l.receivedDate)), [rawAll, inPeriod]);
+  const periodLots = useMemo(() => rawAll.filter((l) => inPeriod(l.receivedDate)), [rawAll, inPeriod, PART_USED]); // 나눠 투입한 양이 바뀌면 다시 세요
 
   // ---------- 현재고 기준 — 기준일 (일일 · 월간) ----------
   // 오늘이면 재고현황과 똑같이 지금 값, 지난 날이면 공정이동 이력으로 그날 재고를 되살려 셉니다.
@@ -22033,10 +22066,10 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
     .sort((a, b) => b.st.age - a.st.age), [stockNow]);
 
   // ---------- 원재료 입고 요약 (선택 기간) ----------
-  const totalInKg = sumBy(periodLots, "qtyKg");
-  const totalNetKg = periodLots.reduce((s, l) => s + (l.qtyKg - (l.waterKg || 0)), 0);
+  const totalInKg = periodLots.reduce((s, l) => s + lotInKg(l), 0); // 나눠 투입한 Lot도 처음 들어온 무게로
+  const totalNetKg = periodLots.reduce((s, l) => s + (lotInKg(l) - (l.waterKg || 0)), 0);
   const rawLeftKg = periodLots.filter(isLiveLot).reduce((s, l) => s + (Number(l.qtyKg) || 0), 0);   // 아직 재고로 남은 양
-  const rawUsedKg = periodLots.filter((l) => l.closed).reduce((s, l) => s + (Number(l.qtyKg) || 0), 0); // 생산에 투입 완료
+  const rawUsedKg = periodLots.reduce((s, l) => s + lotUsedKg(l), 0); // 생산에 투입한 양 (일부만 넣은 Lot의 넣은 양 포함)
   const rawVendorN = new Set(periodLots.map((l) => l.vendor || "")).size;
 
   // ---------- 현재고 (기준일에 공장 안에 있던 것 — 출하완료 · 투입 끝난 Lot 제외) ----------
@@ -22168,9 +22201,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
       const key = l.vendor || "(거래처 없음)";
       if (!map.has(key)) map.set(key, { key, n: 0, inKg: 0, leftKg: 0, usedKg: 0 });
       const r = map.get(key);
-      r.n += 1; r.inKg += Number(l.qtyKg) || 0;
-      if (isLiveLot(l)) r.leftKg += Number(l.qtyKg) || 0;
-      else if (l.closed) r.usedKg += Number(l.qtyKg) || 0;
+      r.n += 1; r.inKg += lotInKg(l); r.leftKg += lotLeftKg(l); r.usedKg += lotUsedKg(l);
     });
     return Array.from(map.values()).sort((a, b) => b.inKg - a.inKg);
   }, [periodLots]);
@@ -22182,7 +22213,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
       const key = l.code;
       if (!map.has(key)) map.set(key, { key, label: `${l.code} · ${l.name}`, count: 0, kg: 0, netKg: 0 });
       const row = map.get(key);
-      row.count += 1; row.kg += l.qtyKg; row.netKg += (l.qtyKg - (l.waterKg || 0));
+      row.count += 1; row.kg += lotInKg(l); row.netKg += (lotInKg(l) - (l.waterKg || 0));
     });
     return Array.from(map.values()).sort((a, b) => b.kg - a.kg).map((r, i) => ({ ...r, color: RANK_PALETTE[i % RANK_PALETTE.length] }));
   }, [periodLots]);
@@ -22195,7 +22226,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
       const key = cat ? cat.id : "__none";
       if (!map.has(key)) map.set(key, { key, label: cat ? cat.label : "(미분류)", color: cat ? cat.color : "#94A3B8", count: 0, kg: 0 });
       const row = map.get(key);
-      row.count += 1; row.kg += l.qtyKg;
+      row.count += 1; row.kg += lotInKg(l);
     });
     return Array.from(map.values()).sort((a, b) => b.kg - a.kg);
   }, [periodLots]);
@@ -22207,7 +22238,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
       const key = l.vendor;
       if (!map.has(key)) map.set(key, { key, label: l.vendor, count: 0, kg: 0 });
       const row = map.get(key);
-      row.count += 1; row.kg += l.qtyKg;
+      row.count += 1; row.kg += lotInKg(l);
     });
     return Array.from(map.values()).sort((a, b) => b.kg - a.kg).map((r, i) => ({ ...r, color: RANK_PALETTE[i % RANK_PALETTE.length] }));
   }, [periodLots]);
@@ -22519,7 +22550,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
         <${SummaryCard} label="입고 Lot" value=${String(periodLots.length)} unit="lot" sub=${`거래처 ${rawVendorN}곳`} />
         <${SummaryCard} label="그중 아직 재고" value=${fmtTon(rawLeftKg)} unit="톤"
           sub=${totalInKg > 0 ? `입고량의 ${((rawLeftKg / totalInKg) * 100).toFixed(1)}%` : "-"} />
-        <${SummaryCard} label="그중 생산 투입 완료" value=${fmtTon(rawUsedKg)} unit="톤"
+        <${SummaryCard} label="그중 생산 투입" value=${fmtTon(rawUsedKg)} unit="톤"
           sub=${totalInKg > 0 ? `입고량의 ${((rawUsedKg / totalInKg) * 100).toFixed(1)}%` : "-"} />
       </div>
 
@@ -22569,9 +22600,9 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
           </div>
           ${vendorFlow.length === 0 ? html`<div className="ivs-prod-empty center">선택한 기간에 입고된 원재료가 없어요.</div>` : html`
             <div className="ivs-table-wrap">
-              <table className="ivs-table ivs-dash-flow">
+              <table className="ivs-table narrow ivs-dash-flow">
                 <thead><tr><th>거래처</th><th className="ivs-right">Lot</th><th className="ivs-right">입고</th>
-                  <th className="ivs-right">아직 재고</th><th className="ivs-right">투입 완료</th></tr></thead>
+                  <th className="ivs-right">아직 재고</th><th className="ivs-right">생산 투입</th></tr></thead>
                 <tbody>
                   ${vendorFlow.slice(0, 8).map((r) => html`<tr key=${r.key}>
                     <td>${r.key}</td>
@@ -22581,7 +22612,7 @@ function DashboardTab({ lots, moves, dayDelta, stockSrc }) {
                     <td className="ivs-mono ivs-right">${fmtTon(r.usedKg)}</td>
                   </tr>`)}
                 </tbody>
-                ${vendorFlow.length > 8 ? html`<tfoot><tr><td colSpan=${5} className="ivs-dim">외 ${vendorFlow.length - 8}곳 — 전체는 재고현황 엑셀의 "원재료 입고집계" 시트에서 보세요</td></tr></tfoot>` : null}
+                ${vendorFlow.length > 8 ? html`<tfoot><tr><td colSpan=${5} className="ivs-dim">외 ${vendorFlow.length - 8}곳 — 전체는 재고현황 엑셀의 "원재료입고_집계" 시트에서 보세요</td></tr></tfoot>` : null}
               </table>
             </div>`}
         </div>

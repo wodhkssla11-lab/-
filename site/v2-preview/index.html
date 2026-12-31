@@ -1474,6 +1474,8 @@
   .ivs-pastdiff { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.7; word-break: keep-all; color: var(--text);
     border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--border)); background: color-mix(in srgb, var(--bad) 7%, transparent); }
   .ivs-kpi-gap { color: var(--bad); font-weight: 600; }
+  .ivs-newver span { word-break: keep-all; flex: 1 1 260px; }
+  .ivs-cutdone .ivs-btn { margin: 6px 0 2px; display: block; }
   .ivs-planbanner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin: 0 0 14px;
     border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); }
   .ivs-planbanner > div { flex: 1 1 280px; display: flex; flex-direction: column; gap: 2px; color: var(--text); }
@@ -5589,6 +5591,17 @@ const MENU_ITEMS = MENU_GROUPS.flatMap((g) => g.items);
 const menuLabel = (key) => (MENU_ITEMS.find((m) => m.key === key) || {}).label || "";
 // 미리보기 모드: 페이지에서 window.IVS_PREVIEW = true 로 켜면 Firebase를 아예 건드리지 않고
 // 내장 샘플 데이터로만 동작해요 (실제 데이터에 영향 없음, PIN 잠금도 건너뜀).
+// 화면(프로그램) 번호 — 올릴 때마다 자동으로 바뀌고, 같은 폴더의 version.txt에도 같은 번호를 적어 둬요.
+// 열어 둔 화면의 번호와 version.txt가 다르면 = 예전 화면. 예전 화면은 숫자 · 엑셀이 새 규칙과 다르게 나올 수 있어서 알려줘요.
+const APP_VER = "9b39c84052";
+async function newerVersion() {
+  try {
+    const r = await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" });
+    const v = r.ok ? (await r.text()).trim() : "";
+    return /^[0-9a-f]{10}$/.test(v) && v !== APP_VER ? v : "";
+  } catch (e) { return ""; } // 못 읽으면 조용히 넘어가요
+}
+const openVersion = (v) => { const q = new URLSearchParams(window.location.search); q.set("v", v); window.location.replace(`${window.location.pathname}?${q}${window.location.hash}`); };
 const PREVIEW_MODE = typeof window !== "undefined" && window.IVS_PREVIEW === true;
 const PREVIEW_SAVEFAIL = PREVIEW_MODE && /[?&]savefail=1\b/.test(String((typeof location !== "undefined" && location.search) || ""));
 
@@ -11176,7 +11189,21 @@ function InventorySystem() {
   }, []);
 
   // 수동 새로고침 — 평소엔 실시간 구독이 알아서 반영하지만, 혹시 연결이 끊겼다 싶을 때 안전판으로 둬요.
+  // 화면이 새 버전으로 올라왔으면 데이터만이 아니라 화면까지 새로 열어요 (저장 안 된 입력이 있으면 그대로 두고 알림만).
+  const [newVer, setNewVer] = useState("");
+  const failRef = useRef(false);
+  useEffect(() => {
+    let last = 0;
+    const look = () => { if (document.hidden || Date.now() - last < 60000) return; last = Date.now(); newerVersion().then((v) => setNewVer(v)); };
+    look();
+    const t = setInterval(look, 600000);
+    document.addEventListener("visibilitychange", look); window.addEventListener("focus", look);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", look); window.removeEventListener("focus", look); };
+  }, []);
   const manualRefresh = useCallback(async () => {
+    const v = await newerVersion();
+    if (v && !failRef.current) { openVersion(v); return; }
+    if (v) setNewVer(v);
     if (PREVIEW_MODE) { showToast("미리보기 화면이라 샘플 데이터만 보여줘요.", "info"); return; }
     const data = await fetchLive();
     if (!data) { showToast("새로고침에 실패했어요. 네트워크를 확인해주세요.", "error"); return; }
@@ -11196,6 +11223,7 @@ function InventorySystem() {
   // 다만 실제로 서버에 보내는 것은 그중 바뀐 서랍뿐이에요 (writeLive가 직전 사본과 견줘 골라냅니다).
   // 저장 실패 — 잠깐 뜨고 사라지는 알림 대신, 다시 저장될 때까지 화면 위에 빨간 경고를 남겨요.
   const [saveFail, setSaveFail] = useState(null); // { count, since, reason }
+  failRef.current = !!saveFail;
   const failReason = (e) => {
     const m = /write failed: (\d+)/.exec(String((e && e.message) || ""));
     const code = m ? Number(m[1]) : 0;
@@ -12390,6 +12418,12 @@ function InventorySystem() {
           </div>
           <button className="ivs-btn ivs-btn-sm ivs-save-fail-btn" disabled=${saving} onClick=${() => retrySave(false)}>${saving ? "저장 중…" : "다시 저장"}</button>
         </div>` : null}
+      ${newVer && !saveFail ? html`
+        <div className="ivs-idle-warn ivs-newver" role="alert">
+          <${RefreshCw} size=${15} />
+          <span><b>지금 화면은 예전 버전이에요.</b> 숫자와 엑셀이 새 화면과 다를 수 있어요. 입력하던 것을 저장한 뒤 새 화면으로 바꿔주세요.</span>
+          <button className="ivs-btn ivs-btn-primary ivs-btn-sm" onClick=${() => openVersion(newVer)}>새 화면으로 바꾸기</button>
+        </div>` : null}
       ${idleWarn > 0 ? html`
         <div className="ivs-idle-warn" role="alert">
           <${Icon} name="clock" size=${15} />
@@ -12431,7 +12465,7 @@ function InventorySystem() {
             ${theme === "dark" ? html`<${Sun} size=${14} />` : html`<${Moon} size=${14} />`}
             ${theme === "dark" ? "화이트" : "다크"}
           </button>
-          <button className="ivs-btn" onClick=${manualRefresh} title="실시간 구독이 끊긴 것 같을 때 수동으로 최신 데이터를 다시 불러와요">
+          <button className="ivs-btn" onClick=${manualRefresh} title="최신 데이터를 다시 불러와요. 새 버전이 올라왔으면 화면도 새로 열려요">
             <${RefreshCw} size=${14} /> 새로고침
           </button>
           ${canEdit && activeTab === "inventory" ? html`
@@ -13684,6 +13718,13 @@ function LotFormModal({ mode, initial, master, src, onCancel, onSave, onOpenMast
             총 중량 <b>${fmtKg(lotNetKg(v))}</b>
             <span>= 중량 − 물중량 − 제외중량 · 재고현황 “총 중량” 칸과 생산실적 투입량에 이 값이 쓰여요</span>
           </div>
+          ${(v.cuts || []).length ? html`
+            <div className="ivs-linked ivs-cutdone">
+              <b>투입할 때 이미 뺀 감량</b>
+              <div>${[["물중량", cutSum(v, "w")], ["제외중량", cutSum(v, "e")]].filter((x) => x[1] > 0).map((x) => `${x[0]} ${fmtKg(kg3(x[1]))}`).join(" · ")} — 위 중량은 이미 뺀 무게예요. 물중량 · 제외중량 칸에 다시 적지 마세요.</div>
+              ${cutTwice(v) ? html`<div className="warn">위 칸에 같은 값이 또 적혀 있어요. 그대로 두면 다음 투입에서 한 번 더 빠져요.
+                <button type="button" className="ivs-btn ivs-btn-sm" onClick=${() => setV((p) => ({ ...p, waterKg: "", excludeKg: "" }))}>다시 적은 값 지우기</button></div>` : null}
+            </div>` : null}
           ${linked.length ? html`
             <div className="ivs-linked">
               <b>저장하면 함께 바뀌는 기록</b>
@@ -17581,6 +17622,7 @@ function LedgerCheckCard({ src, runs }) {
   const over = useMemo(() => overOutputRuns(runs || []), [runs]);
   const noRun = useMemo(() => { const s = new Set((runs || []).flatMap((r) => (r.outputs || []).map((o) => o.lotId))); return src.lots.filter((l) => l.origin === "production" && !l.runId && !s.has(l.id) && !l.closed); }, [src, runs]);
   const bad = list.reduce((a, c) => a + c.diffs.length, 0);
+  const twice = src.lots.filter(cutTwice);
   const miss = src.lots.filter(cutMissed), missBy = [...miss.reduce((m, l) => { const r = (runs || []).find((x) => x.id === l.closedRunId), k = r ? `${r.date} ${SHIFT_LABEL[r.shift] || ""} ${r.processLabel || ""}` : `${l.closedDate || ""} 투입`; const v = m.get(k) || { n: 0, kg: 0 }; v.n += 1; v.kg += pendCut(l); return m.set(k, v); }, new Map())].sort((a, b) => (a[0] < b[0] ? 1 : -1));
   const kg = (v) => (Number(v) || 0).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const excel = () => {
@@ -17620,6 +17662,9 @@ function LedgerCheckCard({ src, runs }) {
       ${miss.length ? html`
         <p className="ivs-dash-note" style=${{ margin: "14px 0 0" }}><b>한 번 봐주세요</b> — 물중량 · 제외중량이 생산실적 투입에서 안 빠진 Lot ${miss.length}건 · ${kg(miss.reduce((a, l) => a + pendCut(l), 0))} Kg. 생산실적 원장의 실적 수정(연필)에서 “감량 모두 빼기”를 누르세요.</p>
         <ul className="ivs-check-list">${missBy.map(([k, v]) => html`<li key=${k}>${k} · ${v.n}건 · 감량 ${kg(v.kg)} Kg</li>`)}</ul>` : null}
+      ${twice.length ? html`
+        <p className="ivs-dash-note" style=${{ margin: "14px 0 0" }}><b>한 번 봐주세요</b> — 투입할 때 이미 뺀 물중량 · 제외중량이 로트에 또 적힌 Lot ${twice.length}건. 재고현황 로트 수정에서 “다시 적은 값 지우기”를 누르세요.</p>
+        <ul className="ivs-check-list">${twice.slice(0, 10).map((l) => html`<li key=${l.id}>${lotNoTagged(l)} · ${kg(pendCut(l))} Kg</li>`)}${twice.length > 10 ? html`<li>외 ${twice.length - 10}건</li>` : null}</ul>` : null}
       ${noRun.length ? html`<p className="ivs-dash-note" style=${{ margin: "14px 0 0" }}><b>참고</b> — 생산실적 없이 등록된 생산 Lot ${noRun.length}건 · ${kg(noRun.reduce((a, l) => a + (Number(l.qtyKg) || 0), 0))} Kg은 재고 · 출하에는 들어가지만 원재료 입고량 · 생산 산출량에는 들어가지 않아요.</p>` : null}
     </div>`;
 }
@@ -17665,7 +17710,9 @@ function mergeCut(moves) {
   return moves.filter((m) => !m.cut).map((m) => { const x = c.get(`${m.runId}|${m.lotId}`); return x ? { ...m, inputQty: kg3((Number(m.inputQty) || 0) + x.lossQty), lossQty: kg3((Number(m.lossQty) || 0) + x.lossQty) } : m; });
 }
 // 투입이 끝났는데 감량이 투입에서 안 빠진 Lot — 이 기능이 생기기 전에 등록한 실적
-const cutMissed = (l) => !!l && !!l.closed && pendCut(l) > 0 && pendCut(l) < (Number(l.qtyKg) || 0);
+const cutMissed = (l) => !!l && !!l.closed && pendCut(l) > 0 && pendCut(l) < (Number(l.qtyKg) || 0) && !cutTwice(l);
+// 투입할 때 이미 뺐는데 같은 값이 물중량 · 제외중량 칸에 또 적힌 Lot (두 번 빠질 수 있어요)
+const cutTwice = (l) => !!l && pendCut(l) > 0 && ((l.cuts || []).some((c) => sameKg(c.w, l.waterKg) && sameKg(c.e, l.excludeKg)) || (sameKg(cutSum(l, "w"), l.waterKg) && sameKg(cutSum(l, "e"), l.excludeKg)));
 
 // ---------- 투입 중량 수정 ----------
 // 투입 중량 하나가 네 군데에 따로 적혀 있어요 — 실적의 투입 줄 · 이동 기록 · 재고 Lot · 그 Lot을 만든 앞 실적의 산출.

@@ -1469,14 +1469,10 @@
     border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 13px; color: var(--text); word-break: keep-all; }
   .ivs-pastfold > span { flex: 1 1 240px; min-width: 0; }
   .ivs-pastfold small { font-size: 12px; color: var(--text-dim); }
-  .ivs-pr-table { min-width: 0 !important; }
-  .ivs-pr-table th:first-child, .ivs-pr-table td:first-child { width: 34px; padding-right: 0; }
-  @media (max-width: 720px) { .ivs-pr-table th, .ivs-pr-table td { padding-left: 7px; padding-right: 7px; font-size: 12px; white-space: nowrap; } .ivs-pr-plan span { display: block; font-size: 11.5px; } }
   .ivs-pastrow td { background: var(--surface-2); }
   .ivs-ph-lock { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--text-faint); }
   .ivs-pastdiff { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.7; word-break: keep-all; color: var(--text);
     border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--border)); background: color-mix(in srgb, var(--bad) 7%, transparent); }
-  .ivs-pastdiff.good { border-color: color-mix(in srgb, var(--good) 45%, var(--border)); background: color-mix(in srgb, var(--good) 7%, transparent); }
   .ivs-kpi-gap { color: var(--bad); font-weight: 600; }
   .ivs-planbanner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin: 0 0 14px;
     border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -15310,7 +15306,7 @@ function UtilNoPlan({ from, to, mes, dtCount }) {
     <div className="ivs-ut-noplan">
       <div className="ivs-ut-noplan-t"><${AlertTriangle} size=${16} /> 이 기간은 가동율을 계산할 수 없어요</div>
       <p>${why} 가동율은 <b>계획한 조업시간 대비 실제 가동시간</b>이라, 조업 계획이 있어야 숫자가 나와요.</p>
-      ${outside === ds.length ? html`<p className="ivs-ut-noplan-fix">고치는 곳: <b>기준정보 › 생산계획 기준</b>에서 마지막 단계의 종료일을 늘리거나, 새 단계를 추가하세요. 저장하면 이 그래프가 바로 그려져요.${from < localDateStr() ? html` 지난 단계를 지운 것이라면 같은 곳의 <b>지운 계획 되살리기</b>를 누르세요.` : null}</p>` : null}
+      ${outside === ds.length ? html`<p className="ivs-ut-noplan-fix">고치는 곳: <b>기준정보 › 생산계획 기준</b>에서 마지막 단계의 종료일을 늘리거나, 새 단계를 추가하세요. 저장하면 이 그래프가 바로 그려져요.</p>` : null}
       ${dtCount > 0 ? html`<p className="ivs-dim">이 기간에 기록된 비가동 ${dtCount}건은 아래 「설비별 비가동 시간」에서 볼 수 있어요.</p>` : null}
     </div>`;
 }
@@ -19865,7 +19861,6 @@ function PlanTab({ mes, runs, canEdit, onSave }) {
     const out = []; for (let k = ks[0]; k <= ks[ks.length - 1] && out.length < 240; k = ymShift(k, 1)) out.push(k);
     return out;
   })();
-  const [restoreOpen, setRestoreOpen] = useState(false); // 지운 지난 계획 되살리기
 
   const monthDays = useMemo(() => expand([ym]), [mes, ym]);
   const monthRow = planByMonth(mes, monthDays)[0] || { kg: 0, opDays: 0, avg: 0, bm: 0, phaseNames: [] };
@@ -19966,17 +19961,6 @@ function PlanTab({ mes, runs, canEdit, onSave }) {
         </span>
       </div>
 
-      ${(() => {
-        const gap = uncovered(view.days.filter((d) => d.date < today && (!firstRun || d.date >= firstRun)));
-        return gap > 0 ? html`
-        <div className="ivs-planbanner">
-          <${Icon} name="calendar" size=${16} />
-          <div>
-            <b>${view.label}에 계획이 없는 지난 날이 ${gap}일 있어요.</b>
-            <span>생산계획 기준에서 지난 단계를 지우면 지난달 계획도 비어요. 자동 백업은 최근 ${SNAP_KEEP}일치만 남으니 지웠다면 바로 되살려 주세요.</span>
-          </div>
-          ${canEdit ? html`<button className="ivs-btn ivs-btn-sm ivs-btn-primary" onClick=${() => setRestoreOpen(true)}>지운 계획 되살리기</button>` : null}
-        </div>` : null; })()}
       ${lastWeek && scope === "month" && ym === curYm ? html`
         <div className="ivs-planbanner">
           <${Icon} name="calendar" size=${16} />
@@ -20267,7 +20251,6 @@ function PlanTab({ mes, runs, canEdit, onSave }) {
       ${xwDate ? html`<${ExtraWorkModal} mes=${mes} date=${xwDate} onClose=${() => setXwDate(null)} onSave=${onSave} />` : null}
 
       ${editOpen ? html`<${PlanEditModal} which=${editOpen} mes=${mes} months=${months} onClose=${() => setEditOpen(null)} onSave=${onSave} />` : null}
-      ${restoreOpen ? html`<${PlanRestoreModal} mes=${mes} onClose=${() => setRestoreOpen(false)} onSave=${onSave} />` : null}
       ${planOpen ? html`<${PlanWindowModal} mes=${mes} winKeys=${winKeys} onClose=${() => setPlanOpen(false)} onSave=${onSave} />` : null}
     </div>`;
 }
@@ -20522,7 +20505,6 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
       </div>
       ${children}
     </div>`;
-  const [restoreOpen, setRestoreOpen] = useState(false); // 지운 지난 계획 되살리기
   // 끝난 단계 · 비가동은 접어 둬요 — 계속 쌓여도 표에는 진행 중 · 앞으로의 것만 보이게
   const [pastPh, setPastPh] = useState(false), [pastNp, setPastNp] = useState(false);
   const endedOf = (list) => { const l = list.filter((x) => x.end && x.end < todayYmd);
@@ -20569,7 +20551,7 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
       <//>
 
       <${Section} title="생산계획 기준" hint="단계마다 근무형태 · CAPA · 가동률을 정해요 (CAPA를 비우면 기준값의 기본 처리능력)"
-        actions=${html`${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setRestoreOpen(true)}>지운 계획 되살리기</button>` : null}<${EditBtn} which="phases" icon="pencil" label="단계 편집" />`}>
+        actions=${html`<${EditBtn} which="phases" icon="pencil" label="단계 편집" />`}>
         ${monthlyLeft.length > 0 ? html`<div className="ivs-monthly-left">
           <b>예전 "월별 기준"에 적어 둔 값</b> — 이제 계획 계산에 쓰지 않아요. 필요하면 [단계 편집]에서 해당 단계의 CAPA · 가동률로 옮겨 적어 주세요.
           <ul>${monthlyLeft.map((x) => html`<li key=${x.ym}><span className="ivs-mono">${x.ym}</span> ${x.text}${x.note ? html` <span className="ivs-dim">(${x.note})</span>` : null}</li>`)}</ul>
@@ -20743,7 +20725,6 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
       ${canEdit ? html`<${ArchiveCard} archOpen=${archOpen} onArchOpen=${onArchOpen} onToast=${onToast} />` : null}
       ${canEdit ? html`<${BackupCard} counts=${counts} onToast=${onToast} />` : null}
 
-      ${restoreOpen ? html`<${PlanRestoreModal} mes=${mes} onClose=${() => setRestoreOpen(false)} onSave=${onSave} />` : null}
       ${editOpen ? html`<${PlanEditModal} which=${editOpen} mes=${mes} months=${months}
         onClose=${() => setEditOpen(null)} onSave=${onSave} />` : null}
       ${holSync ? html`<${HolidaySyncModal} mes=${mes} onClose=${() => setHolSync(false)} onSave=${onSave} />` : null}
@@ -21634,101 +21615,13 @@ function pastPlanDiff(a, b, today) {
     x.from += planForDay(a, d).totalKg; x.to += planForDay(b, d).totalKg; m.set(k, x); });
   return [...m.values()].filter((x) => Math.abs(x.from - x.to) >= 1);
 }
-function PastPlanDiff({ list, good }) {
+function PastPlanDiff({ list }) {
   if (!list.length) return null;
   const t = (kg) => (kg / 1000).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  return html`<div className=${`ivs-pastdiff ${good ? "good" : ""}`}>
-    <b>${good ? "되살리면 지난 계획이 이렇게 채워져요" : "저장하면 지난 계획도 바뀌어요 — 지난달 달성율 · 가동율 · 보고서 숫자가 함께 달라져요"}</b>
+  return html`<div className="ivs-pastdiff">
+    <b>저장하면 지난 계획도 바뀌어요 — 지난달 달성율 · 가동율 · 보고서 숫자가 함께 달라져요</b>
     ${list.map((x) => html`<div key=${x.ym}><span className="ivs-mono">${x.ym}</span> 계획 <b className="ivs-nw">${t(x.from)} → ${t(x.to)}톤</b></div>`)}
   </div>`;
-}
-// 백업에 남은 지난 계획 중 지금은 없는 날만 골라 얹어요 (지금 있는 계획 · 실적 · 재고는 그대로).
-function mergePastPlan(mes, old, today) {
-  const capaFix = Number(old.capa) !== Number(mes.capa);
-  const src = (old.phases || []).map((p) => (capaFix && !(Number(p.capa) > 0) ? { ...p, capa: Number(old.capa) || "" } : p));
-  const { phases, added } = keepPastPlan(src, mes.phases, today);
-  const inAdded = (d) => added.some((p) => d >= p.start && d <= p.end);
-  const holidays = [...(mes.holidays || []), ...(old.holidays || []).filter((h) => inAdded(h.date) && !(mes.holidays || []).some((x) => x.date === h.date))]
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
-  // 비가동 기간은 되살리는 날에 걸친 부분만 — 지금 있는 계획의 날은 건드리지 않게
-  const nonProd = [...(mes.nonProd || [])];
-  (old.nonProd || []).filter((n) => n.start && n.end).forEach((n) => added.forEach((p) => {
-    const a = n.start > p.start ? n.start : p.start, b = n.end < p.end ? n.end : p.end;
-    if (a <= b && !(mes.nonProd || []).some((x) => x.start <= b && x.end >= a)) nonProd.push({ ...n, id: nonProd.some((x) => x.id === n.id) ? `${n.id}-${a}` : n.id, start: a, end: b });
-  }));
-  const extraWork = { ...(mes.extraWork || {}) };
-  Object.keys(old.extraWork || {}).forEach((d) => { if (inAdded(d) && !extraWork[d]) extraWork[d] = old.extraWork[d]; });
-  const days = added.reduce((a, p) => a + daysBetween(p.start, p.end) + 1, 0);
-  return { mes: { ...mes, phases, holidays, nonProd, extraWork }, added, days };
-}
-const snapMes = (data) => { const d = rawToDoc(data); const live = docToLive(d); return live && live.mes ? live.mes : null; };
-
-// 지운 지난 계획 되살리기 — 자동 백업(최근 며칠치)이나 받아 둔 백업 파일에서 생산계획만 꺼내요.
-function PlanRestoreModal({ mes, onClose, onSave }) {
-  const today = localDateStr();
-  const [list, setList] = useState([]);  // [{ day, src, got }]
-  const [busy, setBusy] = useState(true);
-  const [sel, setSel] = useState(null);
-  const [err, setErr] = useState("");
-  const fileRef = useRef(null);
-  const pickBest = (l) => l.reduce((a, x) => (x.got.days > 0 && (!a || x.got.days > a.got.days) ? x : a), null);
-  useEffect(() => {
-    let off = false;
-    (async () => {
-      if (PREVIEW_MODE) { setBusy(false); setErr("미리보기에서는 실제 백업을 읽지 않아요. 운영 화면에서 눌러주세요."); return; }
-      const days = Object.keys(await listSnapshotMeta()).sort().reverse(), out = [];
-      for (const day of days) {
-        try { const snap = await readSnapshot(day), old = snapMes(snap.data); if (old) out.push({ day, got: mergePastPlan(mes, old, today) }); }
-        catch (e) { out.push({ day, bad: true, got: { days: 0, added: [] } }); }
-        if (off) return;
-        setList([...out]);
-      }
-      const best = pickBest(out); if (best) setSel(best.day);
-      setBusy(false);
-    })().catch(() => { if (!off) { setBusy(false); setErr("백업을 읽지 못했어요. 네트워크를 확인해주세요."); } });
-    return () => { off = true; };
-  }, []);
-  const pickFile = async (e) => {
-    const f = e.target.files && e.target.files[0]; e.target.value = "";
-    if (!f) return;
-    setErr("");
-    try {
-      const old = snapMes((await unpackSnapshot(JSON.parse(await f.text()))).data);
-      const row = { day: f.name, file: true, got: mergePastPlan(mes, old, today) };
-      setList((l) => [row, ...l.filter((x) => x.day !== row.day)]); setSel(row.day);
-    } catch (x) { setErr("백업 파일이 아니거나 읽을 수 없어요."); }
-  };
-  const cur = list.find((x) => x.day === sel);
-  const ok = !!cur && cur.got.days > 0;
-  const none = !busy && !err && list.length > 0 && list.every((x) => x.got.days === 0);
-  const apply = async () => { await onSave(cur.got.mes, `지난 생산계획 ${cur.got.days}일치를 되살렸어요.`); onClose(); };
-  return html`
-    <div className="ivs-overlay" onMouseDown=${overlayDown} onClick=${(e) => overlayClick(e, onClose)}>
-      <div className="ivs-modal ivs-modal-lg">
-        <div className="ivs-modal-head"><h3>지난 생산계획 되살리기</h3><button className="ivs-icon-btn" onClick=${onClose}><${Icon} name="x" /></button></div>
-        <div className="ivs-modal-body">
-          <p className="ivs-section-hint" style=${{ marginBottom: 12 }}>자동 백업(최근 ${SNAP_KEEP}일치)에서 <b>지금은 없는 지난 날의 계획만</b> 꺼내 채워요. 재고 · 실적 · 출하와 지금 있는 계획은 바뀌지 않아요.</p>
-          ${list.length ? html`<div className="ivs-table-wrap"><table className="ivs-table ivs-table-fit ivs-pr-table">
-            <thead><tr><th></th><th>백업</th><th className="ivs-right">되살릴 날</th><th>되살릴 계획</th></tr></thead>
-            <tbody>${list.map((x) => html`<tr key=${x.day} className=${x.got.days ? "ivs-row-click" : "ivs-hs-dim"} onClick=${() => x.got.days && setSel(x.day)}>
-              <td><input type="radio" name="plan-restore" checked=${sel === x.day} disabled=${!x.got.days} onChange=${() => setSel(x.day)} aria-label=${`${x.day} 백업`} /></td>
-              <td className="ivs-mono">${x.day}</td>
-              <td className="ivs-mono ivs-right ivs-nw">${x.got.days ? `${x.got.days}일` : "-"}</td>
-              <td>${x.bad ? "읽을 수 없는 백업이에요" : x.got.added.length ? x.got.added.map((p) => html`<div className="ivs-pr-plan" key=${p.id}>${p.name} <span className="ivs-mono ivs-dim ivs-nw">${phaseRangeTxt(p.start, p.end)}</span></div>`) : html`<span className="ivs-dim">되살릴 계획 없음</span>`}</td>
-            </tr>`)}</tbody></table></div>` : null}
-          ${busy ? html`<div className="ivs-prod-empty center"><${Loader2} size=${14} className="ivs-spin" /> 백업을 살펴보는 중…</div>` : null}
-          ${none || (!busy && !err && !list.length) ? html`<p className="ivs-section-hint" style=${{ marginTop: 10 }}>자동 백업에는 되살릴 지난 계획이 없어요. 전에 받아 둔 백업 파일이 있으면 아래에서 고르고, 없으면 [단계 편집 › 줄 추가]로 지난 기간을 다시 넣어주세요.</p>` : null}
-          ${err ? html`<p className="ivs-move-diff loss" style=${{ marginTop: 10 }}>${err}</p>` : null}
-          ${ok ? html`<${PastPlanDiff} good=${true} list=${pastPlanDiff(mes, cur.got.mes, today)} />` : null}
-        </div>
-        <div className="ivs-modal-foot">
-          <input ref=${fileRef} type="file" accept=".json,application/json" style=${{ display: "none" }} onChange=${pickFile} />
-          <button className="ivs-btn" style=${{ marginRight: "auto" }} onClick=${() => fileRef.current && fileRef.current.click()}>백업 파일에서 찾기</button>
-          <button className="ivs-btn" onClick=${onClose}>취소</button>
-          <button className="ivs-btn ivs-btn-primary" disabled=${!ok} onClick=${apply}>되살리기</button>
-        </div>
-      </div>
-    </div>`;
 }
 // 편집 창에서 지난 줄 접어 두기
 function PastFold({ n, from, to, open, onToggle, what, why }) {

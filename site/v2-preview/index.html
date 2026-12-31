@@ -14870,7 +14870,7 @@ const dateRange = (from, to) => {
   const out = [];
   let t = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
-  while (t <= end && out.length < 800) {
+  while (t <= end && out.length < 4000) { // 지난 계획을 계속 보관하므로 10년치까지 (잘못 적은 날짜로 끝없이 돌지 않게만 막아요)
     out.push(new Date(t).toISOString().slice(0, 10));
     t += 86400000;
   }
@@ -20523,6 +20523,11 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
       ${children}
     </div>`;
   const [restoreOpen, setRestoreOpen] = useState(false); // 지운 지난 계획 되살리기
+  // 끝난 단계 · 비가동은 접어 둬요 — 계속 쌓여도 표에는 진행 중 · 앞으로의 것만 보이게
+  const [pastPh, setPastPh] = useState(false), [pastNp, setPastNp] = useState(false);
+  const endedOf = (list) => { const l = list.filter((x) => x.end && x.end < todayYmd);
+    return { n: l.length, from: l.reduce((a, x) => (!a || x.start < a ? x.start : a), ""), to: l.reduce((a, x) => (x.end > a ? x.end : a), "") }; };
+  const phEnd = endedOf(phases), npEnd = endedOf(mes.nonProd || []);
   const EditBtn = ({ which, icon, label }) => (canEdit ? html`
     <button className="ivs-btn ivs-btn-sm" onClick=${() => setEditOpen(which)}>
       <${Icon} name=${icon} size=${13} /> ${label}
@@ -20570,13 +20575,16 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
           <ul>${monthlyLeft.map((x) => html`<li key=${x.ym}><span className="ivs-mono">${x.ym}</span> ${x.text}${x.note ? html` <span className="ivs-dim">(${x.note})</span>` : null}</li>`)}</ul>
           ${canEdit ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => onSave({ ...mes, monthly: {} }, "예전 월별 기준 값을 지웠어요.")}>확인했어요 — 지우기</button>` : null}
         </div>` : null}
-        <div className="ivs-table-wrap">
+        <${PastFold} n=${phEnd.n} from=${phEnd.from} to=${phEnd.to} open=${pastPh} onToggle=${() => setPastPh(!pastPh)} what="지난 계획"
+          why="지난달 계획 · 달성율 · 가동율 · 보고서가 이 값으로 계산돼서 지우지 않고 보관해요. 표에는 진행 중 · 앞으로의 계획만 보여요." />
+        <div className="ivs-table-wrap" style=${pastPh ? { maxHeight: 460 } : null}>
           <table className="ivs-table">
             <thead><tr><th>단계</th><th>기간</th><th>근무형태</th><th className="ivs-right">CAPA (kg/hr)</th><th className="ivs-right">가동률</th>
               <th className="ivs-right">인원</th><th className="ivs-right">조업일</th>
               <th className="ivs-right">계획 생산량(kg)</th><th>비고</th></tr></thead>
             <tbody>
-              ${phases.map((p, i) => html`<tr key=${p.id}>
+              ${phases.length === phEnd.n && !pastPh ? html`<tr><td colSpan=${9} className="ivs-prod-empty center">진행 중이거나 앞으로의 계획이 없어요. [단계 편집 › 줄 추가]로 넣어주세요.</td></tr>` : null}
+              ${phases.map((p, i) => (p.end < todayYmd && !pastPh ? null : html`<tr key=${p.id} className=${p.end < todayYmd ? "ivs-pastrow" : ""}>
                 <td><span className="ivs-ph-dot" style=${{ background: p.color }}></span>${i + 1}. ${p.name}</td>
                 <td className="ivs-mono ivs-dim">${p.start} ~ ${p.end}</td>
                 <td>${phaseWorkLabel(mes, p)}</td>
@@ -20587,7 +20595,7 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
                 <td className="ivs-mono ivs-right">${p.opDays}</td>
                 <td className="ivs-mono ivs-right">${kgNum(p.kg)}</td>
                 <td className="ivs-dim">${p.note || "-"}</td>
-              </tr>`)}
+              </tr>`))}
             </tbody>
           </table>
         </div>
@@ -20625,16 +20633,19 @@ function BasisTab({ mes, downs, canEdit, onSave, usage, counts, onToast, archOpe
       <div>
         <${Section} title="비가동 기간" hint="정기 OH · 예방정비 등 라인을 세우는 일정"
           actions=${html`<${EditBtn} which="nonprod" icon="alert-triangle" label="비가동 기간 편집" />`}>
-          <div className="ivs-table-wrap">
+          <${PastFold} n=${npEnd.n} from=${npEnd.from} to=${npEnd.to} open=${pastNp} onToggle=${() => setPastNp(!pastNp)} what="지난 비가동 기간" />
+          <div className="ivs-table-wrap" style=${pastNp ? { maxHeight: 460 } : null}>
             <table className="ivs-table narrow">
               <thead><tr><th>유형</th><th>명칭</th><th>기간</th><th className="ivs-right">일수</th><th>대상</th></tr></thead>
               <tbody>
                 ${(mes.nonProd || []).length === 0
                   ? html`<tr><td colSpan=${5} className="ivs-prod-empty center">등록된 비가동 기간이 없어요.</td></tr>`
-                  : (mes.nonProd || []).map((n) => {
+                  : (mes.nonProd || []).length === npEnd.n && !pastNp
+                  ? html`<tr><td colSpan=${5} className="ivs-prod-empty center">진행 중이거나 예정된 비가동 기간이 없어요.</td></tr>`
+                  : (mes.nonProd || []).filter((n) => pastNp || !(n.end < todayYmd)).map((n) => {
                       const t = nonProdType(n.type);
                       const d = dateRange(n.start, n.end).length;
-                      return html`<tr key=${n.id || n.name}>
+                      return html`<tr key=${n.id || n.name} className=${n.end < todayYmd ? "ivs-pastrow" : ""}>
                         <td><span className="ivs-chip" style=${{ color: t.color, borderColor: t.color }}>${t.label}</span></td>
                         <td>${n.name}</td>
                         <td className="ivs-mono ivs-dim">${n.start} ~ ${n.end}</td>
@@ -21618,7 +21629,7 @@ function pastPlanDiff(a, b, today) {
   const starts = [...(a.phases || []), ...(b.phases || [])].map((p) => p.start).filter(Boolean).sort();
   if (!starts.length || starts[0] > yest) return [];
   const m = new Map();
-  const from = starts[0] < addDaysStr(yest, -799) ? addDaysStr(yest, -799) : starts[0]; // dateRange는 한 번에 800일까지
+  const from = starts[0] < addDaysStr(yest, -3999) ? addDaysStr(yest, -3999) : starts[0]; // dateRange는 한 번에 4000일까지
   dateRange(from, yest).forEach((d) => { const k = d.slice(0, 7), x = m.get(k) || { ym: k, from: 0, to: 0 };
     x.from += planForDay(a, d).totalKg; x.to += planForDay(b, d).totalKg; m.set(k, x); });
   return [...m.values()].filter((x) => Math.abs(x.from - x.to) >= 1);

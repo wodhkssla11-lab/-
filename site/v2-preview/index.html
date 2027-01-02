@@ -563,12 +563,12 @@
   .ivs-field input, .ivs-field select { width: 100%; }
   /* .ivs-input / .ivs-select 클래스를 빠뜨려도 라벨 안의 입력칸은 같은 모양이 되도록 —
      안 그러면 다크 모드에서 브라우저 기본 흰 배경이 그대로 나와서 눈에 확 튀어요. */
-  .ivs-field > input, .ivs-field > select, .ivs-field > textarea {
+  .ivs-field > input, .ivs-field > .ivs-winnav > input, .ivs-field > select, .ivs-field > textarea {
     box-sizing: border-box; background: var(--surface-2); border: 1px solid var(--border);
     color: var(--text); border-radius: var(--radius-sm); padding: 8px 11px;
     font-size: 13px; font-family: inherit; }
   .ivs-field > input::placeholder { color: var(--text-faint); }
-  .ivs-field > input:focus, .ivs-field > select:focus {
+  .ivs-field > input:focus, .ivs-field > .ivs-winnav > input:focus, .ivs-field > select:focus {
     outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   .ivs-input-auto { background: var(--surface-3); color: var(--text-dim); cursor: default; }
   .ivs-select.ivs-select-manual { border-color: #F59E0B; box-shadow: 0 0 0 1px color-mix(in srgb, #F59E0B 45%, transparent); }
@@ -1367,7 +1367,7 @@
     flex-wrap: wrap; padding: 12px 14px; margin-bottom: 14px;
     background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; }
   .ivs-shipbar-left, .ivs-shipbar-right { display: flex; align-items: flex-end; gap: 9px; flex-wrap: wrap; }
-  .ivs-ship-date { width: 158px; }
+  .ivs-ship-date { width: 214px; }
   .ivs-row-on { background: var(--accent-soft); }
   .ivs-row-on td { border-color: color-mix(in srgb, var(--accent) 22%, var(--border)); }
 
@@ -1464,7 +1464,24 @@
   .ivs-eqm-dev { width: 100%; min-width: 260px; resize: vertical; font-size: 12px; line-height: 1.45; }
   /* 생산계획 — 3개월 창 · 월말 안내 · 수립 창 */
   .ivs-winnav { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
-  .ivs-winnav .ivs-icon-btn { font-size: 10px; }
+  .ivs-winnav .ivs-icon-btn { font-size: 10px; flex: none; }
+  /* ◀ ▶ — 모든 날짜 · 주차 · 월 · 연도 선택 칸이 함께 써요 (StepNav). 라벨을 눌렀을 때 단추가 눌리지 않게 선택 칸을 먼저 적고 자리만 바꿔요 */
+  .ivs-winnav { gap: 4px; max-width: 100%; }
+  .ivs-winnav .ivs-step-prev { order: -1; }
+  .ivs-winnav .ivs-icon-btn:disabled { opacity: .3; cursor: default; background: none; border-color: transparent; }
+  .ivs-winnav .ivs-weekseg { flex-wrap: wrap; }
+  .ivs-winnav .ivs-seg, .ivs-daylog-act .ivs-seg { margin-bottom: 0; }
+  .ivs-field .ivs-winnav { width: 100%; }
+  .ivs-field .ivs-winnav > input { flex: 1 1 auto; width: auto; min-width: 0; }
+  @media (max-width: 640px) {
+    .ivs-winnav .ivs-icon-btn { padding: 9px 6px; }
+    .ivs-winnav .ivs-weekseg { flex-wrap: nowrap; padding-left: 2px; padding-right: 2px; }
+    .ivs-winnav .ivs-weekseg .ivs-seg-btn { padding-left: 5px; padding-right: 5px; font-size: 12px; white-space: nowrap; }
+    /* 시작일 ~ 종료일 — 휴대폰에서는 두 날짜가 남는 폭을 나눠 써요 */
+    .ivs-winnav:has(> .ivs-daterange), .ivs-winnav:has(> .ivs-log-range) { display: flex; width: 100%; }
+    .ivs-winnav > .ivs-daterange, .ivs-winnav > .ivs-log-range { display: flex; flex: 1 1 auto; min-width: 0; gap: 4px; }
+    .ivs-winnav > .ivs-daterange .ivs-input, .ivs-winnav > .ivs-log-range .ivs-input { flex: 1 1 0; width: auto; min-width: 0; padding-left: 6px; padding-right: 4px; letter-spacing: -.02em; }
+  }
   .ivs-pastfold { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 10px;
     border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 13px; color: var(--text); word-break: keep-all; }
   .ivs-pastfold > span { flex: 1 1 240px; min-width: 0; }
@@ -1787,7 +1804,7 @@
   .ivs-hs-dim td { opacity: 0.6; }
   .ivs-hs-foot { margin-right: auto; align-self: center; font-size: 11.5px; }
   .ivs-run-acts { display: inline-flex; gap: 2px; white-space: nowrap; }
-  .ivs-run-edit-head { display: grid; grid-template-columns: 160px 110px 150px 90px minmax(0, 1fr); gap: 12px; align-items: end; }
+  .ivs-run-edit-head { display: grid; grid-template-columns: 212px 110px 150px 90px minmax(0, 1fr); gap: 12px; align-items: end; }
   .ivs-run-edit-crew { height: 36px; display: flex; align-items: center; }
   .ivs-run-edit-warn { margin-top: 8px; color: var(--warn, #C98A12); }
   .ivs-run-new, .ivs-run-lock, .ivs-run-del { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 3px; white-space: nowrap; }
@@ -2141,10 +2158,10 @@
   /* 입력칸 — 버튼과 같은 높이 · 같은 각 */
   .ivs-input, .ivs-select { min-height: 36px; border-radius: var(--radius-sm); background: var(--surface); border-color: var(--border-strong); }
   .ivs-root[data-theme="dark"] .ivs-input, .ivs-root[data-theme="dark"] .ivs-select { background: var(--surface-2); border-color: var(--border); }
-  .ivs-input:focus, .ivs-select:focus, .ivs-field > input:focus, .ivs-field > select:focus, .ivs-field > textarea:focus {
+  .ivs-input:focus, .ivs-select:focus, .ivs-field > input:focus, .ivs-field > .ivs-winnav > input:focus, .ivs-field > select:focus, .ivs-field > textarea:focus {
     outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); box-shadow: none; }
   .ivs-field { font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
-  .ivs-field > input, .ivs-field > select, .ivs-field > textarea { min-height: 38px; border-radius: var(--radius-sm); }
+  .ivs-field > input, .ivs-field > .ivs-winnav > input, .ivs-field > select, .ivs-field > textarea { min-height: 38px; border-radius: var(--radius-sm); }
 
   /* 카드 — 그림자 없이 테두리만. 제목 줄 아래 얇은 선 */
   .ivs-card { border-radius: var(--radius); padding: 18px 20px; margin-bottom: 14px; box-shadow: none; }
@@ -2476,9 +2493,12 @@
   .ivs-sv-stk-rows b { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .ivs-sv-stk-none { font-size: 11px; color: #9AA0A6; }
   @media (max-width: 980px) { .ivs-sv-stock { grid-template-columns: 1fr; } }
+  @media screen and (max-width: 640px) { .ivs-sv-cmpgroup.lead { flex-grow: 1.5; } .ivs-sv-cmpgroups.many .ivs-sv-cmpgroup.lead .ivs-sv-cmpgl { font-size: 9.5px; letter-spacing: -.06em; word-spacing: -2px; } .ivs-sv-cmpgroups.many .ivs-sv-cmpgl { font-size: 11.5px; line-height: 15px; } }
   .ivs-sv-cmpgl small { display: block; font-size: 10.5px; font-weight: 400; color: #9AA0A6; letter-spacing: -.02em; }
   .ivs-sv-cmpgroup.cur .ivs-sv-cmpgl small { color: #1D33A8; }
   .ivs-sv-cmpgroups.many { gap: 4px; }
+  /* 맨 앞 칸 = 전달 마지막 주차 · 전월 말 — 이번 달 주차와 점선으로 갈라요 */
+  .ivs-sv-cmpgroup.lead { flex-grow: 1.06; padding-right: 4px; border-right: 1px dashed #9FB0D6; }
   .ivs-sv-cmpgroups.many .ivs-sv-cmpgroup.cur .ivs-sv-cmpbars { background: #EEF2FB; border-radius: 4px 4px 0 0; }
   .ivs-sv-cmpgroups.many .ivs-sv-cmpbars { gap: 3px; padding-top: 18px; }
   .ivs-sv-cmpgroups.many .ivs-sv-cmpbar { width: 32px; }
@@ -5593,7 +5613,7 @@ const menuLabel = (key) => (MENU_ITEMS.find((m) => m.key === key) || {}).label |
 // 내장 샘플 데이터로만 동작해요 (실제 데이터에 영향 없음, PIN 잠금도 건너뜀).
 // 화면(프로그램) 번호 — 올릴 때마다 자동으로 바뀌고, 같은 폴더의 version.txt에도 같은 번호를 적어 둬요.
 // 열어 둔 화면의 번호와 version.txt가 다르면 = 예전 화면. 예전 화면은 숫자 · 엑셀이 새 규칙과 다르게 나올 수 있어서 알려줘요.
-const APP_VER = "9b39c84052";
+const APP_VER = "40509ed4df";
 async function newerVersion() {
   try {
     const r = await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" });
@@ -10771,13 +10791,14 @@ function bodyCompare(v, s) {
   groups.forEach((g, gi) => {
     const cx = gx + 16 + gwid * gi + gwid / 2;
     if (g.cur && many) out += ppRect(cx - gwid / 2 + 2, achY - 4, gwid - 4, plotBot - achY + 4, PT.blueSoft);
+    if (g.lead) out += ppDash(cx + gwid / 2, achY - 4, gy + gh - 10); // 직전 주차와 이번 달 주차를 갈라요
     // 달성율 — 채워진 만큼이 달성율 (100%에서 가득, 100% 이상이면 초록)
     const pw = Math.min(150, gwid - 12), px = cx - pw / 2;
     if (g.ach != null) {
       out += ppRect(px, achY + achH + 1, pw, 5, ACH.track);
       if (g.ach > 0.5) out += ppRect(px, achY + achH + 1, pw * Math.min(1, g.ach / 100), 5, g.ach >= 100 ? ACH.ok : ACH.fill);
     }
-    if (g.achText) out += ppText(cx - gwid / 2, achY, gwid, achH, [{ t: g.achText, size: groups.length > 5 ? 9 : 10, bold: g.ach != null,
+    if (g.achText) out += ppText(cx - gwid / 2, achY, gwid, achH, [{ t: g.achText, size: groups.length > 6 ? 8.5 : groups.length > 5 ? 9 : 10, bold: g.ach != null,
       color: g.ach != null ? PT.text : PT.dim, align: "ctr" }], { anchor: "ctr" });
     const bw = many ? 34 : 54, gap = many ? 5 : 10, tot = g.bars.length * bw + (g.bars.length - 1) * gap;
     g.bars.forEach((b, bi) => {
@@ -10845,6 +10866,8 @@ function bodyCompare(v, s) {
 
 // 막대 조각 위 글자색 — 밝은 색(호박 · 청록) 위에는 검정, 나머지는 흰색
 const inkOn = (c) => { const n = parseInt(hex(c), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 125 ? "121A3A" : "FFFFFF"; };
+// 세로 점선 — 짧은 선을 이어 그려요
+const ppDash = (x, y0, y1) => { let o = ""; for (let y = y0; y < y1; y += 7) o += ppRect(x - 0.4, y, 0.9, Math.min(4, y1 - y), "9FB0D6"); return o; };
 // 재고 현황 — 위 = 핵심 숫자 4칸, 왼쪽 = 주차별 공정별 누적 막대, 오른쪽 = 같은 숫자를 표로(재고 + 앞 주차 대비 ▲▼), 아래 = 시사점
 function bodyStockWeeks(v, s) {
   let out = "";
@@ -10868,7 +10891,7 @@ function bodyStockWeeks(v, s) {
     lx += 14 + w + 8;
   });
   out += ppRect(lx, gy + 34, 10, 10, PT.green) + ppText(lx + 14, gy + 29, 70, 20, [{ t: "출하완료", size: 9, color: PT.dim }], { anchor: "ctr" });
-  const grp = v.pts.filter((p) => !p.base);
+  const grp = v.pts;
   const plotTop = gy + 90, plotBot = gy + gh - 42, plotH = plotBot - plotTop;
   const maxV = Math.max(1e-6, ...grp.map((p) => Math.max(p.kg || 0, p.out || 0)));
   const hasOut = grp.some((p) => p.out > 0), sw = 26;       // 출하완료 막대 — 재고 막대 오른쪽에 따로
@@ -10876,6 +10899,7 @@ function bodyStockWeeks(v, s) {
   grp.forEach((p, i) => {
     const cx = gx + 16 + gwid * i + gwid / 2;
     if (p.cur) out += ppRect(cx - gwid / 2 + 2, gy + 52, gwid - 4, plotBot - gy - 52, PT.blueSoft);
+    if (p.base) out += ppDash(cx + gwid / 2, gy + 52, gy + gh - 6);   // 전월 말과 이번 달 주차를 갈라요
     if (p.future) out += ppText(cx - gwid / 2, plotBot - 26, gwid, 18, [{ t: "예정", size: 9.5, color: PT.dim, align: "ctr" }], { anchor: "ctr" });
     else {
       let y = plotBot;
@@ -10908,7 +10932,7 @@ function bodyStockWeeks(v, s) {
   v.pts.forEach((p, i) => {
     const x = tx + c0 + cw * i;
     if (p.cur) { out += ppRect(x, gy, cw, hh, "16288A"); out += ppRect(x, gy + hh, cw, gh - hh, PT.blueSoft); }
-    out += ppText(x, gy + 3, cw, hh - 6, [{ t: p.label, size: 9.5, bold: true, color: "FFFFFF", align: "ctr" }, { t: p.base ? p.sub : p.endSub, size: 8, color: PT.navySoft, align: "ctr" }], { anchor: "ctr", lnSpc: 100000 });
+    out += ppText(x, gy + 3, cw, hh - 6, [{ t: p.label, size: 9.5, bold: true, color: "FFFFFF", align: "ctr" }, { t: p.endSub, size: 8, color: PT.navySoft, align: "ctr" }], { anchor: "ctr", lnSpc: 100000 });
   });
   v.rows.forEach((r, ri) => {
     const y = gy + hh + rh * ri;
@@ -12672,18 +12696,23 @@ function InventorySystem() {
             <button className="ivs-btn" onClick=${exportCsv}><${Download} size=${13} /> 엑셀로 내보내기</button>
           </div>
           <div className="ivs-filter-row">
-            <div className="ivs-daterange">
-              <input type="date" className="ivs-input" value=${filters.dateFrom}
-                onChange=${(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value }))} />
-              <span className="ivs-tilde">~</span>
-              <input type="date" className="ivs-input" value=${filters.dateTo}
-                onChange=${(e) => setFilters((f) => ({ ...f, dateTo: e.target.value }))} />
-            </div>
-            <select className="ivs-select" value=${filters.year}
-              onChange=${(e) => setFilters((f) => ({ ...f, year: e.target.value }))}>
-              <option value="all">연도 전체</option>
-              ${years.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
-            </select>
+            <${StepNav} unit="span" prevOff=${!filters.dateFrom && !filters.dateTo} nextOff=${!filters.dateFrom && !filters.dateTo} offTip="날짜를 먼저 고르면 기간을 통째로 옮길 수 있어요"
+              onStep=${(n) => setFilters((f) => { const [a, b] = spanShift(f.dateFrom, f.dateTo, n); return { ...f, dateFrom: a, dateTo: b }; })}>
+              <div className="ivs-daterange">
+                <input type="date" className="ivs-input" value=${filters.dateFrom}
+                  onChange=${(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value }))} />
+                <span className="ivs-tilde">~</span>
+                <input type="date" className="ivs-input" value=${filters.dateTo}
+                  onChange=${(e) => setFilters((f) => ({ ...f, dateTo: e.target.value }))} />
+              </div>
+            <//>
+            <${ListStep} unit="year" list=${years} value=${filters.year} onPick=${(y) => setFilters((f) => ({ ...f, year: y }))}>
+              <select className="ivs-select" value=${filters.year}
+                onChange=${(e) => setFilters((f) => ({ ...f, year: e.target.value }))}>
+                <option value="all">연도 전체</option>
+                ${years.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
+              </select>
+            <//>
             <select className="ivs-select" value=${filters.deal} title="임가공 구분으로 보기"
               onChange=${(e) => setFilters((f) => ({ ...f, deal: e.target.value }))}>
               <option value="all">전체 임가공 구분</option>
@@ -13710,7 +13739,7 @@ function LotFormModal({ mode, initial, master, src, onCancel, onSave, onOpenMast
           <${Field} label="보관장소">
             <${StorageSelect} value=${v.storageId || ""} onChange=${(id) => setV((prev) => ({ ...prev, storageId: id }))} />
           <//>
-          <${Field} label="입고일"><input type="date" className="ivs-input" value=${v.receivedDate} onChange=${set("receivedDate")} /><//>
+          <${Field} label="입고일"><${DateStep} value=${v.receivedDate} onPick=${(d) => set("receivedDate")({ target: { value: d } })} /><//>
           <${Field} label="중량(Kg) *"><input type="number" className="ivs-input" value=${v.qtyKg} onChange=${set("qtyKg")} /><//>
           <${Field} label="물중량(Kg)"><input type="number" className="ivs-input" value=${v.waterKg} onChange=${set("waterKg")} /><//>
           <${Field} label="제외중량(Kg)"><input type="number" className="ivs-input" value=${v.excludeKg} onChange=${set("excludeKg")} /><//>
@@ -14309,7 +14338,7 @@ function ScanInModal({ lots, master, onCancel, onConfirm }) {
                 </select>
               <//>
               <${Field} label="입고일">
-                <input type="date" value=${common.receivedDate} onChange=${(e) => setCommon({ ...common, receivedDate: e.target.value })} />
+                <${DateStep} className="" value=${common.receivedDate} onPick=${(d) => setCommon({ ...common, receivedDate: d })} />
               <//>
               <${Field} label=${`Lot당 중량 (Kg)${mode === "scan" ? " — QR에 중량이 없을 때만 씀" : ""}`}>
                 <input type="number" value=${common.qtyKg} onChange=${(e) => setCommon({ ...common, qtyKg: e.target.value })} />
@@ -14649,11 +14678,14 @@ function ShipListModal({ waitItems, doneItems, settings, onClose }) {
                 출하완료 내역</button>
             </div>
             ${wait ? null : html`
-              <div className="ivs-daterange">
-                <input type="date" className="ivs-input" value=${from} onChange=${(e) => setFrom(e.target.value)} title="출하일 시작" />
-                <span className="ivs-tilde">~</span>
-                <input type="date" className="ivs-input" value=${to} onChange=${(e) => setTo(e.target.value)} title="출하일 끝" />
-              </div>
+              <${StepNav} unit="span" prevOff=${!from && !to} nextOff=${!from && !to}
+                onStep=${(n) => { const [a, b] = spanShift(from, to, n); setFrom(a); setTo(b); }}>
+                <div className="ivs-daterange">
+                  <input type="date" className="ivs-input" value=${from} onChange=${(e) => setFrom(e.target.value)} title="출하일 시작" />
+                  <span className="ivs-tilde">~</span>
+                  <input type="date" className="ivs-input" value=${to} onChange=${(e) => setTo(e.target.value)} title="출하일 끝" />
+                </div>
+              <//>
               ${presets.map(([t, a, b]) => html`<button key=${t} type="button" className=${`ivs-btn ivs-btn-sm ${from === a && to === b ? "on" : ""}`}
                 onClick=${() => { setFrom(a); setTo(b); }}>${t}</button>`)}`}
             <select className="ivs-select" value=${vendor} onChange=${(e) => setVendor(e.target.value)} title="거래처">
@@ -14726,7 +14758,7 @@ function BulkShipModal({ lots, onCancel, onConfirm }) {
         <div className="ivs-modal-body">
           <div className="ivs-form-grid">
             <${Field} label="출하일자">
-              <input type="date" className="ivs-input" value=${date} onChange=${(e) => setDate(e.target.value)} />
+              <${DateStep} value=${date} onPick=${setDate} />
             <//>
           </div>
           ${already.length > 0 ? html`
@@ -15075,6 +15107,87 @@ function fmtMin(min) {
 }
 const fmtPct = (v, d = 1) => (v == null ? "-" : `${v.toFixed(d)}%`);
 
+// ◀ ▶ — 날짜 · 주차 · 월 · 연도를 고르는 칸은 모두 이 부품으로 감싸요. 누르면 한 칸(하루 · 한 주차 · 한 달 · 한 해)씩 옮겨가요.
+const STEP_TXT = { day: ["하루 전", "하루 뒤"], week: ["지난 주차", "다음 주차"], month: ["지난달", "다음 달"], year: ["지난해", "다음 해"],
+  span: ["앞 기간", "다음 기간"], list: ["이전", "다음"] };
+function StepNav({ unit = "day", onStep, prevOff, nextOff, offTip, children }) {
+  const [a, b] = STEP_TXT[unit];
+  return html`<div className="ivs-winnav">
+    ${children}
+    <button type="button" className="ivs-icon-btn ivs-step-prev" title=${(prevOff && offTip) || a} aria-label=${a} disabled=${!!prevOff} onClick=${() => onStep(-1)}>◀</button>
+    <button type="button" className="ivs-icon-btn ivs-step-next" title=${(nextOff && offTip) || b} aria-label=${b} disabled=${!!nextOff} onClick=${() => onStep(1)}>▶</button>
+  </div>`;
+}
+// 날짜 칸(type="date") · 달 칸(type="month") — 비어 있으면 오늘 · 이번 달부터
+function DateStep({ value, onPick, type = "date", min, max, className = "ivs-input", title }) {
+  const now = localDateStr().slice(0, type === "month" ? 7 : 10);
+  const step = (n) => {
+    let v = !value ? now : type === "month" ? ymShift(value, n) : shiftDay(value, n);
+    if (min && v < min) v = min;
+    if (max && v > max) v = max;
+    onPick(v);
+  };
+  return html`<${StepNav} unit=${type === "month" ? "month" : "day"} onStep=${step}
+    prevOff=${!!(min && value && value <= min)} nextOff=${!!(max && value && value >= max)}>
+    <input type=${type} className=${className} value=${value} min=${min} max=${max} title=${title} onChange=${(e) => onPick(e.target.value)} />
+  <//>`;
+}
+// 목록(select)에서 고르는 달 · 연도 — 목록에 있는 것만 차례로. "전체"에서 ◀ 를 누르면 가장 최근 것부터예요.
+const stepInList = (list, cur, n) => {
+  const asc = Array.from(new Set(list.map(String))).sort(), i = asc.indexOf(String(cur));
+  return (i < 0 ? (n < 0 ? asc[asc.length - 1] : null) : asc[i + n]) || null;
+};
+function ListStep({ unit, list, value, onPick, children }) {
+  return html`<${StepNav} unit=${unit} onStep=${(n) => { const v = stepInList(list, value, n); if (v) onPick(v); }}
+    prevOff=${!stepInList(list, value, -1)} nextOff=${!stepInList(list, value, 1)}>${children}<//>`;
+}
+// 앞 · 뒤 주차 — 1주차에서 ◀ 는 지난달 마지막 주차, 마지막 주차에서 ▶ 는 다음 달 1주차
+const weekShift = (d, n) => { const w = weekOfDate(d); return w ? weekOfDate(n < 0 ? addDaysStr(w.from, -1) : addDaysStr(w.to, 1)) : null; };
+// 시작일 ~ 종료일을 통째로 옮겨요 — 달을 꽉 채운 기간(이번 달은 오늘까지여도)은 달 단위, 주차는 주차 단위, 나머지는 고른 날수만큼
+function spanShift(a0, b0, n) {
+  if (!a0 || !b0) return [a0 ? shiftDay(a0, n) : a0, b0 ? shiftDay(b0, n) : b0];
+  const a = a0 <= b0 ? a0 : b0, b = a0 <= b0 ? b0 : a0;
+  const lastOf = (ym) => monthDateList(ym).slice(-1)[0];
+  if (a.slice(8) === "01" && a !== b && (b === lastOf(b.slice(0, 7)) || b === localDateStr())) {
+    const k = (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + 1;
+    return [`${ymShift(a.slice(0, 7), n * k)}-01`, lastOf(ymShift(b.slice(0, 7), n * k))];
+  }
+  const w = weekOfDate(a);
+  if (w && w.from === a && w.to === b && a !== b) { const t = weekShift(a, n); return [t.from, t.to]; }
+  const len = daysBetween(a, b) + 1;
+  return [shiftDay(a, n * len), shiftDay(b, n * len)];
+}
+// 연도 · 월 · 일을 따로 고르는 줄 — 1월에서 ◀ 는 지난해 12월, 1일에서 ◀ 는 지난달 말일로 이어져요
+function YmdPick({ years, year, month, day, setYear, setMonth, setDay }) {
+  const today = localDateStr();
+  const set = (ymd) => { const [y, m, d] = ymd.split("-"); setYear(y); setMonth(String(Number(m))); setDay(d ? String(Number(d)) : "all"); };
+  const ok = (ymd) => years.includes(ymd.slice(0, 4));
+  const monthTo = (n) => (month === "all" ? (n > 0 ? `${year}-01` : year === today.slice(0, 4) ? today.slice(0, 7) : `${year}-12`)
+    : ymShift(`${year}-${pad2(month)}`, n));
+  const lastDay = month === "all" ? 0 : new Date(Number(year), Number(month), 0).getDate();
+  const ym = month === "all" ? "" : `${year}-${pad2(month)}`;
+  const dayTo = (n) => (day === "all" ? (n > 0 ? `${ym}-01` : ym === today.slice(0, 7) ? today : `${ym}-${pad2(lastDay)}`) : shiftDay(`${ym}-${pad2(day)}`, n));
+  return html`
+    <${ListStep} unit="year" list=${years} value=${year} onPick=${setYear}>
+      <select className="ivs-select" value=${year} onChange=${(e) => setYear(e.target.value)}>
+        ${years.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
+      </select>
+    <//>
+    <${StepNav} unit="month" onStep=${(n) => set(monthTo(n))} prevOff=${!ok(monthTo(-1))} nextOff=${!ok(monthTo(1))}>
+      <select className="ivs-select" value=${month} onChange=${(e) => { setMonth(e.target.value); setDay("all"); }}>
+        <option value="all">연간 전체</option>
+        ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => html`<option key=${m} value=${String(m)}>${m}월</option>`)}
+      </select>
+    <//>
+    <${StepNav} unit="day" onStep=${(n) => set(dayTo(n))} prevOff=${month === "all" || !ok(dayTo(-1))} nextOff=${month === "all" || !ok(dayTo(1))}
+      offTip=${month === "all" ? "월을 먼저 고르면 날짜를 옮길 수 있어요" : ""}>
+      <select className="ivs-select" value=${day} onChange=${(e) => setDay(e.target.value)} disabled=${month === "all"}>
+        <option value="all">일자 전체</option>
+        ${Array.from({ length: lastDay }, (_, i) => String(i + 1)).map((d) => html`<option key=${d} value=${d}>${d}일</option>`)}
+      </select>
+    <//>`;
+}
+
 // 기간 고르기 — 일/주/월 공통 (세 화면이 같은 방식으로 기간을 고르게)
 function usePeriod(initial = "month") {
   const today = localDateStr();
@@ -15105,18 +15218,20 @@ function PeriodBar({ p, right }) {
         const wk = weekOfDate(p.anchor) || {};
         const weeks = wk.ym ? monthWeeks(wk.ym) : [];
         return html`
-          <input className="ivs-input" type="month" value=${wk.ym || p.anchor.slice(0, 7)}
-            onChange=${(e) => { if (e.target.value) { const w1 = monthWeeks(e.target.value)[0]; if (w1) p.setAnchor(w1.to); } }} />
-          <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
-            ${weeks.map((w) => html`
-              <button key=${w.n} className=${`ivs-seg-btn ${w.n === wk.n ? "on" : ""}`} onClick=${() => p.setAnchor(w.to)}
-                title=${weekSpanText(w)}>${w.n}주차</button>`)}
-          </div>
+          <${DateStep} type="month" value=${wk.ym || p.anchor.slice(0, 7)}
+            onPick=${(v) => { if (v) { const w1 = monthWeeks(v)[0]; if (w1) p.setAnchor(w1.to); } }} />
+          <${StepNav} unit="week" onStep=${(n) => { const w = weekShift(p.anchor, n); if (w) p.setAnchor(w.to); }}>
+            <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
+              ${weeks.map((w) => html`
+                <button key=${w.n} className=${`ivs-seg-btn ${w.n === wk.n ? "on" : ""}`} onClick=${() => p.setAnchor(w.to)}
+                  title=${weekSpanText(w)}>${w.n}주차</button>`)}
+            </div>
+          <//>
           <span className="ivs-section-hint">${weekSpanText(p)}</span>`;
       })() : html`
-        <input className="ivs-input" type=${p.gran === "month" ? "month" : "date"}
+        <${DateStep} key=${p.gran} type=${p.gran === "month" ? "month" : "date"}
           value=${p.gran === "month" ? p.anchor.slice(0, 7) : p.anchor}
-          onChange=${(e) => p.setAnchor(p.gran === "month" ? `${e.target.value}-01` : e.target.value)} />
+          onPick=${(v) => v && p.setAnchor(p.gran === "month" ? `${v}-01` : v)} />
         <span className="ivs-section-hint">${p.label}</span>`}
       <span className="ivs-spacer"></span>
       ${right || null}
@@ -15499,7 +15614,7 @@ function DownFormBody({ form, setForm }) {
 
   return html`<div>
           <div className="ivs-form-grid">
-            <${Field} label="일자"><input type="date" value=${form.date} onChange=${setF("date")} /><//>
+            <${Field} label="일자"><${DateStep} className="" value=${form.date} onPick=${(d) => setF("date")({ target: { value: d } })} /><//>
             <${Field} label="주간 / 야간">
               <select value=${form.shift} onChange=${setF("shift")}>
                 <option value="day">주간</option><option value="night">야간</option>
@@ -16012,10 +16127,11 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
   // 달성율 = 실적 ÷ 계획. 아직 시작하지 않은 기간은 "예정", 계획이 없으면 "계획 없음"으로 적어요.
   const achOf = (r, future) => (future ? { achText: "예정" } : r.achieve == null ? { achText: "계획 없음" }
     : { ach: r.achieve, achText: `달성율 ${r.achieve.toFixed(1)}%` });
+  // 1주차 앞에는 직전 주차(지난달 마지막 주차)를 한 칸 더 둬요 — 달이 바뀌어도 바로 앞 주와 견줄 수 있게 (lead)
   const cmpChart = !isMonth && cx.weeks && cx.weeks.length
-    ? { title: `투입량 (톤) · 달성율 · ${Number(cx.weeks[0].to.slice(5, 7))}월 주차별`, groups: cx.weeks.map((w) => {
+    ? { title: `투입량 (톤) · 달성율 · ${Number(cx.weeks[0].to.slice(5, 7))}월 주차별`, groups: [weekShift(cx.weeks[0].from, -1), ...cx.weeks].map((w, i) => {
         const r = w.from === from && w.to === to ? tot : rollupDays(recordsFor(w.from, w.to, mes, runs, downs));
-        return { label: `${w.n}주차`, sub: `${mmdd(w.from)}~${mmdd(w.to)}`, cur: w.from === from, ...achOf(r, w.from > todayStr),
+        return { label: i === 0 ? w.label : `${w.n}주차`, lead: i === 0, sub: `${mmdd(w.from)}~${mmdd(w.to)}`, cur: w.from === from, ...achOf(r, w.from > todayStr),
           bars: w.from > todayStr ? [{ k: "계획", v: r.planKg }] : [{ k: "계획", v: r.planKg }, { k: "실적", v: r.inputKg }] };
       }) }
     : { title: "투입량 (톤) · 달성율", groups: [
@@ -16268,19 +16384,20 @@ function buildReport(kind, from, to, mes, runs, downs, lots, settings, stockSrc,
 // ▲ 늘어남(초록) · ▼ 줄어듦(빨강) — 보고서 재고 장표가 함께 써요
 const stockUpdn = (kg) => (Math.abs(kg) < 50 ? { t: "0.0", color: PT.dim } : { t: `${kg > 0 ? "▲" : "▼"} ${fmtTon(Math.abs(kg))}`, color: kg > 0 ? PT.green : PT.red });
 // 그 달 주차별 재고 — 주차 마지막 날(진행 중이면 오늘) 재고를 공정별로 다시 세고, 바로 앞 주차와 견줘요.
-// 1주차는 지난달 말일과 견줍니다. 아직 시작하지 않은 주차는 비워 둬요.
+// 맨 앞 칸(base)은 전월 말 = 지난달 마지막 주차의 끝. 1주차는 이 칸과 견주고, 전월 말은 그 앞 주차와 견줘요. 아직 시작하지 않은 주차는 비워 둬요.
 // out = 그 주차 안에서 나간 출하완료 중량 (누적 아님) — 재고가 아니라서 총 재고(kg)에는 넣지 않아요.
 function stockByWeeks(ym, curFrom, lots, idx, today, outKgOf) {
-  const wk = monthWeeks(ym), base = addDaysStr(wk[0].from, -1);
+  const wk = monthWeeks(ym), last = weekShift(wk[0].from, -1);
   const at = (d) => { const m = {}; let kg = 0; stockItemsAt(lots, idx, d).forEach((x) => { m[x.stage] = (m[x.stage] || 0) + x.kg; kg += x.kg; }); return { date: d, by: m, kg }; };
-  const pts = [{ ...at(base), label: "전월 말", sub: mmdd(base), base: true }];
-  wk.forEach((w) => {
-    const sub = `${mmdd(w.from)}~${mmdd(w.to)}`;
-    if (w.from > today) { pts.push({ label: `${w.n}주차`, sub, endSub: `~${mmdd(w.to)}`, future: true }); return; }
+  let prev = at(addDaysStr(last.from, -1));
+  return [last, ...wk].map((w, i) => {
+    const base = i === 0, label = base ? "전월 말" : `${w.n}주차`, sub = `${mmdd(w.from)}~${mmdd(w.to)}`;
+    if (w.from > today) return { label, sub, base, endSub: `~${mmdd(w.to)}`, future: true };
     const d = w.to < today ? w.to : today;
-    pts.push({ ...at(d), label: `${w.n}주차`, sub, endSub: d < w.to ? `${mmdd(d)} 현재` : `~${mmdd(d)}`, cur: w.from === curFrom, prev: pts[pts.length - 1], out: outKgOf(addDaysStr(w.from, -1), d) });
+    const p = { ...at(d), label, sub, base, endSub: d < w.to ? `${mmdd(d)} 현재` : base ? mmdd(d) : `~${mmdd(d)}`, cur: w.from === curFrom, prev, out: outKgOf(addDaysStr(w.from, -1), d) };
+    prev = p;
+    return p;
   });
-  return pts;
 }
 
 function buildStockReport(isMonth, from, to, weeks, src, label) {
@@ -16412,7 +16529,7 @@ function buildStockReport(isMonth, from, to, weeks, src, label) {
       pts: wkPts,
       rows: stageRows.map((x) => ({ label: x.label, color: x.color.replace("#", ""), cells: wkPts.map((p) => cellOf(p, (q) => q.by[x.key] || 0)) }))
         .concat([{ label: "총 재고", total: true, cells: wkPts.map((p) => cellOf(p, (q) => q.kg)) },
-          { label: "출하완료", sub: "총 재고 미포함", ship: true, color: PT.green, cells: wkPts.map((p) => (p.future || p.base ? null : { kg: p.out, d: null })) }]),
+          { label: "출하완료", sub: "총 재고 미포함", ship: true, color: PT.green, cells: wkPts.map((p) => (p.future ? null : { kg: p.out, d: null })) }]),
     },
     points: [
       { label: "증감", color: delta >= 0 ? PT.amber : PT.green,
@@ -16534,14 +16651,15 @@ function ReportTab({ mes, runs, downs, lots, settings, stockSrc }) {
           ${[["week", "주간"], ["month", "월간"]].map(([k, t]) => html`
             <button key=${k} className=${`ivs-seg-btn ${kind === k ? "on" : ""}`} onClick=${() => setKind(k)}>${t}</button>`)}
         </div>
-        <input className="ivs-input" type="month" value=${ym}
-          onChange=${(e) => { if (e.target.value) { setYm(e.target.value); if (kind === "week") setWn(1); } }} />
+        <${DateStep} type="month" value=${ym} onPick=${(v) => { if (v) { setYm(v); if (kind === "week") setWn(1); } }} />
         ${kind === "week" ? html`
-          <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
-            ${weeks.map((w) => html`
-              <button key=${w.n} className=${`ivs-seg-btn ${w.n === week.n ? "on" : ""}`} onClick=${() => setWn(w.n)}
-                title=${weekSpanText(w)}>${w.n}주차</button>`)}
-          </div>` : null}
+          <${StepNav} unit="week" onStep=${(n) => { const w = weekShift(week.from, n); if (w) { setYm(w.ym); setWn(w.n); } }}>
+            <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
+              ${weeks.map((w) => html`
+                <button key=${w.n} className=${`ivs-seg-btn ${w.n === week.n ? "on" : ""}`} onClick=${() => setWn(w.n)}
+                  title=${weekSpanText(w)}>${w.n}주차</button>`)}
+            </div>
+          <//>` : null}
         <span className="ivs-section-hint">${kind === "week" ? weekSpanText(per) : `${per.from} ~ ${per.to}`} · 표지 포함 ${rep.slides.length}장</span>
         <span className="ivs-spacer"></span>
         <button className="ivs-btn ivs-btn-primary" onClick=${download} disabled=${busy}>
@@ -16650,7 +16768,7 @@ function SlideVisual({ v }) {
         <div className="ivs-sv-cmpchart-h"><span>■ ${(v.chart && v.chart.title) || "투입량 (톤)"}</span>
           <span className="ivs-sv-cmpleg"><i className="plan"></i>계획 <i className="act"></i>실적 <i className="ach"></i>달성율</span></div>
         <div className=${`ivs-sv-cmpgroups ${groups.length > 3 ? "many" : ""}`}>
-          ${groups.map((g, gi) => html`<div className=${`ivs-sv-cmpgroup ${g.cur ? "cur" : ""}`} key=${gi}>
+          ${groups.map((g, gi) => html`<div className=${`ivs-sv-cmpgroup ${g.cur ? "cur" : ""} ${g.lead ? "lead" : ""}`} key=${gi}>
             <div className=${`ivs-sv-cmpach ${g.ach == null ? "none" : g.ach >= 100 ? "ok" : ""}`}>
               <span>${g.ach == null ? g.achText || "" : html`<small>달성율 </small>${g.ach.toFixed(1)}%`}</span>
               <u>${g.ach == null ? null : html`<i style=${{ width: `${Math.min(100, g.ach)}%` }}></i>`}</u></div>
@@ -16685,7 +16803,7 @@ function SlideVisual({ v }) {
   }
   // 재고 현황 — 핵심 숫자 + 주차별 공정별 재고 (누적 막대 + 표)
   if (v.type === "stockWeeks") {
-    const grp = v.pts.filter((p) => !p.base);
+    const grp = v.pts;
     const maxV = Math.max(1e-6, ...grp.map((p) => Math.max(p.kg || 0, p.out || 0)));
     const H = 190; // 가장 높은 막대(px)
     const dn = (kg) => { const d = stockUpdn(kg); return html`<small style=${{ color: hx2(d.color) }}>${d.t}</small>`; };
@@ -16696,7 +16814,7 @@ function SlideVisual({ v }) {
           <div className="ivs-sv-cmpchart-h"><span>■ ${v.title}</span></div>
           <div className="ivs-sv-swleg">${v.stages.map((st) => html`<span key=${st.key}><i style=${{ background: `#${st.color}` }}></i>${st.label}</span>`)}<span><i style=${{ background: hx2(PT.green) }}></i>출하완료</span></div>
           <div className="ivs-sv-cmpgroups many">
-            ${grp.map((p, gi) => html`<div className=${`ivs-sv-cmpgroup ${p.cur ? "cur" : ""}`} key=${gi}>
+            ${grp.map((p, gi) => html`<div className=${`ivs-sv-cmpgroup ${p.cur ? "cur" : ""} ${p.base ? "lead" : ""}`} key=${gi}>
               <div className="ivs-sv-cmpbars ivs-sv-swpair"><div className="ivs-sv-swcol">
                 ${p.future ? html`<span className="none">예정</span>` : html`
                   <b>${fmtTon(p.kg)}</b>${dn(p.kg - p.prev.kg)}
@@ -16709,7 +16827,7 @@ function SlideVisual({ v }) {
           </div>
         </div>
         <div className="ivs-table-wrap"><table className="ivs-sv-cmptable ivs-sv-swtable">
-          <thead><tr><th>구분</th>${v.pts.map((p, i) => html`<th key=${i} className=${p.cur ? "hi" : ""}>${p.label}<small>${p.base ? p.sub : p.endSub}</small></th>`)}</tr></thead>
+          <thead><tr><th>구분</th>${v.pts.map((p, i) => html`<th key=${i} className=${p.cur ? "hi" : ""}>${p.label}<small>${p.endSub}</small></th>`)}</tr></thead>
           <tbody>${v.rows.map((r, ri) => html`<tr key=${ri} className=${r.total ? "tot" : r.ship ? "ship" : ""}>
             <th>${r.color ? html`<i style=${{ background: `#${r.color}` }}></i>` : null}${r.label}${r.sub ? html`<small>${r.sub}</small>` : null}</th>
             ${r.cells.map((c, ci) => html`<td key=${ci} className=${v.pts[ci].cur ? "hi" : ""}>${c == null ? "-" : html`<span>${fmtTon(c.kg)}</span>${c.d == null ? null : dn(c.d)}`}</td>`)}
@@ -17075,9 +17193,9 @@ function RecoveryTab({ runs, lots }) {
           ${[["day", "일별"], ["week", "주별"], ["month", "월별"], ["year", "연간"]].map(([kk, t]) => html`
             <button key=${kk} className=${`ivs-seg-btn ${gran === kk ? "on" : ""}`} onClick=${() => setGran(kk)}>${t}</button>`)}
         </div>
-        ${gran === "day" ? html`<input type="month" className="ivs-input" value=${ym} onChange=${(e) => e.target.value && setYm(e.target.value)} />`
-          : gran === "year" ? null : html`<select className="ivs-select" value=${year} onChange=${(e) => setYear(e.target.value)}>
-            ${years.slice().reverse().map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}</select>`}
+        ${gran === "day" ? html`<${DateStep} type="month" value=${ym} onPick=${(v) => v && setYm(v)} />`
+          : gran === "year" ? null : html`<${ListStep} unit="year" list=${years} value=${year} onPick=${setYear}><select className="ivs-select" value=${year} onChange=${(e) => setYear(e.target.value)}>
+            ${years.slice().reverse().map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}</select><//>`}
         <div className="ivs-seg">
           ${[["all", "전체 공정"], ...REC_PROCS.map((p) => [p, processByKey[p].label])].map(([kk, t]) => html`
             <button key=${kk} className=${`ivs-seg-btn ${procSel === kk ? "on" : ""}`} onClick=${() => setProcSel(kk)}>${t}</button>`)}
@@ -17310,7 +17428,10 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
   const monthOptions = useMemo(() => {
     const set = new Set(shipped.map((l) => String(shipDayOf(l)).slice(0, 7)).filter(Boolean));
     set.add(today.slice(0, 7));
-    return Array.from(set).sort().reverse();
+    // 출하가 없는 달도 빠짐없이 — ◀ ▶ 가 딱 한 달씩 움직이게
+    const ks = Array.from(set).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort(), out = [];
+    for (let k = ks[ks.length - 1]; k >= ks[0] && out.length < 240; k = ymShift(k, -1)) out.push(k);
+    return out;
   }, [shipped]);
 
   return html`
@@ -17361,7 +17482,7 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
           </div>
           <div className="ivs-shipbar-right">
             <label className="ivs-field ivs-ship-date"><span>출하일자</span>
-              <input type="date" value=${shipDate} onChange=${(e) => setShipDate(e.target.value)} />
+              <${DateStep} className="" value=${shipDate} onPick=${setShipDate} />
             </label>
             <button className="ivs-btn ivs-btn-primary" disabled=${!canEdit || pickedLots.length === 0 || !shipDate} onClick=${doShip}>
               <${Icon} name="arrow-right-circle" size=${14} /> 출하완료 처리
@@ -17430,9 +17551,11 @@ function ShipTab({ lots, moves, canEdit, onShip, onLabel, settings, traceOf }) {
         <div className="ivs-card-head-row">
           <h2 className="ivs-section-title">출하 이력</h2>
           <div className="ivs-card-head-actions">
-            <select className="ivs-select" value=${ym} onChange=${(e) => setYm(e.target.value)}>
-              ${monthOptions.map((m) => html`<option key=${m} value=${m}>${m}</option>`)}
-            </select>
+            <${ListStep} unit="month" list=${monthOptions} value=${ym} onPick=${setYm}>
+              <select className="ivs-select" value=${ym} onChange=${(e) => setYm(e.target.value)}>
+                ${monthOptions.map((m) => html`<option key=${m} value=${m}>${m}</option>`)}
+              </select>
+            <//>
             <select className=${`ivs-select ivs-log-vendor${hVendor ? " on" : ""}`} value=${hVendor} onChange=${(e) => setHVendor(e.target.value)}
               title="거래처별로 보기 — 아래 표 · 합계 · 엑셀 · 인쇄가 모두 그 거래처 출하분으로 바뀌어요">
               <option value="">거래처 전체</option>
@@ -18395,34 +18518,34 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
               <button key=${k} className=${`ivs-seg-btn ${logMode === k ? "on" : ""}`} onClick=${() => setLogMode(k)}>${t}</button>`)}
           </div>
           ${logMode === "week" ? html`
-            <input type="month" className="ivs-input ivs-input-cell" value=${logWkInfo.ym || ""}
-              onChange=${(e) => { if (e.target.value) { const w1 = monthWeeks(e.target.value)[0]; if (w1) setLogWk(w1.to); } }} />
-            <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
-              ${logWeeks.map((w) => html`
-                <button key=${w.n} className=${`ivs-seg-btn ${logWeek && w.n === logWeek.n ? "on" : ""}`} onClick=${() => setLogWk(w.to)}
-                  title=${weekSpanText(w)}>${w.n}주차</button>`)}
-            </div>
+            <${DateStep} key="wm" type="month" className="ivs-input ivs-input-cell" value=${logWkInfo.ym || ""}
+              onPick=${(v) => { if (v) { const w1 = monthWeeks(v)[0]; if (w1) setLogWk(w1.to); } }} />
+            <${StepNav} unit="week" onStep=${(n) => { const w = weekShift(logWk, n); if (w) setLogWk(w.to); }}>
+              <div className="ivs-seg ivs-weekseg" role="group" aria-label="주차">
+                ${logWeeks.map((w) => html`
+                  <button key=${w.n} className=${`ivs-seg-btn ${logWeek && w.n === logWeek.n ? "on" : ""}`} onClick=${() => setLogWk(w.to)}
+                    title=${weekSpanText(w)}>${w.n}주차</button>`)}
+              </div>
+            <//>
             ${logWeek ? html`<span className="ivs-section-hint">${weekSpanText(logWeek)}</span>` : null}
           ` : logMode === "month" ? html`
-            <input type="month" className="ivs-input ivs-input-cell" value=${logYm}
-              onChange=${(e) => e.target.value && setLogYm(e.target.value)} />
+            <${DateStep} key="mm" type="month" className="ivs-input ivs-input-cell" value=${logYm} onPick=${(v) => v && setLogYm(v)} />
           ` : logMode === "year" ? html`
-            <select className="ivs-select ivs-log-year" value=${logYear} onChange=${(e) => setLogYear(e.target.value)} title="연도">
-              ${logYears.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
-            </select>
+            <${ListStep} unit="year" list=${logYears} value=${logYear} onPick=${setLogYear}>
+              <select className="ivs-select ivs-log-year" value=${logYear} onChange=${(e) => setLogYear(e.target.value)} title="연도">
+                ${logYears.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
+              </select>
+            <//>
           ` : logMode === "range" ? html`
-            <span className="ivs-log-range">
+            <${StepNav} unit="span" onStep=${(n) => { const [a, b] = spanShift(logFrom, logTo, n); setLogFrom(a); setLogTo(b); }}><span className="ivs-log-range">
               <input type="date" className="ivs-input ivs-input-cell" value=${logFrom} max=${logTo || undefined} title="시작일"
                 onChange=${(e) => e.target.value && setLogFrom(e.target.value)} />
               <span className="ivs-dim">~</span>
               <input type="date" className="ivs-input ivs-input-cell" value=${logTo} min=${logFrom || undefined} title="종료일"
                 onChange=${(e) => e.target.value && setLogTo(e.target.value)} />
-            </span>
+            </span><//>
           ` : html`
-            <button className="ivs-btn ivs-btn-sm" onClick=${() => setLogDate(shiftDay(logDate, -1))} title="하루 전">◀</button>
-            <input type="date" className="ivs-input ivs-input-cell" value=${logDate}
-              onChange=${(e) => setLogDate(e.target.value)} />
-            <button className="ivs-btn ivs-btn-sm" onClick=${() => setLogDate(shiftDay(logDate, 1))} title="하루 뒤">▶</button>
+            <${DateStep} key="dd" className="ivs-input ivs-input-cell" value=${logDate} onPick=${setLogDate} />
             <button className="ivs-btn ivs-btn-sm" onClick=${() => setLogDate(today)}>오늘</button>
           `}
           <select className=${`ivs-select ivs-log-vendor${logVendor ? " on" : ""}`} value=${logVendor} onChange=${(e) => setLogVendor(e.target.value)}
@@ -18476,8 +18599,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           </div>
           <div className="ivs-form-grid">
             <${Field} label="작업일">
-              <input type="date" className="ivs-input" value=${form.date}
-                onChange=${(e) => setForm({ ...form, date: e.target.value, crewPick: null })} />
+              <${DateStep} value=${form.date} onPick=${(d) => setForm({ ...form, date: d, crewPick: null })} />
             <//>
             <${Field} label="주간 / 야간">
               <select className="ivs-select ivs-select-full" value=${form.shift}
@@ -18861,8 +18983,7 @@ function ActualTab({ lots, runs, moves, downs, settings, mes, master, canEdit, o
           </div>
           <div className="ivs-form-grid">
             <${Field} label="출고일">
-              <input type="date" className="ivs-input" value=${cd.date}
-                onChange=${(e) => setCd({ ...cd, date: e.target.value })} />
+              <${DateStep} value=${cd.date} onPick=${(d) => setCd({ ...cd, date: d })} />
             <//>
             <${Field} label="실측 중량 (Kg)">
               <input type="number" className="ivs-input" value=${cd.kg}
@@ -19291,7 +19412,7 @@ function RunEditModal({ run, lots, moves, runs, master, mes, onClose, onSave }) 
           </div>
           <div className="ivs-run-edit-head">
             <${Field} label="작업일">
-              <input type="date" className="ivs-input" value=${date} onChange=${(e) => { setDate(e.target.value); setCrewPick(null); }} />
+              <${DateStep} value=${date} onPick=${(d) => { setDate(d); setCrewPick(null); }} />
             <//>
             <${Field} label="교대">
               <select className="ivs-select ivs-select-full" value=${shift} onChange=${(e) => { setShift(e.target.value); setCrewPick(null); }}>
@@ -19387,7 +19508,7 @@ function RunEditModal({ run, lots, moves, runs, master, mes, onClose, onSave }) 
               </div>
               ${canAddOut ? html`<span className="ivs-run-outdate">
                 <label title="새로 넣는 산출 Lot의 날짜 — Lot 번호 날짜 자리 · 생산일에 들어가요">산출일
-                  <input type="date" className="ivs-input" value=${outDate} onChange=${(e) => setOutDate(e.target.value || run.date)} /></label>
+                  <${DateStep} value=${outDate} onPick=${(d) => setOutDate(d || run.date)} /></label>
                 <button type="button" className="ivs-btn ivs-btn-sm" onClick=${addRow}>
                   <${Plus} size=${13} /> 산출 줄 추가</button></span>` : null}
             </div>
@@ -19980,24 +20101,22 @@ function PlanTab({ mes, runs, canEdit, onSave }) {
           </button>
         </div>
         ${scope === "month" ? html`
-          <div className="ivs-winnav">
-            <button className="ivs-icon-btn" title="지난달" aria-label="지난달" onClick=${() => setYm(ymShift(ym, -1))}>◀</button>
+          <${StepNav} unit="month" onStep=${(n) => setYm(ymShift(ym, n))}>
             <select className="ivs-select" value=${ym} aria-label="볼 달" onChange=${(e) => setYm(e.target.value)}>
               ${monthKeys.map((k) => html`<option key=${k} value=${k}>${k}${k === curYm ? " (당월)" : ""}</option>`)}
             </select>
-            <button className="ivs-icon-btn" title="다음 달" aria-label="다음 달" onClick=${() => setYm(ymShift(ym, 1))}>▶</button>
-          </div>
+          <//>
           ${ym !== curYm ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setYm(curYm)}>당월로</button>` : null}
         ` : html`
-          <div className="ivs-winnav">
-            <button className="ivs-icon-btn" title="한 달 앞으로" onClick=${() => setWinOff(winOff - 1)}>◀</button>
+          <${StepNav} unit="month" onStep=${(n) => setWinOff(winOff + n)}>
             <b>${winKeys[0]} ~ ${winKeys[2]}</b>
-            <button className="ivs-icon-btn" title="한 달 뒤로" onClick=${() => setWinOff(winOff + 1)}>▶</button>
-          </div>
+          <//>
           ${winOff !== 0 ? html`<button className="ivs-btn ivs-btn-sm" onClick=${() => setWinOff(0)}>기본 3개월로</button>` : null}
-          <select className="ivs-select" value=${calYm} title="아래 일별 달력에 볼 달" onChange=${(e) => setYm(e.target.value)}>
-            ${winKeys.map((k) => html`<option key=${k} value=${k}>달력 ${Number(k.slice(5))}월</option>`)}
-          </select>
+          <${ListStep} unit="month" list=${winKeys} value=${calYm} onPick=${setYm}>
+            <select className="ivs-select" value=${calYm} title="아래 일별 달력에 볼 달" onChange=${(e) => setYm(e.target.value)}>
+              ${winKeys.map((k) => html`<option key=${k} value=${k}>달력 ${Number(k.slice(5))}월</option>`)}
+            </select>
+          <//>
           ${canEdit ? html`<button className="ivs-btn ivs-btn-sm ivs-btn-primary" onClick=${() => setPlanOpen(true)}>
             <${Icon} name="pencil" size=${13} /> ${winLabel} 계획 수립</button>` : null}
         `}
@@ -21198,9 +21317,11 @@ function ArchiveCard({ archOpen, onArchOpen, onToast }) {
           </div>
           ${years.length > 0 ? html`
             <div className="ivs-backup-act">
-              <select className="ivs-select ivs-arch-select" value=${yearNow} onChange=${(e) => setSelYear(e.target.value)}>
-                ${years.map((y) => html`<option key=${y} value=${y}>${y}년${archOpen[y] ? " · 꺼내 놓음" : ""}</option>`)}
-              </select>
+              <${ListStep} unit="year" list=${years} value=${yearNow} onPick=${setSelYear}>
+                <select className="ivs-select ivs-arch-select" value=${yearNow} onChange=${(e) => setSelYear(e.target.value)}>
+                  ${years.map((y) => html`<option key=${y} value=${y}>${y}년${archOpen[y] ? " · 꺼내 놓음" : ""}</option>`)}
+                </select>
+              <//>
               <button className=${`ivs-btn ivs-btn-sm ${archOpen[yearNow] ? "ivs-btn-primary" : ""}`}
                 disabled=${busy !== ""} onClick=${() => toggleYear(yearNow)}>
                 ${busy === `open-${yearNow}` ? "여는 중…" : archOpen[yearNow] ? "닫기" : "꺼내 보기"}
@@ -21370,11 +21491,13 @@ function BackupCard({ counts, onToast }) {
             ${days === null ? html`<span className="ivs-dim">불러오는 중…</span>`
               : days.length === 0 ? html`<span className="ivs-dim">아직 없어요</span>`
               : html`
-                <select className="ivs-select" value=${selDay}
-                  onChange=${(e) => setSelDay(e.target.value || "")}>
-                  <option value="">날짜 고르기</option>
-                  ${days.map((d) => html`<option key=${d} value=${d}>${dayLabel(d)}</option>`)}
-                </select>
+                <${ListStep} unit="list" list=${days} value=${selDay} onPick=${setSelDay}>
+                  <select className="ivs-select" value=${selDay}
+                    onChange=${(e) => setSelDay(e.target.value || "")}>
+                    <option value="">날짜 고르기</option>
+                    ${days.map((d) => html`<option key=${d} value=${d}>${dayLabel(d)}</option>`)}
+                  </select>
+                <//>
                 <button className="ivs-btn" disabled=${!selDay || busy !== ""} onClick=${downloadDay}
                   title="그날 백업을 풀어서 파일로 받아요">
                   <${Download} size=${13} /> ${busy === "dayfile" ? "푸는 중…" : "파일로"}
@@ -22087,12 +22210,6 @@ function ProductionTab({ lots, runs, moves: movesIn, canEdit, settings, onSaveSe
   const [month, setMonth] = useState("all"); // 'all' | '1'..'12'
   const [day, setDay] = useState("all"); // 'all' | '1'..'31'
 
-  const dayOptions = useMemo(() => {
-    if (month === "all") return [];
-    const n = new Date(Number(year), Number(month), 0).getDate();
-    return Array.from({ length: n }, (_, i) => String(i + 1));
-  }, [year, month]);
-
   const inPeriod = useCallback((dateStr) => {
     if (!dateStr) return false;
     const [y, m, d] = dateStr.split("-");
@@ -22139,7 +22256,7 @@ function ProductionTab({ lots, runs, moves: movesIn, canEdit, settings, onSaveSe
         <div className="ivs-prod-report-head">
           <div className="ivs-card-label" style=${{ marginBottom: 0 }}><${FileText} size=${13} style=${{ verticalAlign: -2, marginRight: 4 }} />일일 공정이동 현황</div>
           <div className="ivs-prod-report-actions">
-            <input type="date" className="ivs-input" value=${selectedDate} onChange=${(e) => setSelectedDate(e.target.value)} />
+            <${DateStep} value=${selectedDate} onPick=${setSelectedDate} />
             <button className="ivs-btn" onClick=${() => setHfOpen(true)} title="종이 위 · 아래에 찍을 글자">머리글 · 바닥글</button>
             <button className="ivs-btn ivs-btn-primary" onClick=${() => printDocument(`일일 공정이동 현황 ${selectedDate}`,
               productionDayHtml({ date: selectedDate, lots, runs, moves, settings }),
@@ -22189,17 +22306,7 @@ function ProductionTab({ lots, runs, moves: movesIn, canEdit, settings, onSaveSe
 
       <div className="ivs-prod-periodbar">
         <span className="ivs-dim">기간</span>
-        <select className="ivs-select" value=${year} onChange=${(e) => setYear(e.target.value)}>
-          ${availableYears.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
-        </select>
-        <select className="ivs-select" value=${month} onChange=${(e) => { setMonth(e.target.value); setDay("all"); }}>
-          <option value="all">연간 전체</option>
-          ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => html`<option key=${m} value=${String(m)}>${m}월</option>`)}
-        </select>
-        <select className="ivs-select" value=${day} onChange=${(e) => setDay(e.target.value)} disabled=${month === "all"}>
-          <option value="all">일자 전체</option>
-          ${dayOptions.map((d) => html`<option key=${d} value=${d}>${d}일</option>`)}
-        </select>
+        <${YmdPick} years=${availableYears} year=${year} month=${month} day=${day} setYear=${setYear} setMonth=${setMonth} setDay=${setDay} />
       </div>
 
       <div className="ivs-kpis cols-5">
@@ -22430,12 +22537,6 @@ function DashboardTab({ lots, moves, runs, dayDelta, stockSrc }) {
   const [month, setMonth] = useState("all");
   const [day, setDay] = useState("all");
 
-  const dayOptions = useMemo(() => {
-    if (month === "all") return [];
-    const n = new Date(Number(year), Number(month), 0).getDate();
-    return Array.from({ length: n }, (_, i) => String(i + 1));
-  }, [year, month]);
-
   const inPeriod = useCallback((dateStr) => {
     if (!dateStr) return false;
     const [y, m, d] = dateStr.split("-");
@@ -22463,8 +22564,6 @@ function DashboardTab({ lots, moves, runs, dayDelta, stockSrc }) {
   const stkAsOf = stkMode === "month" ? upToToday(ymEnd(stkYm)) : upToToday(stkDate || stockToday);
   const stkPrev = stkMode === "month" ? ymEnd(ymShift(stkYm, -1)) : shiftDay(stkAsOf, -1);
   const stkIsToday = stkAsOf >= stockToday;
-  const stkAtEnd = stkMode === "month" ? stkYm >= stockToday.slice(0, 7) : stkAsOf >= stockToday;
-  const stkStep = (n) => (stkMode === "month" ? setStkYm(ymShift(stkYm, n)) : setStkDate(upToToday(shiftDay(stkAsOf, n))));
   const stkDeltaLabel = stkMode === "month" ? "전월말" : "전일";
   const stkWhen = stkIsToday ? `오늘(${stockToday})` : stkMode === "month" ? `${stkAsOf} 월말` : stkAsOf;
   const moveIdx = useMemo(() => stockMoveIndex((stockSrc && stockSrc.moves) || moves), [stockSrc, moves]);
@@ -22719,15 +22818,13 @@ function DashboardTab({ lots, moves, runs, dayDelta, stockSrc }) {
           ${[["day", "일일"], ["month", "월간"]].map(([k, t]) => html`
             <button key=${k} className=${`ivs-seg-btn ${stkMode === k ? "on" : ""}`} onClick=${() => setStkMode(k)}>${t}</button>`)}
         </div>
-        <button className="ivs-btn ivs-btn-sm" onClick=${() => stkStep(-1)} title=${stkMode === "month" ? "한 달 전" : "하루 전"}>◀</button>
         ${stkMode === "month" ? html`
-          <input type="month" className="ivs-input ivs-input-cell" value=${stkYm} max=${stockToday.slice(0, 7)}
-            onChange=${(e) => e.target.value && setStkYm(e.target.value > stockToday.slice(0, 7) ? stockToday.slice(0, 7) : e.target.value)} />
+          <${DateStep} key="m" type="month" className="ivs-input ivs-input-cell" value=${stkYm} max=${stockToday.slice(0, 7)}
+            onPick=${(v) => v && setStkYm(v > stockToday.slice(0, 7) ? stockToday.slice(0, 7) : v)} />
         ` : html`
-          <input type="date" className="ivs-input ivs-input-cell" value=${stkAsOf} max=${stockToday}
-            onChange=${(e) => e.target.value && setStkDate(upToToday(e.target.value))} />
+          <${DateStep} key="d" className="ivs-input ivs-input-cell" value=${stkAsOf} max=${stockToday}
+            onPick=${(v) => v && setStkDate(upToToday(v))} />
         `}
-        <button className="ivs-btn ivs-btn-sm" onClick=${() => stkStep(1)} disabled=${stkAtEnd} title=${stkMode === "month" ? "한 달 뒤" : "하루 뒤"}>▶</button>
         <button className="ivs-btn ivs-btn-sm" onClick=${() => { setStkDate(stockToday); setStkYm(stockToday.slice(0, 7)); }} disabled=${stkIsToday}>${stkMode === "month" ? "이번 달" : "오늘"}</button>
         <span className="ivs-section-hint">${stkIsToday
           ? `${stockToday} 지금 — 재고현황과 같은 값이에요`
@@ -22917,11 +23014,13 @@ function DashboardTab({ lots, moves, runs, dayDelta, stockSrc }) {
           <div className="ivs-card-head-actions">
             <label className="ivs-inline-field">
               <span>마감월</span>
-              <select className="ivs-select" value=${closeYm} onChange=${(e) => setCloseYm(e.target.value)}>
-                ${closeMonths.map((ym) => html`<option key=${ym} value=${ym}>
-                  ${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월${monthEnd(ym) > todayStr ? " (진행 중)" : ""}
-                </option>`)}
-              </select>
+              <${ListStep} unit="month" list=${closeMonths} value=${closeYm} onPick=${setCloseYm}>
+                <select className="ivs-select" value=${closeYm} onChange=${(e) => setCloseYm(e.target.value)}>
+                  ${closeMonths.map((ym) => html`<option key=${ym} value=${ym}>
+                    ${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월${monthEnd(ym) > todayStr ? " (진행 중)" : ""}
+                  </option>`)}
+                </select>
+              <//>
             </label>
             <span className="ivs-section-hint">기준일 ${asOfDate}${closeOpen ? " · 이번 달은 아직 안 끝나서 오늘까지" : " · 말일"}</span>
             <button className="ivs-btn ivs-btn-sm" onClick=${downloadLedger} disabled=${snapshotLedger.length === 0}
@@ -22956,17 +23055,7 @@ function DashboardTab({ lots, moves, runs, dayDelta, stockSrc }) {
 
       <div className="ivs-prod-periodbar">
         <span className="ivs-dim">입고 기간</span>
-        <select className="ivs-select" value=${year} onChange=${(e) => setYear(e.target.value)}>
-          ${availableYears.map((y) => html`<option key=${y} value=${y}>${y}년</option>`)}
-        </select>
-        <select className="ivs-select" value=${month} onChange=${(e) => { setMonth(e.target.value); setDay("all"); }}>
-          <option value="all">연간 전체</option>
-          ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => html`<option key=${m} value=${String(m)}>${m}월</option>`)}
-        </select>
-        <select className="ivs-select" value=${day} onChange=${(e) => setDay(e.target.value)} disabled=${month === "all"}>
-          <option value="all">일자 전체</option>
-          ${dayOptions.map((d) => html`<option key=${d} value=${d}>${d}일</option>`)}
-        </select>
+        <${YmdPick} years=${availableYears} year=${year} month=${month} day=${day} setYear=${setYear} setMonth=${setMonth} setDay=${setDay} />
       </div>
 
       <div className="ivs-kpis">
